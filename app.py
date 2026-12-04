@@ -1,0 +1,245 @@
+import os, json, sqlite3, hashlib, hmac, secrets, io, zipfile, re
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
+from contextlib import contextmanager
+from urllib.parse import urlsplit
+from flask import Flask, request, session, redirect, url_for, render_template, jsonify, abort, send_file, make_response
+
+ROOT = Path(__file__).resolve().parent
+COLLECTIONS = ("builders","models","purchase_options","web_inventory_observations","web_model_snapshots","web_asset_manifest","web_asset_page_index","sources","open_questions","specification_sets","lot_candidates","builder_purchase_terms","preference_observations","transcript_claims","web_conflicts","web_decision_evidence","phase_programs","attachments","messages","transcripts","source_text_extracts")
+KEYS = {"builders":"builder_id","models":"model_id","purchase_options":"option_id","web_inventory_observations":"inventory_id","web_model_snapshots":"snapshot_id","web_asset_manifest":"asset_id","sources":"source_id","lot_candidates":"lot_candidate_id","transcript_claims":"claim_id"}
+MAX_FILE = 100 * 1024 * 1024
+def now(): return datetime.now(timezone.utc).isoformat()
+def dump(v): return json.dumps(v, ensure_ascii=False, separators=(",",":"), allow_nan=False)
+def safe_url(v):
+    if not isinstance(v,str): return None
+    try:
+        u=urlsplit(v)
+        return v if u.scheme in ("https","http") and u.hostname and not u.username and not u.password else None
+    except ValueError: return None
+def num(v):
+    return v if type(v) in (int,float) and 0 <= v < 1e10 else None
+def first(*values):
+    return next((x for x in values if x is not None and x!=""), None)
+def parse_seed():
+    from seed import catalogue
+    return catalogue()
+def create_app(config=None):
+    app=Flask(__name__)
+    app.config.update(SECRET_KEY=os.environ.get("SECRET_KEY"), APP_PASSWORD=os.environ.get("APP_PASSWORD"),
+        DATA_DIR=os.environ.get("DATA_DIR", str(ROOT/"data")), MAX_CONTENT_LENGTH=MAX_FILE,
+        SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_SECURE=os.environ.get("SESSION_SECURE","1")=="1")
+    if config: app.config.update(config)
+    if not app.config["SECRET_KEY"] or not app.config["APP_PASSWORD"]: raise RuntimeError("Configure SECRET_KEY and APP_PASSWORD before starting")
+    path=Path(app.config["DATA_DIR"]); path.mkdir(parents=True, exist_ok=True)
+    dbfile=path/"harmony.sqlite"
+    @contextmanager
+    def db():
+        conn=sqlite3.connect(dbfile,timeout=20)
+        conn.row_factory=sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        try:
+            yield conn
+            conn.commit()
+        except:
+            conn.rollback(); raise
+        finally: conn.close()
+    def validate(d):
+        if not isinstance(d,dict): raise ValueError("Expected a catalogue JSON object")
+        for c in ("builders","models","purchase_options","web_inventory_observations"):
+            if not isinstance(d.get(c),list): raise ValueError("Missing list: "+c)
+        if not d["builders"] or not d["models"]: raise ValueError("Catalogue cannot be empty")
+        for c in COLLECTIONS:
+            rows=d.get(c,[])
+            if not isinstance(rows,list) or len(rows)>100000: raise ValueError("Invalid collection "+c)
+            if any(not isinstance(x,dict) for x in rows): raise ValueError("Expected object records in "+c)
+            if c in KEYS:
+                ids=[x.get(KEYS[c]) for x in rows]
+                if any(not isinstance(i,str) or not i or len(i)>500 for i in ids) or len(set(ids))!=len(ids): raise ValueError("Missing or duplicate IDs in "+c)
+        bs={x["builder_id"] for x in d["builders"]}
+        ms={x["model_id"] for x in d["models"]}
+        for c in ("models","purchase_options","web_inventory_observations"):
+            for x in d[c]:
+                if x.get("builder_id") not in bs: raise ValueError("Unknown builder in "+c)
+                if c!="models" and x.get("model_id") and x["model_id"] not in ms: raise ValueError("Unknown model in "+c)
+        return d
+    def import_data(conn, d, raw, label, assets=()):
+        validate(d)
+        sha=hashlib.sha256(raw).hexdigest()
+        exists=conn.execute("SELECT 1 FROM catalogues WHERE sha=?",(sha,)).fetchone()
+        if not exists:
+            conn.execute("INSERT INTO catalogues VALUES(?,?,?,?,?)",(sha,now(),str(d.get("schema_version","unknown")),label,raw))
+            for col in COLLECTIONS:
+                for i,x in enumerate(d.get(col,[])):
+                    rid=x.get(KEYS.get(col,"id")) or str(i)
+                    conn.execute("INSERT INTO records VALUES(?,?,?,?)",(sha,col,str(rid),dump(x)))
+        for name,data in assets:
+            digest=hashlib.sha256(data).hexdigest()
+            conn.execute("INSERT OR IGNORE INTO assets VALUES(?,?,?)",(digest,name,data))
+            conn.execute("INSERT OR IGNORE INTO catalogue_assets VALUES(?,?,?)",(sha,digest,name))
+        conn.execute("INSERT INTO settings VALUES('active',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(sha,))
+        return sha
+    with db() as c:
+        c.execute("PRAGMA journal_mode=WAL")
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS catalogues(sha TEXT PRIMARY KEY, imported_at TEXT NOT NULL, version TEXT, label TEXT, raw BLOB NOT NULL);
+        CREATE TABLE IF NOT EXISTS records(sha TEXT REFERENCES catalogues(sha), collection TEXT, rid TEXT, payload TEXT, PRIMARY KEY(sha,collection,rid));
+        CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS assets(sha TEXT PRIMARY KEY,name TEXT NOT NULL,data BLOB NOT NULL);
+        CREATE TABLE IF NOT EXISTS catalogue_assets(catalogue_sha TEXT REFERENCES catalogues(sha),asset_sha TEXT REFERENCES assets(sha),name TEXT NOT NULL,PRIMARY KEY(catalogue_sha,asset_sha,name));
+        CREATE TABLE IF NOT EXISTS notes(record_id TEXT,reviewer TEXT,favourite INTEGER NOT NULL,notes TEXT NOT NULL,extras REAL,updated_at TEXT NOT NULL,PRIMARY KEY(record_id,reviewer));
+        CREATE TABLE IF NOT EXISTS login_guard(id INTEGER PRIMARY KEY CHECK(id=1), failures INTEGER, until_ts REAL);
+        """)
+        if not c.execute("SELECT 1 FROM settings WHERE key='active'").fetchone():
+            d=parse_seed(); import_data(c,d,dump(d).encode(),"Starter index; import full research ZIP")
+    def active(c):
+        return c.execute("SELECT value FROM settings WHERE key='active'").fetchone()[0]
+    def records(c,sha,collection):
+        return [json.loads(x[0]) for x in c.execute("SELECT payload FROM records WHERE sha=? AND collection=? ORDER BY rowid",(sha,collection))]
+    def state(c):
+        sha=active(c)
+        d={k:records(c,sha,k) for k in COLLECTIONS}
+        return sha,d
+    def rows(d):
+        bs={x["builder_id"]:x for x in d["builders"]}
+        ms={x["model_id"]:x for x in d["models"]}
+        ws={x["model_id"]:x for x in d["web_model_snapshots"]}
+        assets=d["web_asset_manifest"]+d["web_asset_page_index"]
+        out=[]
+        def common(x,m,kind,id):
+            b=bs.get(x.get("builder_id"),{})
+            w=ws.get(m.get("model_id"),{})
+            model_id=m.get("model_id")
+            name=first(x.get("model"),m.get("name"),w.get("published_model_name"),"Unidentified")
+            related=[{"title":first(a.get("title"),a.get("kind"),"Asset"),"kind":a.get("kind"),"url":safe_url(a.get("url")),"status":a.get("download_status") or a.get("status")} for a in assets if a.get("model_id")==model_id and model_id and safe_url(a.get("url"))]
+            link=safe_url(first(x.get("listing_url"),w.get("model_url"),m.get("model_url"),b.get("community_page"),(b.get("web_roster") or {}).get("community_page")))
+            return dict(id=id,category=kind,builder=b.get("builder",x.get("builder_id")),builder_id=x.get("builder_id"),model_id=model_id,model=name,address=x.get("address"),area=num(first(x.get("area_sqft"),x.get("size_sqft"),w.get("area_sqft"),m.get("area_sqft"))),beds=num(first(x.get("bedrooms"),w.get("beds"),m.get("bedrooms"))),baths=num(first(x.get("bathrooms"),w.get("baths"))),garage=first(w.get("garage_type"),m.get("garage_type")),garage_spaces=num(m.get("garage_spaces")),home_type=x.get("home_type"),link=link,assets=related,photo=next((a["url"] for a in related if a["kind"] in ("rendering","showhome_photo","photo")),None),source_ids=list(dict.fromkeys((x.get("source_ids") or [])+(m.get("source_ids") or [])+(w.get("source_ids") or []))),details=x,model_details=m,model_snapshot=w,mls=x.get("mls_number"))
+        for x in d["models"]:
+            r=common(x,x,"Model",x["model_id"]); r.update(price=None,status="Design; not a purchase offer",possession=None,lot=None,price_basis="Quote required",gst=None); out.append(r)
+        for x in d["purchase_options"]:
+            r=common(x,ms.get(x.get("model_id"),{}),"Quote",x["option_id"]); r.update(price=num(first(x.get("calculated_start_cad"),x.get("quoted_price_cad"))),status=x.get("price_status"),possession=x.get("estimated_possession"),lot=x.get("lot_type"),price_basis=x.get("price_status"),gst=x.get("gst_included"));out.append(r)
+        for x in d["web_inventory_observations"]:
+            r=common(x,ms.get(x.get("model_id"),{}),"Listing",x["inventory_id"]);r.update(price=num(x.get("asking_price_cad")),status=x.get("status_raw") or "Published observation",possession=x.get("possession_raw"),lot=x.get("lot_type"),price_basis=x.get("price_type") or "Published observation",gst=x.get("gst_included"));out.append(r)
+        by={}
+        for r in out:
+            if r["category"]=="Listing" and r["address"]:
+                by.setdefault((r["builder_id"],r["address"].casefold()),[]).append(r)
+        for group in by.values():
+            if len(group)>1:
+                for r in group: r["conflict"]=True
+        return out
+    # Every research route, including static assets, requires the family session.
+    @app.before_request
+    def authorize():
+        if request.endpoint in ("login","health"): return
+        if not session.get("auth"):
+            if request.path.startswith("/api/"): return jsonify(error="Login required"),401
+            return redirect(url_for("login"))
+        if request.method in ("POST","PUT","PATCH","DELETE"):
+            if not hmac.compare_digest(str(session.get("csrf","")),str(request.headers.get("X-CSRF-Token") or request.form.get("csrf",""))) or not session.get("csrf"): abort(403)
+    @app.after_request
+    def headers(res):
+        res.headers["Cache-Control"]="no-store"
+        res.headers["X-Content-Type-Options"]="nosniff"
+        res.headers["X-Frame-Options"]="DENY"
+        res.headers["Referrer-Policy"]="no-referrer"
+        res.headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        return res
+    @app.get("/health")
+    def health():
+        with db() as c: c.execute("SELECT 1").fetchone()
+        return {"status":"ok"}
+    @app.route("/login",methods=["GET","POST"])
+    def login():
+        import time
+        error=None
+        if request.method=="POST":
+            with db() as c:
+                g=c.execute("SELECT failures,until_ts FROM login_guard WHERE id=1").fetchone()
+                if g and g["until_ts"]>time.time(): error="Too many attempts. Try again in a minute."
+                elif hmac.compare_digest(request.form.get("password","").encode(),str(app.config["APP_PASSWORD"]).encode()):
+                    c.execute("DELETE FROM login_guard")
+                    session.clear(); session["auth"]=True; session["csrf"]=secrets.token_urlsafe(32)
+                    return redirect(url_for("index"))
+                else:
+                    n=(g["failures"] if g and not g["until_ts"] else 0)+1
+                    c.execute("INSERT OR REPLACE INTO login_guard VALUES(1,?,?)",(n,time.time()+60 if n>=5 else 0))
+                    error="Incorrect password."
+        return render_template("login.html",error=error), (401 if error else 200)
+    @app.post("/logout")
+    def logout():
+        session.clear();return redirect(url_for("login"))
+    @app.get("/")
+    def index(): return render_template("index.html",csrf=session["csrf"])
+    @app.get("/api/catalogue")
+    def get_catalogue():
+        with db() as c:
+            sha,d=state(c)
+            meta=dict(c.execute("SELECT sha,imported_at,version,label FROM catalogues WHERE sha=?",(sha,)).fetchone())
+            versions=[dict(x) for x in c.execute("SELECT sha,imported_at,version,label FROM catalogues ORDER BY imported_at DESC")]
+            local=[{"sha":x["asset_sha"],"name":x["name"]} for x in c.execute("SELECT asset_sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
+            notes=[dict(x) for x in c.execute("SELECT * FROM notes")]
+            return jsonify(meta=meta,rows=rows(d),builders=d["builders"],sources=d["sources"],questions=d["open_questions"],assets=d["web_asset_manifest"],local_assets=local,versions=versions,notes=notes,lots=d["lot_candidates"],specs=d["specification_sets"],terms=d["builder_purchase_terms"],preferences=d["preference_observations"],decision_evidence=d["web_decision_evidence"],counts={k:len(v) for k,v in d.items()})
+    @app.post("/api/notes")
+    def save_notes():
+        x=request.get_json(silent=True) or {}; rid=x.get("record_id"); reviewer=x.get("reviewer")
+        if not isinstance(rid,str) or len(rid)>500 or reviewer not in ("Shaun","Amy","Sabrina"): return jsonify(error="Invalid record or reviewer"),400
+        note=x.get("notes",""); extra=x.get("extras")
+        if not isinstance(note,str) or len(note)>10000 or (extra is not None and (num(extra) is None or extra>10000000)): return jsonify(error="Invalid notes or cost"),400
+        with db() as c:
+            sha,d=state(c)
+            if not any(r["id"]==rid for r in rows(d)):return jsonify(error="Unknown record"),404
+            c.execute("INSERT INTO notes VALUES(?,?,?,?,?,?) ON CONFLICT(record_id,reviewer) DO UPDATE SET favourite=excluded.favourite,notes=excluded.notes,extras=excluded.extras,updated_at=excluded.updated_at",(rid,reviewer,int(x.get("favourite") is True),note,extra,now()))
+        return jsonify(ok=True)
+    @app.post("/api/import")
+    def upload():
+        f=request.files.get("catalogue")
+        if not f: return jsonify(error="Choose a JSON catalogue or research ZIP"),400
+        raw=f.read(MAX_FILE+1); assets=[]
+        try:
+            if len(raw)>MAX_FILE: raise ValueError("File too large")
+            if zipfile.is_zipfile(io.BytesIO(raw)):
+                with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                    names=z.namelist()
+                    candidates=[n for n in names if PurePosixPath(n).name.startswith("Harmony-Property-Catalogue") and n.endswith(".json")]
+                    if len(candidates)!=1:raise ValueError("ZIP must contain exactly one Harmony catalogue JSON")
+                    if sum(i.file_size for i in z.infolist())>MAX_FILE or len(names)>500: raise ValueError("ZIP exceeds expanded size or file count limit")
+                    jsonraw=z.read(candidates[0]); d=json.loads(jsonraw)
+                    for a in d.get("packaged_original_assets",[]):
+                        name=a.get("local_path_in_zip")
+                        if not isinstance(name,str) or not name.startswith("original_assets/") or ".." in PurePosixPath(name).parts or name not in names:raise ValueError("Invalid or missing manifest asset")
+                        if PurePosixPath(name).suffix.lower() not in (".pdf",".png",".jpg",".jpeg",".webp"):raise ValueError("Unsupported asset")
+                        data=z.read(name)
+                        if hashlib.sha256(data).hexdigest()!=a.get("sha256"):raise ValueError("Asset checksum mismatch")
+                        assets.append((name,data))
+            else: jsonraw=raw;d=json.loads(raw)
+            with db() as c:
+                sha=import_data(c,d,jsonraw,Path(f.filename or "catalogue").name,assets)
+            return jsonify(ok=True,sha=sha,assets=len(assets),models=len(d["models"]),observations=len(d["web_inventory_observations"]))
+        except (ValueError,TypeError,KeyError,UnicodeError,zipfile.BadZipFile,RuntimeError) as e:return jsonify(error=str(e)[:300]),400
+    @app.post("/api/activate")
+    def activate():
+        sha=(request.get_json(silent=True) or {}).get("sha")
+        with db() as c:
+            if not isinstance(sha,str) or not c.execute("SELECT 1 FROM catalogues WHERE sha=?",(sha,)).fetchone():return jsonify(error="Unknown version"),404
+            c.execute("UPDATE settings SET value=? WHERE key='active'",(sha,))
+        return jsonify(ok=True)
+    @app.get("/export/catalogue")
+    def export_catalogue():
+        with db() as c:raw=c.execute("SELECT raw FROM catalogues WHERE sha=?",(active(c),)).fetchone()[0]
+        return send_file(io.BytesIO(raw),mimetype="application/json",as_attachment=True,download_name="Harmony-catalogue.json")
+    @app.get("/export/notes")
+    def export_notes():
+        with db() as c: data=[dict(x) for x in c.execute("SELECT * FROM notes")]
+        return send_file(io.BytesIO(dump(data).encode()),mimetype="application/json",as_attachment=True,download_name="Harmony-family-notes.json")
+    @app.get("/asset/<sha>")
+    def asset(sha):
+        if not re.fullmatch("[0-9a-f]{64}",sha):abort(404)
+        with db() as c: r=c.execute("SELECT name,data FROM assets WHERE sha=?",(sha,)).fetchone()
+        if not r:abort(404)
+        # Attachment download only; never serve user-provided active content inline.
+        return send_file(io.BytesIO(r["data"]),mimetype="application/octet-stream",as_attachment=True,download_name=PurePosixPath(r["name"]).name)
+    return app
+
+# Test runner sets HARMONY_TEST before import; production always fails closed.
+app=None if os.environ.get("HARMONY_TEST")=="1" else create_app()

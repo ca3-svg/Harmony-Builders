@@ -1,0 +1,16 @@
+asset-web-001|sterling|st-capone|floorplan_pdf|Capone 2026 V2|https://sterlingcalgary.com/wp-content/uploads/Capone-2026-V2.pdf
+asset-web-002|sterling||specifications_pdf|2026 Advantage Specifications|https://sterlingcalgary.com/wp-content/uploads/2026-Advantage-Specifications-2-1.pdf
+asset-web-003|sterling||upgrades_pdf|2026 Upgrade Packages|https://sterlingcalgary.com/wp-content/uploads/2026-Upgrade-Packages-3.pdf
+asset-web-004|avi|avi-douglas|floorplan_pdf|Douglas floor plan|https://www.homesbyavi.com/wp-content/uploads/2023/01/20_Douglas_FP_MAY-26-2026_WEB.pdf
+asset-web-005|baywest|bw-henry|floorplan_svg|Henry main floor|https://bayweststorage.blob.core.windows.net/files/c95bf62d-1232-414b-bf0a-9153febd30b6.svg
+asset-web-006|baywest|bw-henry|floorplan_svg|Henry upper floor|https://bayweststorage.blob.core.windows.net/files/db652553-ef0f-4275-9767-62ccd3ace500.svg
+asset-web-007|baywest|bw-henry|rendering|Henry rendering|https://bayweststorage.blob.core.windows.net/files/8d3e0753-376e-444f-8487-111bf807f89e.png
+asset-web-008|baywest|bw-rosalie|floorplan_svg|Rosalie main floor|https://bayweststorage.blob.core.windows.net/files/9e6243d7-5e0b-4800-8d3e-fb644c1c8b68.svg
+asset-web-009|baywest|bw-rosalie|floorplan_svg|Rosalie upper floor|https://bayweststorage.blob.core.windows.net/files/c6e90728-ff43-465d-afb9-5e0536b9c5c8.svg
+asset-web-010|baywest|bw-rosalie|rendering|Rosalie rendering|https://bayweststorage.blob.core.windows.net/files/6ba04194-08e2-46ea-9535-eeaee761e571.png
+asset-web-011|nuvista|nv-brentwood|rendering|135 Perch Bend elevation|https://nuvistahomes.com/wp-content/uploads/135-Perch-Bend-LTN-rev.jpg
+asset-web-012|nuvista|nv-brentwood|floorplan_image|135 Perch Bend plan|https://nuvistahomes.com/wp-content/uploads/135-Perch-Bend.png
+asset-web-013|daytona|dy-silverstone-ii|rendering|Silverstone II P rendering|https://daytonahomes.ca/assets/calgary/dhc_built_green_assets/renderings-w-built-green-snipe/dhc_harp_silverstone_p_built_platinum.png
+asset-web-014|daytona|dy-silverstone-ii|floorplan_image|Silverstone II main floor|https://daytonahomes.ca/glide-images/containers/assets/har-silverstone-ii-main-floor.jpg/d0aec3562e16aadfbe682d292b43d6bf/har-silverstone-ii-main-floor.webp
+asset-web-015|baywest||showhome_photo|Developer Dawson living room|https://liveinharmony.ca/wp-content/uploads/2023/03/IMG_0235-HDR-scaled.jpg
+asset-web-016|||community_document|OAH acknowledgement April 2025|https://harmonyowners.com/wp-content/uploads/2025/05/OAH-Member-Acknowledgement-Form-Release-Waiver-of-Liability.Apr2025-Fillable.pdf

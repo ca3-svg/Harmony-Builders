@@ -1,0 +1,24 @@
+st-capone-interior|st-capone|sterling|Capone||Interior|741000|791000|emailed_starting_price_before_options|||True
+st-capone-level|st-capone|sterling|Capone||Level greenspace|833000|883000|emailed_starting_price_before_options|||True
+st-capone-walkout|st-capone|sterling|Capone||Walkout greenspace|900000|950000|emailed_starting_price_before_options|||True
+st-capone-showhome|st-capone|sterling|Capone|13 Monarch Bend||||not_yet_set_per_builder||Fall 2027, tentative; depends on replacement showhomes|
+bv-bradford|bv-bradford|broadview|Bradford||||675000|emailed_model_price_not_configured|2081|Builder says typical 10–12 months; not a promise|True
+bv-concord|bv-concord-ii|broadview|Concord II||||575000|emailed_model_price_not_configured|1717|Builder says typical 10–12 months; not a promise|True
+nv-191-harmony-circle|nv-willow-provisional|nuvista|Willow (name unconfirmed)|191 Harmony Circle|||847000|provisional_spoken_asking_price|1700||
+nv-135-perch-bend||nuvista|Model unknown|135 Perch Bend (transcribed, verify)||||not_quoted||June–July 2027 tentative|
+nv-bridgeland-estate|nv-bridgeland|nuvista|Bridgeland||estate (nonlake availability not established)||1500000|indicative_spoken_quote_not_binding|3700||
+nv-semi-showhome|nv-semi-model-unresolved|nuvista|Semi-estate showhome||||1200000|informal_as_shown_estimate_not_offered|2800||
+nv-bridgeland-showhome|nv-bridgeland|nuvista|Bridgeland||||2200000|provisional_as_shown_estimate|3700||
+dy-silverado-base|dy-silverado|daytona|Silverado||same example front-drive lot; confirm||876000|indicative_spoken_quote_not_binding|||True
+dy-silverado-ii-base|dy-silverado-ii|daytona|Silverado II||example front-drive lot, backing unknown||889000|indicative_spoken_quote_not_binding|2500||True
+dy-silverado-ii-loft|dy-silverado-ii|daytona|Silverado II + loft||example front-drive lot; confirm same lot||940000|indicative_spoken_quote_not_binding|||True
+dy-silverado-ii-showhome|dy-silverado-ii|daytona|Silverado II showhome (confirm identity)||||1050000|rough_future_showhome_estimate||Possible Aug 2027 or later, approximately one year from Dec 2026|
+dy-unidentified-896||daytona|Unidentified Daytona model||same example lot, no loft option reported||896000|model_identity_unresolved|||
+dy-unidentified-906||daytona|Unidentified Daytona model||same example lot, no loft option reported||906000|model_identity_unresolved|||
+bw-dawson-base|bw-dawson|baywest|Dawson||||1500000|rough_estimate_conflicting_scope|1900||
+bw-percy-base|bw-percy|baywest|Percy||street across from lakefront homes||960000|indicative_spoken_quote_not_binding|2300||True
+bw-henry-base|bw-henry|baywest|Henry||street across from lakefront homes||1033000|indicative_spoken_quote_not_binding|||True
+bw-henry-estate|bw-henry|baywest|Henry estate version||||1260000|indicative_spoken_quote_not_binding|||
+bw-henry-showhome|bw-henry|baywest|Henry as-shown benchmark||||1250000|as_shown_reference_not_actual_transaction_price|||
+bw-rosalie-base|bw-rosalie|baywest|Rosalie (confirm model)||street across from lakefront homes||929000|spoken_name_and_price_verify|||True
+st-bennett-showhome|st-bennett|sterling|Bennett|||||not_quoted||Fall 2027 tentative|

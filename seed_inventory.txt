@@ -1,0 +1,83 @@
+001|sterling|st-capone|13 Monarch Bend||2316|3|2.5|showhome; not advertised for purchase|detached|https://sterlingcalgary.com/quick_possession/13-monarch-bend/
+002|sterling|st-bennett|9 Monarch Bend||2236|4|2.5|showhome|detached|
+003|sterling|st-denali-6|93 Albright Rise||2283|3|2.5|4–6 months|detached|
+004|sterling|st-birkley|81 Albright Rise||2094|4|3.5|4–6 months|detached|
+005|sterling|st-bennett|4950 Harmony Circle|819139|2239|4|3.5|4–6 months|detached|
+006|sterling|st-denali-6|97 Albright Rise|824696|2295|4|3.5|4–6 months|detached|
+007|daytona|dy-silverado-ii|710 Sailfin Drive||2500|3|2.5|showhome|detached|https://www.daytonahomes.ca/greater-calgary/homes/silverado-ii-p
+008|daytona|dy-silverstone-ii|207 Harmony Circle|809900|2181|3|2.5|immediate|detached|https://daytonahomes.ca/greater-calgary/homes/har-043-003
+009|daytona|dy-silverstone-ii|215 Harmony Circle|889900|2188|3|2.5|November 2026 / move-in ready|detached|https://daytonahomes.ca/greater-calgary/homes/har-043-005
+010|daytona|dy-silverstone-ii|215 Harmony Circle|839900|2188|3|2.5|not stated|detached|https://daytonahomes.ca/greater-calgary/homes/har-043-005
+011|daytona|dy-silverstone-ii|215 Harmony Circle|852900|2188|3|2.5|November 2026|detached|https://daytonahomes.ca/greater-calgary/homes/har-043-005
+012|daytona|dy-monaco-ii|211 Harmony Circle|876900|2222|3|2.5|March 2027|detached (confirm)|
+013|daytona|dy-monaco-ii|211 Harmony Circle|809900|2358|3|2.5|October 2026|detached (confirm)|
+014|daytona|dy-valencia|20 Gadwall Passage|889900|2465|3|2.5|March 2027|detached (confirm)|
+015|daytona|dy-silverstone|16 Gadwall Passage|939900|2521|3|2.5|February 2027|detached (confirm)|
+016|daytona|dy-valencia|202 Harmony Circle|874900|2465|3|2.5|immediate|detached (confirm)|
+017|daytona|dy-charlotte|15 Gadwall Drive|829900|2251|3|2.5|February 2027|detached (confirm)|
+018|daytona|dy-charlotte|219 Harmony Circle|819900|2251|3|2.5|January 2027|detached (confirm)|
+019|daytona|dy-valencia|203 Harmony Circle||2465|3|2.5|immediate|detached (confirm)|
+020|daytona|dy-colorado|227 Harmony Circle||1333|3|2.5|January 2027|detached (confirm)|
+021|daytona|dy-losail|223 Harmony Circle|869900|1455|4|3|December 2026|detached (confirm)|
+022|nuvista|nv-willow-provisional|191 Harmony Circle|847350|1683|3|2.5|immediate|conflicting developer category|https://nuvistahomes.com/quick_possession/191-harmony-circle/
+023|nuvista|nv-willow-provisional|191 Harmony Circle|899850|1683|3|2.5|immediate|conflicting developer category|https://nuvistahomes.com/quick_possession/191-harmony-circle/
+024|nuvista|nv-willow-provisional|191 Harmony Circle||1755||||detached per builder page title|https://nuvistahomes.com/quick_possession/191-harmony-circle/
+025|nuvista|nv-brentwood|135 Perch Bend|888329|2428|3|2.5|6–9 months|front-attached|https://nuvistahomes.com/quick_possession/135-perch-bend/
+026|nuvista|nv-brentwood|135 Perch Bend|888329|2428|3|2.5|9–12 months|front-drive|
+027|nuvista|nv-devon|12 Harmony Passage|824999|2065|3|2.5|immediate|duplex category or rear-laned category; verify|
+028|nuvista|nv-devon|12 Harmony Passage|848309|2065|3|2.5|immediate|duplex category or rear-laned category; verify|
+029|nuvista|nv-birchwood|4 Harmony Passage|798243|2072|3|2.5|immediate|duplex category or rear-laned category; verify|
+030|baywest|bw-henry|706 Sailfin Drive||2541|3|2.5|showhome; reported sold in transcript||https://www.baywesthomes.com/show-home/henry/harmony
+031|baywest|bw-dawson|450 Pike Crescent||2771|1|1.5|immediate as advertised||https://www.baywesthomes.com/show-home/dawson/harmony
+032|baywest|bw-ernest|657 Sailfin Drive||2752|4|2.5|December 2027|front-drive|
+033|broadview|bv-elliot|148 Monarch Bend||1838|3|3|immediate||
+034|broadview|bv-newport-ii|33 Albright View|589800|1491|3|2.5|immediate||
+035|broadview|bv-newport-ii|48 Monarch Bend|546800|1491|3|2.5|immediate||
+036|broadview|bv-newport-iii|5 Albright View|617142|1631|3|2.5|immediate||
+037|broadview|bv-newport-iii|5001 Harmony Circle|577800|1631|3|2.5|immediate||
+038|broadview|bv-newport-iii|5005 Harmony Circle||1631|3|2.5|immediate||
+039|broadview|bv-newport-ii|5018 Harmony Circle|539800|1491|3|2|immediate||
+040|broadview|bv-newport-iii|5037 Harmony Circle|589800|1631|3|2.5|immediate||
+041|broadview|bv-concord-ii|52 Monarch Bend|575800|1717|3|2.5|immediate||
+042|broadview|bv-bradford|5058 Harmony Circle||2081|3|2.5|showhome||
+043|broadview|bv-concord-ii|5054 Harmony Circle||1717|3|2.5|showhome||
+044|genesis|ge-melody|1 Monarch Bend||2514|3|2.5|showhome||
+045|genesis|ge-biltmore|5 Monarch Bend||2382|4|3.5|showhome||
+046|avi|avi-leonard|49 Monarch Boulevard|514900|1608|3|2.5|fall|duplex category on developer|
+047|avi|avi-lawson|53 Monarch Boulevard|519900|1652|3|2.5|fall|duplex|
+048|avi|avi-lawson|45 Monarch Boulevard|513900|1656|3|2.5|fall|duplex|
+049|avi|avi-leonard|88 Monarch Bend|599900|1608|3|2.5|winter|rear-laned|
+050|avi|avi-leonard|96 Monarch Bend||1622|3|2.5|fall|rear-laned|
+051|streetside|ss-fd-1|38 Harbour Way|736580||3|2.5|ready|townhouse / Village Towns|
+052|streetside|ss-fd-6|18 Harbour Way|759345||3|2.5|ready|townhouse / Village Towns|
+053|streetside|ss-fd-1|10 Harbour Way|704624||3|2.5|ready|townhouse / Village Towns|
+054|streetside|ss-h-5|106 Harmony Lake Way|745000||4|3.5|6+ months|townhouse / Lakefront|
+055|streetside|ss-fd-4|88 Harbour Way|754000||3|2.5|3–6 months|townhouse / Village Towns|
+056|streetside|ss-fd-1|84 Harbour Way|709000||3|2.5|3–6 months|townhouse / Village Towns|
+057|streetside|ss-fd-1|80 Harbour Way|709000||3|2.5|3–6 months|townhouse / Village Towns|
+058|streetside|ss-fd-1-1|76 Harbour Way|709000||3|2.5|3–6 months|townhouse / Village Towns|
+059|streetside|ss-fd-1-1|72 Harbour Way|709000||3|2.5|3–6 months|townhouse / Village Towns|
+060|streetside|ss-fd-1|68 Harbour Way|709000||3|2.5|3–6 months|townhouse / Village Towns|
+061|streetside|ss-fd-1|64 Harbour Way|709000||3|2.5|3–6 months|townhouse / Village Towns|
+062|streetside|ss-fd-4-1|60 Harbour Way|749000||3|2.5|3–6 months|townhouse / Village Towns|
+063|streetside|ss-h-5|506 Harmony Lake Way|792000||4|3.5|6+ months|townhouse / Lakefront|
+064|streetside|ss-d-7-1|414 Harmony Lake Way|506500||3|3.5|6+ months|townhouse / Lakefront|
+065|streetside|ss-d-7-1|406 Harmony Lake Way|506500||3|3.5|6+ months|townhouse / Lakefront|
+066|streetside|ss-h-4|322 Harmony Lake Way|829000||4|3.5|6+ months|townhouse / Lakefront|
+067|streetside|ss-h-3-wm|314 Harmony Lake Way|779000||4|3.5|6+ months|townhouse / Lakefront|
+068|streetside|ss-h-3|310 Harmony Lake Way|779000||4|3.5|6+ months|townhouse / Lakefront|
+069|streetside|ss-h-5|306 Harmony Lake Way|785000||4|3.5|6+ months|townhouse / Lakefront|
+070|streetside|ss-h-4|302 Harmony Lake Way|829000||4|3.5|6+ months|townhouse / Lakefront|
+071|streetside|ss-fd-6|30 Harbour Way|717665||3|2.5|ready|townhouse / Village Towns|
+072|streetside|ss-h-5-wm|114 Harmony Lake Way|745000||4||6+ months|townhouse / Lakefront|
+073|streetside|ss-h-4|118 Harmony Lake Way|789000||4|3.5|6+ months|townhouse / Lakefront|
+074|streetside|ss-h-3|110 Harmony Lake Way|739000||4|3.5|6+ months|townhouse / Lakefront|
+075|streetside|ss-l-2|1125 Sailfin Heath|799000||3|2.5|ready|townhouse / Heath|
+076|streetside|ss-k-2|1141 Sailfin Heath|615142||3|2.5|ready|townhouse / Heath|
+077|streetside|ss-d-7-1-wm|410 Harmony Lake Way|506500|1443|3|2.5|6+ months|townhouse|
+078|streetside|ss-d-8|402 Harmony Lake Way|541500|1463|3|3.5|6+ months|townhouse|
+079|streetside|ss-d-5-1|1414 Harmony Lake Way|489000|1454|3|3.5|6+ months|townhouse|
+080|streetside|ss-l-2|1121 Sailfin Heath|859852|1797|3|2.5|immediate|townhouse|
+081|streetside|ss-l-2|1125 Sailfin Heath|799900|1797|3|2.5|immediate|townhouse|
+082|streetside|ss-k-2|1141 Sailfin Heath|615142|1724|3|2.5|immediate|townhouse|
+083|streetside|ss-fd-6|30 Harbour Way|717665|1834|3|2.5|immediate|townhouse|
