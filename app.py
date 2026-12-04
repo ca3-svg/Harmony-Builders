@@ -90,6 +90,7 @@ def create_app(config=None):
         CREATE TABLE IF NOT EXISTS assets(sha TEXT PRIMARY KEY,name TEXT NOT NULL,data BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS catalogue_assets(catalogue_sha TEXT REFERENCES catalogues(sha),asset_sha TEXT REFERENCES assets(sha),name TEXT NOT NULL,PRIMARY KEY(catalogue_sha,asset_sha,name));
         CREATE TABLE IF NOT EXISTS notes(record_id TEXT,reviewer TEXT,favourite INTEGER NOT NULL,notes TEXT NOT NULL,extras REAL,updated_at TEXT NOT NULL,PRIMARY KEY(record_id,reviewer));
+        CREATE TABLE IF NOT EXISTS model_preferences(model_id TEXT,reviewer TEXT,favourite INTEGER NOT NULL,priority INTEGER NOT NULL,comment TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(model_id,reviewer));
         CREATE TABLE IF NOT EXISTS login_guard(id INTEGER PRIMARY KEY CHECK(id=1), failures INTEGER, until_ts REAL);
         """)
         if not c.execute("SELECT 1 FROM settings WHERE key='active'").fetchone():
@@ -186,6 +187,8 @@ def create_app(config=None):
     def builder_page(builder_id): return catalogue_page("builder-detail",builder_id)
     @app.get("/models")
     def models_page(): return catalogue_page("models")
+    @app.get("/favorites")
+    def favorites_page(): return catalogue_page("favorites")
     @app.get("/models/<model_id>")
     def model_page(model_id): return catalogue_page("model-detail",model_id)
     @app.get("/properties/<property_id>")
@@ -282,7 +285,8 @@ def create_app(config=None):
             for row in normalized["rows"]:legacy.setdefault(row["raw_id"],[]).append(row["id"])
             for note in notes:
                 if len(legacy.get(note["record_id"],[]))==1:note["record_id"]=legacy[note["record_id"]][0]
-            return jsonify(meta=meta,builders=d["builders"],sources=d["sources"],questions=d["open_questions"],assets=d["web_asset_manifest"],local_assets=local,versions=versions,notes=notes,lots=d["lot_candidates"],specs=d["specification_sets"],terms=d["builder_purchase_terms"],preferences=d["preference_observations"],decision_evidence=d["web_decision_evidence"],counts={k:len(v) for k,v in d.items()},**normalized)
+            model_preferences=[dict(x) for x in c.execute("SELECT * FROM model_preferences ORDER BY updated_at DESC")]
+            return jsonify(meta=meta,builders=d["builders"],sources=d["sources"],questions=d["open_questions"],assets=d["web_asset_manifest"],local_assets=local,versions=versions,notes=notes,model_preferences=model_preferences,lots=d["lot_candidates"],specs=d["specification_sets"],terms=d["builder_purchase_terms"],preferences=d["preference_observations"],decision_evidence=d["web_decision_evidence"],counts={k:len(v) for k,v in d.items()},**normalized)
     @app.post("/api/fields")
     def save_field():
         x=request.get_json(silent=True) or {}
@@ -349,6 +353,20 @@ def create_app(config=None):
             if not any(r["id"]==rid for r in rows(d)):return jsonify(error="Unknown record"),404
             c.execute("INSERT INTO notes VALUES(?,?,?,?,?,?) ON CONFLICT(record_id,reviewer) DO UPDATE SET favourite=excluded.favourite,notes=excluded.notes,extras=excluded.extras,updated_at=excluded.updated_at",(rid,reviewer,int(x.get("favourite") is True),note,extra,now()))
         return jsonify(ok=True)
+    @app.post("/api/model-preferences")
+    def save_model_preferences():
+        x=request.get_json(silent=True) or {}; model_id=x.get("model_id"); reviewer=x.get("reviewer")
+        if not isinstance(model_id,str) or len(model_id)>500 or reviewer not in ("Shaun","Amy","Sabrina"): return jsonify(error="Invalid model or reviewer"),400
+        try: priority=int(x.get("priority",0))
+        except (TypeError,ValueError): return jsonify(error="Priority must be between 0 and 5"),400
+        comment=x.get("comment","")
+        if priority<0 or priority>5 or not isinstance(comment,str) or len(comment)>5000:return jsonify(error="Invalid priority or comment"),400
+        with db() as c:
+            sha,d=state(c)
+            if model_id not in {m.get("model_id") for m in d["models"]}:return jsonify(error="Unknown model"),404
+            c.execute("INSERT INTO model_preferences VALUES(?,?,?,?,?,?) ON CONFLICT(model_id,reviewer) DO UPDATE SET favourite=excluded.favourite,priority=excluded.priority,comment=excluded.comment,updated_at=excluded.updated_at",(model_id,reviewer,int(x.get("favourite") is True),priority,comment,now()))
+            prefs=[dict(x) for x in c.execute("SELECT * FROM model_preferences WHERE model_id=? ORDER BY reviewer",(model_id,))]
+        return jsonify(ok=True,preferences=prefs)
     @app.post("/api/import")
     def upload():
         f=request.files.get("catalogue")
