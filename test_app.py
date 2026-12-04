@@ -34,6 +34,14 @@ class AppTests(unittest.TestCase):
         with create_app(self.cfg).test_client() as c:
             c.post("/login",data={"password":"test-long-password"})
             self.assertEqual(c.get("/api/catalogue").json["notes"][0]["notes"],"Example")
+    def test_model_preferences_rank_and_persist(self):
+        token=self.login(); x={"model_id":"st-capone","reviewer":"Amy","favourite":True,"priority":5,"comment":"Best fit for our layout"}
+        self.assertEqual(self.client.post("/api/model-preferences",json=x).status_code,403)
+        self.assertEqual(self.client.post("/api/model-preferences",json=x,headers={"X-CSRF-Token":token}).status_code,200)
+        d=self.client.get("/api/catalogue").json
+        self.assertEqual(d["model_preferences"][0]["model_id"],"st-capone")
+        self.assertEqual(d["model_preferences"][0]["priority"],5)
+        self.assertEqual(d["model_preferences"][0]["comment"],"Best fit for our layout")
     def test_import_and_history(self):
         token=self.login();d=catalogue();d["schema_version"]="test-full";raw=json.dumps(d).encode()
         res=self.client.post("/api/import",data={"catalogue":(io.BytesIO(raw),"test.json")},headers={"X-CSRF-Token":token})
