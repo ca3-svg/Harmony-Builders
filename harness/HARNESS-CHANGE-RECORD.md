@@ -1,0 +1,22 @@
+# Harness Change Record
+
+- Change ID: `HP-HARNESS-001`
+- Date: 2026-12-04
+- Observed opportunity: the hybrid information-architecture redesign needs iterative implementation, independent review, and a measurable stop condition rather than a sequence of subjective UI edits.
+- Baseline behavior: route-based hierarchy and favorites exist, but desktop adaptive panes, global search, and inspector-oriented evaluation are not yet guaranteed by deterministic checks.
+- Causal hypothesis: separating build, verification, review, and promotion will reduce unverified progress and make each redesign step falsifiable.
+- Smallest mechanism: a provider-agnostic Python loop with durable JSON traces, deterministic commands, required-capability checks, an external reviewer contract, and bounded retries.
+- Predicted benefit: every iteration produces an auditable score and a concrete next change; failed tests cannot be hidden by a model-generated success claim.
+- Predicted risks: capability markers can be too implementation-specific; visual quality still requires real browser/device evidence; an external agent command may have different exit/output semantics.
+- Evaluation slice: `harness/rubric.json` and the target-flow tests in `harness/WORKFLOW.md`.
+- Models/providers: supplied at runtime by `HARMONY_AGENT_COMMAND` and `HARMONY_REVIEW_COMMAND`; never assumed by the harness.
+- Runtime version: Python standard library harness, repository test commands from `harness/config.json`.
+- Budgets: five iterations, 180-second deterministic checks, 900-second external agent/reviewer calls.
+- Metrics: deterministic score, independent review score, hard-gate pass rate, iteration count, retry/timeout count, and trace completeness.
+- Before results: no harness existed; success was inferred from individual tests and narrative review.
+- After results: dry-run and verify-only modes are available; full agent execution remains opt-in.
+- Independent review: required when an external reviewer command is configured; otherwise status is `HUMAN_REVIEW_REQUIRED`.
+- Security/regression: no deployment, credential, authority, or threshold changes are permitted by the harness itself; tool authority remains with the supplied agent command.
+- Decision: `KEEP` as a harness foundation; `MODIFY` if provider integration or visual evaluation needs a repository-specific adapter.
+- Human approver required: yes for production promotion.
+- Reconsideration trigger: three iterations without score improvement, any security/provenance regression, or inability to reproduce a reviewer result from the stored trace.

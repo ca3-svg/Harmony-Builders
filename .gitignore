@@ -1,7 +1,4 @@
-__pycache__/
-*.pyc
-.env
 data/
-*.sqlite*
-static/vendor/
-.venv/
+__pycache__/
+*.py[cod]
+.harness/runs/
