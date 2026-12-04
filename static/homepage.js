@@ -4,16 +4,117 @@ const originalChangeView=changeView;
 changeView=function(view){originalChangeView(view);document.body.classList.toggle('home-active',view==='explore');$('home').hidden=view!=='explore';if(view==='explore')renderHome()};
 function homeLink(href,text,cls=''){const a=el('a',text,cls);a.href=href;return a}
 function homeModels(){return [...new Set(data.rows.map(r=>r.model_id).filter(Boolean))].map(modelSummary)}
+const homePropertyFields = ['home_type', 'garage_type', 'garage_spaces', 'storeys'];
+const homeFeatureFields = ['office', 'bonus_room', 'main_floor_bedroom', 'main_floor_laundry',
+ 'upper_laundry', 'side_entry', 'suite_possible', 'basement_finished', 'pantry', 'fireplace'];
+
+function homeField(record, key) {
+ const status = record.field_meta?.[key]?.status;
+ if (['unknown', 'conflict', 'model_reference_only'].includes(status)) return null;
+ return record.field_values?.[key] ?? null;
+}
+
+function addHomeFilterOptions(models) {
+ const addOptions = (fields, container, section, isFeature) => {
+  for (const key of fields) {
+   const field = data.fields.find(field => field.key === key);
+   if (!field) continue;
+   const values = [...new Set(models.map(model => homeField(model.model, key))
+    .filter(value => isFeature ? value === true : typeof value === 'number' || Boolean(value)))];
+   if (!values.length) continue;
+   const label = el('label', undefined, isFeature ? 'home-check' : 'home-filter-label');
+   if (isFeature) {
+    const input = el('input');
+    input.type = 'checkbox';
+    input.dataset.feature = key;
+    label.append(input, document.createTextNode(field.label));
+    container.append(label);
+   } else {
+    const select = el('select');
+    select.id = 'home-property-' + key;
+    select.dataset.property = key;
+    select.append(option('', 'Any'));
+    for (const value of values.sort((a, b) => String(a).localeCompare(String(b), undefined, {numeric:true}))) {
+     select.append(option(String(value), val(value)));
+    }
+    label.htmlFor = select.id;
+    label.textContent = field.label;
+    container.append(label, select);
+   }
+  }
+  section.hidden = !container.childElementCount;
+ };
+ addOptions(homePropertyFields, $('home-property-options'), $('home-property-filters'), false);
+ addOptions(homeFeatureFields, $('home-feature-options'), $('home-feature-filters'), true);
+}
+
+function readHomeRange(key) {
+ const min = $('home-' + key + '-min');
+ const max = $('home-' + key + '-max');
+ const lower = min.valueAsNumber;
+ const upper = max.valueAsNumber;
+ const active = Boolean(min.value || max.value);
+ const invalid = !min.validity.valid || !max.validity.valid || lower > upper;
+ const error = $('home-' + key + '-error');
+ error.textContent = lower > upper ? 'Minimum must be at or below maximum.' : 'Enter a non-negative number.';
+ error.hidden = !invalid;
+ for (const input of [min, max]) input.setAttribute('aria-invalid', String(invalid));
+ return {active, invalid, matches: value => !active || (Number.isFinite(value) &&
+  (Number.isNaN(lower) || value >= lower) && (Number.isNaN(upper) || value <= upper))};
+}
+
+function homeRoomMatches(value, choice) {
+ if (!choice) return true;
+ if (!Number.isFinite(value)) return false;
+ const minimum = Number.parseInt(choice, 10);
+ if (choice.endsWith('+')) return value >= minimum;
+ if (choice.includes('–')) return value >= minimum && value <= Number(choice.split('–')[1]);
+ return value === minimum;
+}
+
+function setHomeFilterVisibility(visible) {
+ const panel = $('home-filter-panel');
+ panel.hidden = !visible;
+ panel.parentElement.classList.toggle('filters-hidden', !visible);
+ const toggle = $('home-filter-toggle');
+ toggle.textContent = visible ? 'Hide filters' : 'Show filters';
+ toggle.setAttribute('aria-expanded', String(visible));
+}
+
 function renderHome(){
  if(!data)return;
- const query=$('home-search').value.trim().toLowerCase(),builder=$('home-builder').value,beds=$('home-beds').value,max=Number($('home-price').value),area=Number($('home-area').value);
- const category=new URLSearchParams(location.search).get('category');
- let models=homeModels().filter(m=>(!category||m.records.some(r=>r.category===category))&&(!query||JSON.stringify([m.name,m.builder,m.records.map(r=>[r.address,r.fields_search])]).toLowerCase().includes(query))&&(!builder||m.builderId===builder)&&(!beds||Number(m.model.beds)>=Number(beds))&&(!max||(m.model.price!=null&&m.model.price<=max))&&(!area||(m.model.area!=null&&m.model.area>=area)));
+ const query = $('home-search').value.trim().toLowerCase();
+ const builder = $('home-builder').value;
+ const controls = $('home-filters');
+ const beds = controls.elements.beds.value;
+ const baths = controls.elements.baths.value;
+ const favorites = $('home-favorites').checked;
+ const price = readHomeRange('price');
+ const area = readHomeRange('area');
+ const properties = [...controls.querySelectorAll('[data-property]')].filter(select => select.value);
+ const features = [...controls.querySelectorAll('[data-feature]:checked')];
+ const count = [builder, beds, baths, favorites, price.active || price.invalid, area.active || area.invalid]
+  .filter(Boolean).length + properties.length + features.length;
+ $('home-filter-active').textContent = count + (count === 1 ? ' filter active' : ' filters active');
+ $('home-filter-active').hidden = !count;
+ const category = new URLSearchParams(location.search).get('category');
+ let models = price.invalid || area.invalid ? [] : homeModels().filter(model => {
+  const records = category ? model.records.filter(record => record.category === category) : model.records;
+  return records.length && (!builder || model.builderId === builder) &&
+   (!query || JSON.stringify([model.name, model.builder, model.records.map(r => [r.address, r.fields_search])]).toLowerCase().includes(query)) &&
+   records.some(record => price.matches(homeField(record, 'price'))) &&
+   area.matches(homeField(model.model, 'area')) &&
+   homeRoomMatches(homeField(model.model, 'beds'), beds) &&
+   homeRoomMatches(homeField(model.model, 'baths'), baths) &&
+   (!favorites || modelIsFavorite(model.id)) &&
+   properties.every(select => String(homeField(model.model, select.dataset.property)) === select.value) &&
+   features.every(input => homeField(model.model, input.dataset.feature) === true);
+ });
  models.sort($('home-sort').value==='name'?(a,b)=>a.name.localeCompare(b.name):(a,b)=>modelScore(b.id)-modelScore(a.id)||Number(Boolean(b.model.photo))-Number(Boolean(a.model.photo))||a.name.localeCompare(b.name));
  $('home-count').textContent=models.length+' models found';const list=$('home-models');list.replaceChildren();
  if(!models.some(m=>m.id===homeSelection))homeSelection=models[0]?.id||null;
  for(const m of models){const row=el('button',undefined,'home-model'+(m.id===homeSelection?' is-selected':''));row.type='button';row.setAttribute('aria-pressed',String(m.id===homeSelection));const copy=el('div',undefined,'home-model-copy');copy.append(el('h3',m.name),el('p',m.builder),el('small',[m.model.area?m.model.area+' sq ft':'Area unknown',m.model.beds?m.model.beds+' beds':'Beds unknown',m.model.baths?m.model.baths+' baths':'Baths unknown'].join('  ·  ')));const score=el('div',undefined,'home-score');score.append(el('small','Family priority'),el('strong',String(modelScore(m.id))),el('small',modelIsFavorite(m.id)?'♥ Saved':'Not saved'));row.append(thumb(m.model),copy,score);row.onclick=()=>{homeSelection=m.id;renderHome();$('home').classList.add('show-inspector');$('home-inspector').focus();const url=new URL(location);url.searchParams.set('model',m.id);history.replaceState({},'',url)};list.append(row)}
- if(!models.length)list.append(el('p','No models match. Try clearing a filter.','home-empty'));
+ if(!models.length)list.append(el('p',price.invalid || area.invalid ? 'Check the highlighted filter ranges.' : 'No models match. Try clearing a filter.','home-empty'));
  renderHomeInspector(models.find(m=>m.id===homeSelection));
 }
 function renderHomeInspector(m){const p=$('home-inspector');p.replaceChildren();if(!m){p.append(el('h2','No model selected'));return}
@@ -27,8 +128,14 @@ function initHome(){
  if(!data){setTimeout(initHome,100);return}
  for(const b of data.builders)$('home-builder').append(option(b.builder_id,b.builder));
  homeSelection=new URLSearchParams(location.search).get('model');
- for(const id of ['home-search','home-builder','home-beds','home-price','home-area','home-sort'])$(id).addEventListener('input',renderHome);
- $('home-reset').onclick=()=>{for(const id of ['home-search','home-builder','home-beds','home-price','home-area'])$(id).value='';renderHome()};
+ addHomeFilterOptions(homeModels());
+ $('home-filters').addEventListener('input', renderHome);
+ $('home-filters').addEventListener('reset', () => requestAnimationFrame(renderHome));
+ $('home-filters').addEventListener('submit', event => event.preventDefault());
+ $('home-search').addEventListener('input', renderHome);
+ $('home-sort').addEventListener('input', renderHome);
  $('home-search-form').onsubmit=e=>{e.preventDefault();renderHome()};renderHome();
 }
+setHomeFilterVisibility(!matchMedia('(max-width: 760px)').matches);
+$('home-filter-toggle').addEventListener('click', () => setHomeFilterVisibility($('home-filter-panel').hidden));
 initHome();
