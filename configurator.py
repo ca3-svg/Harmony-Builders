@@ -77,7 +77,9 @@ def candidate(r,sha,sources=None):
             hints[key]={"value":v,"status":m.get("status","unknown"),"cost":m.get("cost"),"note":m.get("note") or "", "source_ids":m.get("source_ids",[]),"sources":refs(m.get("source_ids") or [s for f in m.get("facts",[]) for s in f.get("source_ids",[])])}
     direct_refs=refs(r.get("details",{}).get("source_ids") or r.get("source_ids",[]))
     dates=[x["date"] for x in direct_refs if isinstance(x.get("date"),str)]
-    return {"record_id":r["id"],"catalogue_sha":sha,"label":name,"price":r.get("price"),"gst":"included" if r.get("gst") is True else "excluded" if r.get("gst") is False else "unknown","price_basis":r.get("price_basis"),"source_url":r.get("link"),"source_ids":r.get("source_ids",[]),"conflict":bool(r.get("conflict")),"hints":hints,"source_price":r.get("details",{}).get("quoted_price_cad"),"category":r["category"],"observed_at":r.get("details",{}).get("observed_at") or (max(dates) if dates else None),"sources":direct_refs}
+    effective_price=r.get("price")
+    observed_price=r.get("observed_price", effective_price)
+    return {"record_id":r["id"],"catalogue_sha":sha,"label":name,"price":effective_price,"observed_price":observed_price,"price_overridden":observed_price != effective_price,"gst":"included" if r.get("gst") is True else "excluded" if r.get("gst") is False else "unknown","price_basis":r.get("price_basis"),"source_url":r.get("link"),"source_ids":r.get("source_ids",[]),"conflict":bool(r.get("conflict")),"hints":hints,"source_price":r.get("details",{}).get("quoted_price_cad"),"category":r["category"],"observed_at":r.get("details",{}).get("observed_at") or (max(dates) if dates else None),"sources":direct_refs}
 def calculate(cfg):
     """Only selected, priced lines contribute. Missing/unsuitable features block total."""
     issues=[]; subtotals={"builder":0,"separate":0,"closing":0};eligible=0;estimates=0
@@ -88,7 +90,7 @@ def calculate(cfg):
     assumptions=0
     if not selected:issues.append("Choose at least one feature or move-in cost; this is a base-only draft")
     if base is None or base<=0:issues.append("Enter a positive purchase price")
-    if not cfg.get("price_note","").strip() and (snap.get("conflict") or (base is not None and base!=amount(snap.get("price"))) or cfg.get("discount_cents") or cfg.get("credit_cents")):
+    if not cfg.get("price_note","").strip() and (snap.get("conflict") or snap.get("price_overridden") or (base is not None and base!=amount(snap.get("price"))) or cfg.get("discount_cents") or cfg.get("credit_cents")):
         issues.append("Add a price note for a changed/conflicting price or additional incentive")
     gst=cfg["gst"];gst_extra=cfg["gst_cents"] if gst=="excluded" else 0
     if gst=="unknown":issues.append("Confirm purchase-price GST treatment")
@@ -134,7 +136,11 @@ def create(c,snap,name,preset="preferred",copy=None,duplicate=False):
         if not source or snap["record_id"]!=source["record_id"]:raise ValueError("Duplicate must use the same house")
         snap=source["snapshot"]
     cfgid=uuid.uuid4().hex;t=utc()
-    base=source["base_cents"] if duplicate else amount(snap["price"])
+    if duplicate:
+        base=source["base_cents"]
+    else:
+        try: base=amount(snap.get("price"))
+        except (ValueError,TypeError): base=None
     gst=source["gst"] if duplicate else snap["gst"]
     note=source["price_note"] if duplicate else ""
     c.execute("INSERT INTO c_config(id,catalogue_sha,record_id,name,snapshot,base_cents,gst,gst_cents,discount_cents,credit_cents,price_note,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
