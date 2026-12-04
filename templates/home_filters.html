@@ -1,6 +1,19 @@
-{% macro range_inputs(key, label, unit) %}
+{% macro filter_icon(name) %}
+<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  {% if name == "builder" %}<path d="M4 21V5l8-2v18M12 8h8v13M7 8h2m-2 4h2m-2 4h2m7-4h2m-2 4h2M2 21h20"/>
+  {% elif name == "price" %}<path d="M12 3v18m5-14c0-2-2-3-5-3s-5 1-5 3 2 3 5 4 5 2 5 4-2 4-5 4-5-2-5-4"/>
+  {% elif name == "area" %}<path d="M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4M7 7l10 10m-6-10h6v6"/>
+  {% elif name == "bed" %}<path d="M3 19v-9m0 5h18v4M3 12h5a4 4 0 0 1 4 4m-9-1V8h7a4 4 0 0 1 4 4v3m0 0v-3h4a4 4 0 0 1 4 4v2"/>
+  {% elif name == "bath" %}<path d="M4 12V7a3 3 0 0 1 6 0m-6 0h3M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5v-2Zm4 7v2m10-2v2"/>
+  {% elif name == "heart" %}<path d="M20.8 8.7c0 5.4-8.8 11.3-8.8 11.3S3.2 14.1 3.2 8.7A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5Z"/>
+  {% elif name == "home" %}<path d="m3 10 9-7 9 7M5.5 9v12h13V9M10 21v-7h4v7"/>
+  {% elif name == "features" %}<path d="M4 5h16M4 12h16M4 19h16M7 3v4m10 3v4M9 17v4"/>
+  {% endif %}
+</svg>
+{% endmacro %}
+{% macro range_inputs(key, label, unit, icon) %}
 <fieldset class="home-filter-group" data-range="{{ key }}">
-  <legend>{{ label }}</legend>
+  <legend>{{ filter_icon(icon) }}{{ label }}</legend>
   <div class="home-range">
     <input id="home-{{ key }}-min" type="number" min="0" inputmode="numeric" placeholder="Min" aria-label="Minimum {{ unit }}" aria-describedby="home-{{ key }}-error">
     <span aria-hidden="true">–</span>
@@ -9,9 +22,9 @@
   <p id="home-{{ key }}-error" class="home-filter-error" hidden></p>
 </fieldset>
 {% endmacro %}
-{% macro room_choices(key, label, counts) %}
+{% macro room_choices(key, label, counts, icon) %}
 <fieldset class="home-filter-group">
-  <legend>{{ label }}</legend>
+  <legend>{{ filter_icon(icon) }}{{ label }}</legend>
   <div class="home-room-choices">
     <label><input type="radio" name="{{ key }}" value="" checked><span>Any</span></label>
     {% for count in counts %}
@@ -28,23 +41,23 @@
       <h3 id="home-filter-title">Filter models</h3>
       <button id="home-reset" type="reset">Reset</button>
     </div>
-    <label class="home-filter-label" for="home-builder">Builder</label>
+    <label class="home-filter-label home-filter-label-icon" for="home-builder">{{ filter_icon("builder") }}<span>Builder</span></label>
     <select id="home-builder"><option value="">All builders</option></select>
-    {{ range_inputs("price", "Observed price (CAD)", "observed price in CAD") }}
-    {{ range_inputs("area", "Home size (sq ft)", "home size in square feet") }}
-    {{ room_choices("beds", "Bedrooms", ["1", "2", "3", "4", "5+"]) }}
-    {{ room_choices("baths", "Bathrooms", ["1–1.5", "2–2.5", "3–3.5", "4+"]) }}
+    {{ range_inputs("price", "Observed price (CAD)", "observed price in CAD", "price") }}
+    {{ range_inputs("area", "Home size (sq ft)", "home size in square feet", "area") }}
+    {{ room_choices("beds", "Bedrooms", ["1", "2", "3", "4", "5+"], "bed") }}
+    {{ room_choices("baths", "Bathrooms", ["1–1.5", "2–2.5", "3–3.5", "4+"], "bath") }}
     <details class="home-filter-section" id="home-property-filters" hidden>
-      <summary>Home and garage</summary>
+      <summary>{{ filter_icon("home") }}Home and garage</summary>
       <div id="home-property-options"></div>
     </details>
     <details class="home-filter-section" id="home-feature-filters" hidden>
-      <summary>Recorded features</summary>
+      <summary>{{ filter_icon("features") }}Recorded features</summary>
       <div id="home-feature-options"></div>
       <p class="home-caveat">Matches recorded model features or options. Check the evidence for availability and inclusions.</p>
     </details>
     <fieldset class="home-filter-group home-filter-section">
-      <legend>Family shortlist</legend>
+      <legend>{{ filter_icon("heart") }}Family shortlist</legend>
       <label class="home-check"><input id="home-favorites" type="checkbox"> Saved favorites only</label>
     </fieldset>
     <p class="home-caveat">Price filters use catalogue observations, which can be historical. Filters skip records with missing values for the selected criteria.</p>

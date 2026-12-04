@@ -2,6 +2,50 @@
 let homeSelection=null;
 function homeLink(href,text,cls=''){const a=el('a',text,cls);a.href=href;return a}
 function homeModels(){return [...new Set(data.rows.map(r=>r.model_id).filter(Boolean))].map(modelSummary)}
+const homeIconPaths = {
+ heart: '<path d="M20.8 8.7c0 5.4-8.8 11.3-8.8 11.3S3.2 14.1 3.2 8.7A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5Z"/>',
+ area: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h8v8H8z"/>',
+ bed: '<path d="M3 19v-9m0 5h18v4M3 12h5a4 4 0 0 1 4 4m-9-1V8h7a4 4 0 0 1 4 4v3m0 0v-3h4a4 4 0 0 1 4 4v2"/>',
+ bath: '<path d="M4 12V7a3 3 0 0 1 6 0m-6 0h3M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5v-2Zm4 7v2m10-2v2"/>',
+ garage: '<path d="M3 11 12 5l9 6v9H3v-9Zm3 9v-6h12v6m-10-3h.01m6 0h.01M8 11h8"/>',
+ stories: '<path d="m4 8 8-4 8 4-8 4-8-4Zm0 4 8 4 8-4M4 16l8 4 8-4"/>',
+ arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+ check: '<path d="m5 12 4 4L19 6"/>',
+ more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
+};
+function homeIcon(name, cls='') {
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('class','home-icon'+(cls?' '+cls:''));
+ svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('aria-hidden','true');
+ svg.setAttribute('fill','none'); svg.setAttribute('stroke','currentColor');
+ svg.setAttribute('stroke-width','1.8'); svg.setAttribute('stroke-linecap','round'); svg.setAttribute('stroke-linejoin','round');
+ svg.innerHTML=homeIconPaths[name]||'';
+ return svg;
+}
+function homeModelChips(m) {
+ const chips=[];
+ const beds=homeField(m.model,'beds'), baths=homeField(m.model,'baths'), area=homeField(m.model,'area');
+ if (Number.isFinite(beds)&&beds>=3&&Number.isFinite(baths)&&baths>=2) chips.push('Family layout');
+ if (Number.isFinite(area)&&area>=3000) chips.push('Large floor plan');
+ for(const [key,label] of [
+  ['bonus_room','Bonus room'],['main_floor_bedroom','Main-floor bedroom'],['office','Office / den'],
+  ['deck','Deck'],['balcony','Balcony'],['side_entry','Separate entry'],['suite_possible','Suite option'],
+  ['pantry','Walk-in pantry'],['walkout_available','Walkout option']
+ ]) if(homeField(m.model,key)===true&&!chips.includes(label)) chips.push(label);
+ return chips.slice(0,3);
+}
+async function toggleHomeFavorite(modelId) {
+ const reviewer=reviewers[0];
+ const current=modelPrefs(modelId).find(p=>p.reviewer===reviewer)||{};
+ try {
+  const result=await api('/api/model-preferences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+   model_id:modelId,reviewer,favourite:!current.favourite,priority:Number(current.priority)||0,comment:current.comment||''
+  })});
+  data.model_preferences=(data.model_preferences||[]).filter(p=>p.model_id!==modelId).concat(result.preferences);
+  renderHome();
+  if($('favorites-list')&&!$('favorites').hidden) renderFavorites();
+ } catch(error) { err('Could not update family favorite: '+error.message); }
+}
 const homePropertyFields = ['home_type', 'garage_type', 'garage_spaces', 'storeys'];
 const homeFeatureFields = ['office', 'bonus_room', 'main_floor_bedroom', 'main_floor_laundry',
  'upper_laundry', 'side_entry', 'suite_possible', 'basement_finished', 'pantry', 'fireplace'];
@@ -171,7 +215,44 @@ function renderHome(){
  const sortDetails = sortHomeModels(models, $('home-sort').value, category, price);
  $('home-count').textContent=models.length+' models found';const list=$('home-models');list.replaceChildren();
  if(!models.some(m=>m.id===homeSelection))homeSelection=models[0]?.id||null;
- for(const m of models){const row=el('button',undefined,'home-model'+(m.id===homeSelection?' is-selected':''));row.type='button';row.setAttribute('aria-pressed',String(m.id===homeSelection));const copy=el('div',undefined,'home-model-copy');copy.append(el('h3',m.name),el('p',m.builder),el('small',[m.model.area?m.model.area+' sq ft':'Area unknown',m.model.beds?m.model.beds+' beds':'Beds unknown',m.model.baths?m.model.baths+' baths':'Baths unknown'].join('  ·  ')));if (sortDetails.has(m.id)) copy.append(el('small',sortDetails.get(m.id),'home-sort-detail'));const score=el('div',undefined,'home-score');score.append(el('small','Family priority'),el('strong',String(modelScore(m.id))),el('small',modelIsFavorite(m.id)?'♥ Saved':'Not saved'));row.append(thumb(m.model),copy,score);row.onclick=()=>{homeSelection=m.id;renderHome();$('home').classList.add('show-inspector');$('home-inspector').focus();const url=new URL(location);url.searchParams.set('model',m.id);history.replaceState({},'',url)};list.append(row)}
+ for(const m of models){
+  const row=el('article',undefined,'home-model'+(m.id===homeSelection?' is-selected':''));
+  const choose=button('',()=>{
+   homeSelection=m.id;renderHome();$('home').classList.add('show-inspector');$('home-inspector').focus();
+   const url=new URL(location);url.searchParams.set('model',m.id);history.replaceState({},'',url);
+  },'home-model-select');
+  choose.setAttribute('aria-pressed',String(m.id===homeSelection));
+  choose.setAttribute('aria-label','Select '+m.name+', '+m.builder);
+  const picture=thumb(m.model); picture.classList.add('home-model-thumb');
+  const copy=el('div',undefined,'home-model-copy');
+  const title=el('div',undefined,'home-model-heading');
+  title.append(el('h3',m.name));
+  if(m.id===homeSelection){const selected=el('span',undefined,'home-selected-badge');selected.append(homeIcon('check'),document.createTextNode('Selected'));title.append(selected)}
+  copy.append(title,el('p',m.builder));
+  const facts=el('div',undefined,'home-model-facts');
+  const area=homeField(m.model,'area'),beds=homeField(m.model,'beds'),baths=homeField(m.model,'baths');
+  for(const [icon,text] of [
+   ['area',Number.isFinite(area)?Number(area).toLocaleString()+' sq ft':null],
+   ['bed',Number.isFinite(beds)?beds+' bd':null],['bath',Number.isFinite(baths)?baths+' ba':null]
+  ]) if(text){const fact=el('span',undefined,'home-model-fact');fact.append(homeIcon(icon),document.createTextNode(text));facts.append(fact)}
+  copy.append(facts);
+  const chips=el('div',undefined,'home-model-chips');
+  for(const label of homeModelChips(m)) chips.append(el('span',label,'home-model-chip'));
+  if(chips.childElementCount)copy.append(chips);
+  if(sortDetails.has(m.id))copy.append(el('small',sortDetails.get(m.id),'home-sort-detail'));
+  choose.append(picture,copy);
+  const rail=el('div',undefined,'home-model-rail');
+  const favorite=modelPrefs(m.id).some(p=>p.reviewer===reviewers[0]&&p.favourite);
+  const favoriteButton=button('',()=>toggleHomeFavorite(m.id),'home-favorite');
+  favoriteButton.append(homeIcon('heart'));
+  favoriteButton.setAttribute('aria-pressed',String(favorite));
+  favoriteButton.setAttribute('aria-label',favorite?'Remove '+m.name+' from '+reviewers[0]+"'s family favorites":'Add '+m.name+' to '+reviewers[0]+"'s family favorites");
+  favoriteButton.title=(favorite?'Saved in':'Save to')+' '+reviewers[0]+"'s family favorites";
+  if(favorite)favoriteButton.classList.add('is-favorite');
+  const score=el('div',undefined,'home-score');
+  score.append(el('small','Family priority'),el('strong',String(modelScore(m.id))),el('small',modelIsFavorite(m.id)?'Saved by family':'Not saved'));
+  rail.append(favoriteButton,score);row.append(choose,rail);list.append(row);
+ }
  if(!models.length)list.append(el('p',price.invalid || area.invalid ? 'Check the highlighted filter ranges.' : 'No models match. Try clearing a filter.','home-empty'));
  renderHomeInspector(models.find(m=>m.id===homeSelection));
 }
@@ -214,24 +295,41 @@ function renderHomeInspector(m) {
  identity.append(el('h2', m.name), el('p', m.builder));
  const score = el('div', undefined, 'home-inspector-score');
  score.append(el('small', 'Family priority'), el('strong', String(modelScore(m.id))), el('small', modelIsFavorite(m.id) ? 'Saved by family' : 'Not saved'));
- title.append(identity, score);
+ const inspectorActions=el('div',undefined,'home-inspector-actions');
+ const favorite=modelPrefs(m.id).some(p=>p.reviewer===reviewers[0]&&p.favourite);
+ const favoriteButton=button('',()=>toggleHomeFavorite(m.id),'home-favorite home-inspector-favorite');
+ favoriteButton.append(homeIcon('heart'));
+ favoriteButton.setAttribute('aria-pressed',String(favorite));
+ favoriteButton.setAttribute('aria-label',favorite?'Remove '+m.name+' from '+reviewers[0]+"'s family favorites":'Add '+m.name+' to '+reviewers[0]+"'s family favorites");
+ favoriteButton.title=(favorite?'Saved in':'Save to')+' '+reviewers[0]+"'s family favorites";
+ if(favorite)favoriteButton.classList.add('is-favorite');
+ inspectorActions.append(favoriteButton);
+ const more=el('details',undefined,'home-photo-menu');
+ const moreSummary=el('summary');moreSummary.append(homeIcon('more'));moreSummary.setAttribute('aria-label','More model actions');moreSummary.title='More model actions';
+ const moreLinks=el('div',undefined,'home-photo-menu-links');
+ moreLinks.append(homeLink('/models/'+encodeURIComponent(m.id),'Open model page','home-photo-menu-link'));
+ const jump=button('Family votes and comments',()=>{preferences.open=true;preferences.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});preferences.querySelector('summary')?.focus()},'home-photo-menu-link');
+ moreLinks.append(jump);more.append(moreSummary,moreLinks);inspectorActions.append(more);
+ title.append(identity,score);
  panel.append(back, title);
 
  const overview = el('div', undefined, 'home-overview');
+ const photo=el('div',undefined,'home-photo-wrap');photo.append(thumb(m.model));
+ photo.append(inspectorActions);
  const facts = el('div', undefined, 'home-facts');
  facts.append(el('h3', 'Key facts'));
- for (const [label, value] of [
-  ['Floor area', m.model.area ? m.model.area + ' sq ft' : null],
-  ['Bedrooms', m.model.beds],
-  ['Bathrooms', m.model.baths],
-  ['Garage', m.model.garage],
-  ['Stories', homeField(m.model, 'storeys')]
+ for (const [icon, label, value] of [
+  ['area','Floor area', homeField(m.model, 'area') ? Number(homeField(m.model, 'area')).toLocaleString() + ' sq ft' : null],
+  ['bed','Bedrooms', homeField(m.model, 'beds')],
+  ['bath','Bathrooms', homeField(m.model, 'baths')],
+  ['garage','Garage', homeField(m.model, 'garage_type')||m.model.garage],
+  ['stories','Stories', homeField(m.model, 'storeys')]
  ]) {
   const fact = el('div');
-  fact.append(el('span', label), el('strong', val(value)));
+  fact.append(homeIcon(icon),el('span', label), el('strong', val(value)));
   facts.append(fact);
  }
- overview.append(thumb(m.model), facts);
+ overview.append(photo, facts);
  panel.append(overview, el('h3', 'Evidence at a glance'));
 
  const counts = homeEvidenceCounts(m);
