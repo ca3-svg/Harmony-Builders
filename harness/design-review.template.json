@@ -1,0 +1,43 @@
+{
+  "reviewed_commit": "",
+  "reviewed_source_fingerprint": "",
+  "reviewer": {
+    "name": "",
+    "independent": false
+  },
+  "screenshots": {
+    "desktop": {"path": ".harness/design-evidence/desktop.png", "sha256": ""},
+    "mobile": {"path": ".harness/design-evidence/mobile.png", "sha256": ""}
+  },
+  "scores": {
+    "composition": 0,
+    "navigation_and_hero": 0,
+    "destination_cards": 0,
+    "results_and_inspector": 0,
+    "design_system": 0,
+    "responsive_behavior": 0,
+    "accessibility": 0
+  },
+  "hard_checks": {
+    "reference_mockup_compared": true,
+    "desktop_screenshot_matches_reviewed_commit": false,
+    "mobile_screenshot_matches_reviewed_commit": false,
+    "reviewer_is_independent_of_implementation": false,
+    "no_horizontal_overflow_at_mobile_target": false,
+    "keyboard_focus_visible": false,
+    "wcag_aa_contrast_checked": false,
+    "200_percent_zoom_checked": false,
+    "reduced_motion_checked": false,
+    "live_database_content_and_actions_preserved": false
+  },
+  "blockers": [],
+  "findings": [
+    {"dimension": "composition", "evidence": ""},
+    {"dimension": "navigation_and_hero", "evidence": ""},
+    {"dimension": "destination_cards", "evidence": ""},
+    {"dimension": "results_and_inspector", "evidence": ""},
+    {"dimension": "design_system", "evidence": ""},
+    {"dimension": "responsive_behavior", "evidence": ""},
+    {"dimension": "accessibility", "evidence": ""}
+  ]
+}

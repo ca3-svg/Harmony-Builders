@@ -175,12 +175,96 @@ function renderHome(){
  if(!models.length)list.append(el('p',price.invalid || area.invalid ? 'Check the highlighted filter ranges.' : 'No models match. Try clearing a filter.','home-empty'));
  renderHomeInspector(models.find(m=>m.id===homeSelection));
 }
-function renderHomeInspector(m){const p=$('home-inspector');p.replaceChildren();if(!m){p.append(el('h2','No model selected'));return}
- const back=button('← Back to models',()=>{$('home').classList.remove('show-inspector')},'home-back');const title=el('div',undefined,'home-inspector-title'),copy=el('div');copy.append(el('h2',m.name),el('p',m.builder));title.append(copy);p.append(back,title);
- const overview=el('div',undefined,'home-overview'),facts=el('div',undefined,'home-facts');facts.append(el('h3','Key facts'));for(const [k,v] of [['Floor area',m.model.area?m.model.area+' sq ft':null],['Bedrooms',m.model.beds],['Bathrooms',m.model.baths],['Garage',m.model.garage]])facts.append(el('div',k+': '+val(v)));overview.append(thumb(m.model),facts);p.append(overview,el('h3','Evidence at a glance'));
- const evidence=el('div',undefined,'home-evidence');for(const [label,meta,tone] of [['Model information',m.records.length+' linked records','confirmed'],['Purchase quotes',m.records.filter(r=>r.category==='Quote').length+' historical observations','estimated'],['Actual addresses',new Set(m.records.map(r=>r.property_id).filter(Boolean)).size+' linked addresses','unknown']]){const line=el('div');line.append(statusBadge(label,tone),el('span',meta));evidence.append(line)}p.append(evidence,el('p','Model information does not confirm inclusions at a specific address. Published prices may be stale.','home-caveat'));
- const actions=el('div',undefined,'home-actions');actions.append(homeLink('/models/'+encodeURIComponent(m.id),'▤ Open full evidence','btn btn-outline-secondary'));actions.append(button(selected.has(m.model.id)?'✓ Added to compare':'⚖ Add to compare',()=>{toggle(m.model,!selected.has(m.model.id));renderHome()},'btn btn-primary'));p.append(actions);
- const preferences=el('details',undefined,'home-disclosure');preferences.append(el('summary','♡ Family favorites, votes & comments'),preferenceEditor(m.id));p.append(preferences);const records=el('details',undefined,'home-disclosure');records.append(el('summary','▱ Evidence · sources and observations'));for(const r of m.records)records.append(button(r.category+' · '+(r.address||m.name)+' · '+cad(r.price),()=>detail(r),'home-record'));p.append(records);
+function homeEvidenceCounts(model) {
+ const counts = {confirmed: 0, estimated: 0, unknown: 0};
+ const confirmed = new Set(['confirmed', 'verified', 'verified_quote', 'primary_source_verified']);
+ const estimated = new Set(['advertised', 'advertised_included', 'reported', 'quoted_or_reported', 'optional', 'model_reference', 'model_reference_only', 'builder_standard_unverified', 'best_guess', 'observed']);
+ for (const record of model.records) {
+  for (const [key, meta] of Object.entries(record.field_meta || {})) {
+   const facts = meta.facts || [];
+   if (facts.length) {
+    for (const fact of facts) {
+     if (confirmed.has(fact.status)) counts.confirmed++;
+     else if (estimated.has(fact.status)) counts.estimated++;
+     else counts.unknown++;
+    }
+   } else if (meta.status && meta.status !== 'unknown') {
+    if (confirmed.has(meta.status)) counts.confirmed++;
+    else if (estimated.has(meta.status)) counts.estimated++;
+    else counts.unknown++;
+   }
+  }
+ }
+ return counts;
+}
+
+function renderHomeInspector(m) {
+ const panel = $('home-inspector');
+ panel.replaceChildren();
+ if (!m) {
+  panel.append(el('h2', 'No model selected'));
+  return;
+ }
+ const back = button('← Back to models', () => {
+  $('home').classList.remove('show-inspector');
+  document.querySelector('.home-model.is-selected')?.focus();
+ }, 'home-back');
+ const title = el('div', undefined, 'home-inspector-title');
+ const identity = el('div');
+ identity.append(el('h2', m.name), el('p', m.builder));
+ const score = el('div', undefined, 'home-inspector-score');
+ score.append(el('small', 'Family priority'), el('strong', String(modelScore(m.id))), el('small', modelIsFavorite(m.id) ? 'Saved by family' : 'Not saved'));
+ title.append(identity, score);
+ panel.append(back, title);
+
+ const overview = el('div', undefined, 'home-overview');
+ const facts = el('div', undefined, 'home-facts');
+ facts.append(el('h3', 'Key facts'));
+ for (const [label, value] of [
+  ['Floor area', m.model.area ? m.model.area + ' sq ft' : null],
+  ['Bedrooms', m.model.beds],
+  ['Bathrooms', m.model.baths],
+  ['Garage', m.model.garage],
+  ['Stories', homeField(m.model, 'storeys')]
+ ]) {
+  const fact = el('div');
+  fact.append(el('span', label), el('strong', val(value)));
+  facts.append(fact);
+ }
+ overview.append(thumb(m.model), facts);
+ panel.append(overview, el('h3', 'Evidence at a glance'));
+
+ const counts = homeEvidenceCounts(m);
+ const evidence = el('div', undefined, 'home-evidence');
+ const rows = [
+  ['Confirmed', counts.confirmed, 'Verified in primary or official sources', 'confirmed'],
+  ['Estimated', counts.estimated, 'Reported or comparable-source information', 'estimated'],
+  ['Unknown', counts.unknown, 'Conflicts or details still needing verification', 'unknown']
+ ];
+ for (const [label, count, description, tone] of rows) {
+  const line = el('div');
+  line.append(statusBadge(label + ' · ' + count + ' items', tone), el('span', description));
+  evidence.append(line);
+ }
+ panel.append(evidence, el('p', 'Model specifications describe the plan; they do not confirm what is included at a particular address. Published prices may be historical.', 'home-caveat'));
+
+ const actions = el('div', undefined, 'home-actions');
+ actions.append(homeLink('/models/' + encodeURIComponent(m.id), 'Open full evidence', 'btn btn-outline-secondary'));
+ actions.append(button(selected.has(m.model.id) ? '✓ Added to compare' : '⚖ Add to compare', () => {
+  toggle(m.model, !selected.has(m.model.id));
+  renderHome();
+ }, 'btn btn-primary'));
+ panel.append(actions);
+
+ const preferences = el('details', undefined, 'home-disclosure');
+ preferences.append(el('summary', 'Family favorites, votes & comments'), preferenceEditor(m.id));
+ panel.append(preferences);
+ const records = el('details', undefined, 'home-disclosure');
+ records.append(el('summary', 'Evidence · sources and observations'));
+ for (const record of m.records) {
+  records.append(button(record.category + ' · ' + (record.address || m.name) + ' · ' + cad(record.price), () => detail(record), 'home-record'));
+ }
+ panel.append(records);
 }
 function initHome(){
  if(!data){setTimeout(initHome,100);return}

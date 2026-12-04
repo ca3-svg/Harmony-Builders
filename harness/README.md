@@ -81,3 +81,20 @@ If no agent command is supplied, the harness never mutates code and performs one
 `REVERT` is selected for hard regressions, security failures, score regression beyond the configured tolerance, or repeated non-progress.
 
 The harness stores raw command output and derived scores separately so summaries never replace the original evidence.
+
+## Homepage visual design gate
+
+The information-architecture harness does not measure resemblance to the homepage mockup. Use the separate visual plan and independent screenshot gate for presentation work:
+
+- [`HOMEPAGE-DESIGN-PLAN.md`](../HOMEPAGE-DESIGN-PLAN.md) defines the visual hierarchy, responsive targets, design tokens, and implementation sequence.
+- [`DESIGN-WORKFLOW.md`](DESIGN-WORKFLOW.md) defines capture, independent review, and iteration responsibilities.
+- [`design-rubric.json`](design-rubric.json) sets the scored criteria and hard accessibility/responsive checks.
+
+The visual gate requires screenshots at 1280×800 and 390×844, fingerprints them to the reviewed homepage source, and returns `KEEP` only when every dimension and hard check passes:
+
+```bash
+python harness/design_gate.py --fingerprint
+python harness/design_gate.py --manifest .harness/design-review.json
+```
+
+Start a review manifest from `harness/design-review.template.json`. Captures and the completed local manifest are ignored by git; do not submit personal or environment-specific screenshot evidence as source files.

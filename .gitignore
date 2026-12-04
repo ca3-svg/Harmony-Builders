@@ -2,3 +2,6 @@ data/
 __pycache__/
 *.py[cod]
 .harness/runs/
+.harness/design-evidence/
+.harness/design-review.json
+.harness/production-sync/

@@ -1,0 +1,86 @@
+{
+  "name": "Harmony homepage visual fidelity",
+  "reference": "User-provided Harmony Property homepage mockup",
+  "viewports": [
+    {"id": "desktop", "width": 1280, "height": 800},
+    {"id": "mobile", "width": 390, "height": 844}
+  ],
+  "acceptance_threshold": 85,
+  "minimum_dimension_score": 70,
+  "dimensions": [
+    {
+      "id": "composition",
+      "weight": 25,
+      "checks": [
+        "The navigation, centered hero/search, destination cards, and three-column workspace appear in the reference order.",
+        "The workspace column proportions feel balanced at 1280px; the filter column is not cramped.",
+        "The hero and content surfaces retain clear separation without hiding essential text over artwork."
+      ]
+    },
+    {
+      "id": "navigation_and_hero",
+      "weight": 15,
+      "checks": [
+        "Brand, tagline, nav labels, icon style, and active Explore treatment form one compact header.",
+        "The headline is centered and expressive, the supporting copy is concise, and search is prominent.",
+        "The background atmosphere has restrained warmth and does not compete with content."
+      ]
+    },
+    {
+      "id": "destination_cards",
+      "weight": 10,
+      "checks": [
+        "The four destination cards align as a coherent row on desktop and a usable two-column grid on mobile.",
+        "Icons share one visual language; titles, descriptions, and arrows align consistently."
+      ]
+    },
+    {
+      "id": "results_and_inspector",
+      "weight": 20,
+      "checks": [
+        "Model cards have consistent image size, model/builder hierarchy, facts, favorite affordance, and priority treatment.",
+        "The selected-model panel gives the exterior image and identity clear priority.",
+        "Key facts, confidence-grouped evidence, and decision actions are easy to scan."
+      ]
+    },
+    {
+      "id": "design_system",
+      "weight": 10,
+      "checks": [
+        "Evergreen, paper, sage, gold, typography, spacing, radii, and shadow tokens are used consistently.",
+        "The visual system feels editorial and calm rather than like a generic dashboard.",
+        "Repeated controls and cards look like members of the same component family."
+      ]
+    },
+    {
+      "id": "responsive_behavior",
+      "weight": 10,
+      "checks": [
+        "390px layout has no horizontal overflow and preserves a readable search and content hierarchy.",
+        "Workspace changes to clear mobile drill-down with an obvious return path.",
+        "Card content, scores, controls, and evidence remain legible at the target width."
+      ]
+    },
+    {
+      "id": "accessibility",
+      "weight": 10,
+      "checks": [
+        "Keyboard focus is visible on navigation, controls, favorites, and card selection.",
+        "Text and status indicators remain understandable without color alone and meet AA contrast.",
+        "200% zoom, keyboard-only use, and reduced-motion preferences remain usable."
+      ]
+    }
+  ],
+  "hard_checks": [
+    "reference_mockup_compared",
+    "desktop_screenshot_matches_reviewed_commit",
+    "mobile_screenshot_matches_reviewed_commit",
+    "reviewer_is_independent_of_implementation",
+    "no_horizontal_overflow_at_mobile_target",
+    "keyboard_focus_visible",
+    "wcag_aa_contrast_checked",
+    "200_percent_zoom_checked",
+    "reduced_motion_checked",
+    "live_database_content_and_actions_preserved"
+  ]
+}
