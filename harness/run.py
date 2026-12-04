@@ -167,7 +167,8 @@ def main():
     parser.add_argument("--max-iterations", type=int, default=None)
     args = parser.parse_args()
     config = load_json(CONFIG_PATH)
-    max_iterations = args.max_iterations or config["max_iterations"]
+    agent_command = os.environ.get(config["agent_command_env"])
+    max_iterations = args.max_iterations or (config["max_iterations"] if agent_command else 1)
     run_id = now().replace(":", "") + "-" + uuid.uuid4().hex[:8]
     run_dir = ROOT / ".harness" / "runs"
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -193,8 +194,8 @@ def main():
             break
 
         prompt = build_prompt(iteration, checks, previous_review)
-        if os.environ.get(config["agent_command_env"]):
-            record["agent"] = invoke_agent(os.environ[config["agent_command_env"]], prompt)
+        if agent_command:
+            record["agent"] = invoke_agent(agent_command, prompt)
             checks = verification(config)
             deterministic = deterministic_score(checks)
             record["checks_after_agent"] = checks
@@ -202,7 +203,7 @@ def main():
         else:
             record["agent"] = {"status": "not_configured"}
 
-        reviewer_command = os.environ.get(config["review_command_env"])
+        reviewer_command = os.environ.get(config["review_command_env"], config.get("default_review_command"))
         if reviewer_command:
             review = parse_review(invoke_agent(reviewer_command, review_prompt(iteration, checks, deterministic)).get("stdout", ""))
         else:
