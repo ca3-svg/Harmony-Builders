@@ -135,10 +135,10 @@ def create_app(config=None):
             r["raw_id"]=r["id"]
             r["id"]=relational.identity(r["category"],r["raw_id"])
         return out
-    # Every research route, including static assets, requires the family session.
+    # Private data routes require the family session. The login shell may load local static assets anonymously.
     @app.before_request
     def authorize():
-        if request.endpoint in ("login","health"): return
+        if request.endpoint in ("login","health","static"): return
         if not session.get("auth"):
             if request.path.startswith("/api/"): return jsonify(error="Login required"),401
             return redirect(url_for("login"))
