@@ -203,8 +203,9 @@ def create_app(config=None):
             if target:c.execute("INSERT OR IGNORE INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,NULL,?)",(sha,"research-builder:"+progress["property_id"],"record",target["id"],"Original builder house/model page","builder_page",progress["builder_url"],"Original builder source recorded by house research"))
         normalized=relational.read(c,sha,d,base_rows,local)
         for document in normalized["documents"]:
-            if not document["id"].startswith("research:"):continue
-            candidate=c.execute("SELECT source_url,check_url FROM research_candidates WHERE id=?",(document["id"][len("research:"):],)).fetchone()
+            document_id=str(document.get("id") or "")
+            if not document_id.startswith("research:"):continue
+            candidate=c.execute("SELECT source_url,check_url FROM research_candidates WHERE id=?",(document_id[len("research:"):],)).fetchone()
             if candidate:
                 document["research_source_url"]=candidate["source_url"]
                 document["corroboration_url"]=candidate["check_url"]
