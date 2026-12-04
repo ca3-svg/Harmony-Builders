@@ -4,7 +4,7 @@ from pathlib import Path, PurePosixPath
 from contextlib import contextmanager
 from urllib.parse import urlsplit
 from flask import Flask, request, session, redirect, url_for, render_template, jsonify, abort, send_file, make_response
-import relational, research_v5
+import relational, research_v5, configurator
 from media_cache import file_type
 
 ROOT = Path(__file__).resolve().parent
@@ -95,6 +95,7 @@ def create_app(config=None):
         if not c.execute("SELECT 1 FROM settings WHERE key='active'").fetchone():
             d=parse_seed(); import_data(c,d,dump(d).encode(),"Starter index; import full research ZIP")
         relational.schema(c)
+        configurator.schema(c)
     def active(c):
         return c.execute("SELECT value FROM settings WHERE key='active'").fetchone()[0]
     def records(c,sha,collection):
@@ -177,6 +178,78 @@ def create_app(config=None):
         session.clear();return redirect(url_for("login"))
     @app.get("/")
     def index(): return render_template("index.html",csrf=session["csrf"])
+    @app.get("/configure")
+    def configure():
+        return render_template("configure.html",csrf=session["csrf"])
+    def normalized_rows(c):
+        sha,d=state(c)
+        local=[dict(a) for a in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
+        return sha,relational.read(c,sha,d,rows(d),local)["rows"],{s["source_id"]:s for s in d["sources"]}
+    @app.get("/api/configurator-candidates")
+    def config_candidates():
+        with db() as c:
+            sha,rs,sources=normalized_rows(c)
+            result=[configurator.candidate(r,sha,sources) for r in rs]
+        return jsonify(candidates=sorted(result,key=lambda x:(x["category"]=="Model",x["label"].lower())))
+    @app.route("/api/configurations",methods=["GET","POST"])
+    def configurations():
+        if request.method=="GET":
+            with db() as c:return jsonify(configurations=configurator.list_configs(c),items=configurator.item_defs(c))
+        x=request.get_json(silent=True)
+        if not isinstance(x,dict):return jsonify(error="Invalid configuration"),400
+        try:
+            with db() as c:
+                copy=x.get("copy");duplicate=x.get("duplicate") is True
+                if duplicate:
+                    if not isinstance(copy,str):raise ValueError("Choose a configuration to duplicate")
+                    source=configurator.load(c,copy)
+                    snap=source["snapshot"]
+                    if x.get("record_id")!=snap["record_id"]:raise ValueError("Duplicate must use same house")
+                else:
+                    sha,rs,sources=normalized_rows(c)
+                    r=next((r for r in rs if r["id"]==x.get("record_id")),None)
+                    if not r:raise ValueError("Choose a valid house")
+                    snap=configurator.candidate(r,sha,sources)
+                cfg=configurator.create(c,snap,x.get("name"),x.get("preset","preferred"),copy,duplicate)
+            return jsonify(configuration=cfg),201
+        except (ValueError,TypeError,KeyError,sqlite3.IntegrityError) as e:return jsonify(error=str(e)[:300]),400
+    @app.post("/api/configurations/<id>")
+    def update_configuration(id):
+        x=request.get_json(silent=True)
+        if not isinstance(x,dict):return jsonify(error="Invalid configuration"),400
+        try:
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                cfg=configurator.save(c,id,x)
+            return jsonify(configuration=cfg)
+        except RuntimeError as e:return jsonify(error=str(e)),409
+        except (ValueError,TypeError,KeyError,sqlite3.IntegrityError) as e:return jsonify(error=str(e)[:300]),400
+    @app.post("/api/configurations/<id>/archive")
+    def archive_configuration(id):
+        x=request.get_json(silent=True) or {}
+        try:
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                old=configurator.load(c,id)
+                if old["version"]!=x.get("version"):return jsonify(error="Configuration changed; reload first"),409
+                c.execute("UPDATE c_config SET archived=1,version=version+1,updated_at=? WHERE id=?",(now(),id))
+                configurator.record_revision(c,configurator.load(c,id))
+            return jsonify(ok=True)
+        except (ValueError,AttributeError,TypeError):return jsonify(error="Invalid configuration"),400
+    @app.post("/api/configuration-items")
+    def config_item():
+        x=request.get_json(silent=True) or {}
+        try:
+            with db() as c:
+                k=configurator.add_item(c,x.get("label"),x.get("category"))
+                return jsonify(key=k,items=configurator.item_defs(c))
+        except (ValueError,AttributeError,TypeError) as e:return jsonify(error=str(e)[:300]),400
+    @app.get("/export/configurations")
+    def export_configurations():
+        with db() as c:
+            ids=[x[0] for x in c.execute("SELECT id FROM c_config ORDER BY created_at")]
+            out=dict(currency="CAD",amount_unit="cents",configurations=[configurator.load(c,id) for id in ids],items=configurator.item_defs(c),history=[dict(x) for x in c.execute("SELECT * FROM c_revision ORDER BY config_id,version")])
+        return send_file(io.BytesIO(dump(out).encode()),mimetype="application/json",as_attachment=True,download_name="Harmony-move-in-configurations.json")
     @app.get("/api/catalogue")
     def get_catalogue():
         with db() as c:

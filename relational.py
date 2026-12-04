@@ -277,7 +277,7 @@ def read(c,sha,d,base_rows,local):
         a=dict(x);a["state"]="stored";a["url"]=None;docs.append(a)
     rows=[]
     for record in c.execute("SELECT * FROM r_record WHERE version=? ORDER BY rowid",(sha,)):
-        r=json.loads(record["payload"]);rid=r["id"]
+        r=json.loads(record["payload"]);rid=r["id"];observed_price=r.get("price")
         r["property_id"]=record["property_id"];r["lot_id"]=record["lot_id"]
         r["field_values"]={};r["field_meta"]={};r["fields_search"]=""
         for f in fs:
@@ -306,6 +306,7 @@ def read(c,sha,d,base_rows,local):
         # UI base fields still follow the effective records; raw evidence remains in payload.
         for key in ("price","area","beds","baths","model","address","home_type","mls","gst","possession"):
             r[key]=r["field_values"].get(key)
+        r["observed_price"]=observed_price
         r["garage"]=r["field_values"]["garage_type"];r["garage_spaces"]=r["field_values"]["garage_spaces"];r["lot"]=r["field_values"]["lot_type"]
         r["documents"]=[x for x in docs if (x["scope"]=="record" and x["scope_id"]==rid) or (x["scope"]=="model" and x["scope_id"]==r.get("model_id"))]
         for doc in r["documents"]:
