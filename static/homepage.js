@@ -1,7 +1,5 @@
 /* Reference-led homepage, using the authenticated catalogue and saved preferences. */
 let homeSelection=null;
-const originalChangeView=changeView;
-changeView=function(view){originalChangeView(view);document.body.classList.toggle('home-active',view==='explore');$('home').hidden=view!=='explore';if(view==='explore')renderHome()};
 function homeLink(href,text,cls=''){const a=el('a',text,cls);a.href=href;return a}
 function homeModels(){return [...new Set(data.rows.map(r=>r.model_id).filter(Boolean))].map(modelSummary)}
 const homePropertyFields = ['home_type', 'garage_type', 'garage_spaces', 'storeys'];
@@ -128,6 +126,9 @@ function initHome(){
  if(!data){setTimeout(initHome,100);return}
  for(const b of data.builders)$('home-builder').append(option(b.builder_id,b.builder));
  homeSelection=new URLSearchParams(location.search).get('model');
+ const query = new URLSearchParams(location.search);
+ $('home-search').value = query.get('q') || '';
+ $('home-builder').value = query.get('builder') || '';
  addHomeFilterOptions(homeModels());
  $('home-filters').addEventListener('input', renderHome);
  $('home-filters').addEventListener('reset', () => requestAnimationFrame(renderHome));

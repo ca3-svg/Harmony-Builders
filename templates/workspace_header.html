@@ -1,0 +1,24 @@
+{% set active_view = initial_view|default("planner") %}
+{% set section = {"builder-detail": "builders", "model-detail": "models", "property-detail": "lots"}.get(active_view, active_view) %}
+<header class="workspace-header">
+  <div class="workspace-header-inner">
+    <a class="workspace-brand" href="/">Harmony Property</a>
+    <nav class="workspace-nav" aria-label="Workspace">
+      {% for key, href, label in [("explore", "/", "Explore"), ("models", "/models", "Models"), ("builders", "/builders", "Builders"), ("favorites", "/favorites", "Favorites"), ("compare", "/compare", "Compare"), ("planner", "/configure", "Move-in planner")] %}
+      <a href="{{ href }}"{% if section == key %} aria-current="{% if section == active_view %}page{% else %}location{% endif %}"{% endif %}>{{ label }}{% if key == "compare" and active_view != "planner" %} <span id="compare-count">0</span>{% endif %}</a>
+      {% endfor %}
+      <details class="workspace-more">
+        <summary{% if section in ["community", "lots", "research", "records"] %} class="workspace-current"{% endif %}>More</summary>
+        <div class="workspace-more-links">
+          {% for key, href, label in [("community", "/community", "Community"), ("lots", "/lots", "Lots and addresses"), ("records", "/records", "Catalogue records"), ("research", "/research", "Research and imports")] %}
+          <a href="{{ href }}"{% if section == key %} aria-current="{% if section == active_view %}page{% else %}location{% endif %}"{% endif %}>{{ label }}</a>
+          {% endfor %}
+        </div>
+      </details>
+    </nav>
+    <form method="post" action="/logout" class="workspace-account">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn btn-outline-light btn-sm">Sign out</button>
+    </form>
+  </div>
+</header>
