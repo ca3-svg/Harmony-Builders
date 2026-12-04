@@ -136,6 +136,14 @@ pre { overflow-wrap: anywhere; padding: 12px; border-radius: var(--radius-sm); b
 .property-group { padding: 9px; border-bottom: 1px solid var(--sage-200); }
 .comparison-table th, .comparison-table td { min-width: 155px; vertical-align: top; }
 .comparison-table th:first-child { position: sticky; left: 0; z-index: 1; min-width: 135px; background: var(--surface); }
+.global-search-wrap { max-width: 720px; }
+.global-search-wrap input { min-height: 46px; padding-inline: 16px; border-color: var(--sage-500); box-shadow: var(--shadow-soft); }
+.adaptive-workspace { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, .75fr); gap: 18px; align-items: start; }
+.collection-pane { min-width: 0; }
+.detail-pane { position: sticky; top: 18px; min-height: 220px; }
+.detail-pane h3 { margin-top: 0; color: var(--evergreen-900); }
+.detail-pane .detail-fact { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--sage-200); }
+.detail-pane .detail-fact strong { color: var(--evergreen-900); }
 [hidden] { display: none !important; }
 @media (max-width: 1000px) { .filters { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 575px) {
@@ -154,6 +162,8 @@ pre { overflow-wrap: anywhere; padding: 12px; border-radius: var(--radius-sm); b
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filters label:first-child { grid-column: 1 / -1; }
   .card-grid { grid-template-columns: 1fr; }
+  .adaptive-workspace { display: block; }
+  .detail-pane { position: static; margin-top: 16px; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .stat { padding: 13px; }
   .stat strong { font-size: 1.45rem; }
