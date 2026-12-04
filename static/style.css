@@ -413,3 +413,4 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
   .research-entry-form { grid-template-columns:1fr; }
   .research-search-links a { flex:1 1 100%; }
 }
+.model-gallery-no-exterior { grid-column: 1; grid-row: 1; align-self: center; justify-self: center; padding: 12px; color: var(--sage-700, #52645a); font-weight: 600; text-align: center; }
