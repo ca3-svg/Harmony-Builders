@@ -362,6 +362,9 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 .model-gallery-empty p { margin: 0; }
 .model-media-editor { margin-top: 16px; }
 .model-media-editor > summary { cursor: pointer; font-weight: 650; color: var(--evergreen-950, #14352b); }
+.model-image-link-form { display: grid; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid #ded9ca; }
+.model-image-link-form h4 { margin: 0; color: var(--evergreen-950, #14352b); font-size: 1rem; }
+.model-image-link-form .form-label { margin: 0; }
 @media (max-width: 575px) {
   .model-gallery-stage { height: 260px; min-height: 200px; }
   .model-gallery-caption { gap: 6px; }

@@ -545,6 +545,34 @@ def create_app(config=None):
             c.execute("INSERT OR IGNORE INTO assets VALUES(?,?,?)",(digest,name,content))
             c.execute("INSERT INTO r_user_document(scope,scope_id,title,kind,asset_sha,created_at) VALUES(?,?,?,?,?,?)",(scope,subject,name,"photo" if mime.startswith("image/") else "document",digest,now()))
         return jsonify(ok=True,sha=digest)
+    @app.post("/api/model-media")
+    def link_model_media():
+        x=request.get_json(silent=True) or {}
+        try:
+            model_id=str(x.get("model_id") or "").strip()
+            title=str(x.get("title") or "").strip()
+            media_url=source_url(x.get("url"))
+            original_url=source_url(x.get("source_url"))
+            kind=x.get("kind") or "photo"
+            if not model_id or len(title)>250 or not title:raise ValueError("Add a short image title")
+            if kind not in ("photo","showhome_photo","rendering"):raise ValueError("Choose a photo, showhome photo or rendering")
+            if urlsplit(media_url).scheme!="https" or PurePosixPath(urlsplit(media_url).path).suffix.lower() not in (".jpg",".jpeg",".png",".webp"):
+                raise ValueError("Use a direct HTTPS link to a JPG, PNG or WebP image")
+            with db() as c:
+                sha,d=state(c)
+                if not any(m.get("model_id")==model_id for m in d.get("models",[])):
+                    return jsonify(error="Unknown model"),404
+                relational.build(c,sha,d,rows(d),[])
+                official={domain_key(r[0]) for r in c.execute("SELECT url FROM r_document WHERE version=? AND scope='model' AND scope_id=? AND kind='model_gallery' AND url IS NOT NULL",(sha,model_id))}
+                if official and domain_key(original_url) not in official:
+                    raise ValueError("Use an image source page from the model’s official builder site")
+                doc_id="model-image:"+secrets.token_hex(12)
+                c.execute("INSERT INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,?,?)",(sha,doc_id,"model",model_id,title,kind,media_url,None,"model_media_source:"+original_url))
+                local=[dict(a) for a in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
+                normalized=relational.read(c,sha,d,rows(d),local)
+                docs=[a for a in normalized["documents"] if a.get("id")==doc_id]
+            return jsonify(ok=True,document=docs[0] if docs else None)
+        except (ValueError,TypeError,KeyError) as e:return jsonify(error=str(e)[:300]),400
     @app.get("/media/<sha>")
     def view_media(sha):
         if not re.fullmatch("[0-9a-f]{64}",sha):abort(404)

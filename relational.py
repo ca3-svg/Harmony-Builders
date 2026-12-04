@@ -271,6 +271,8 @@ def read(c,sha,d,base_rows,local):
     cache={x["url"]:dict(x) for x in c.execute("SELECT * FROM r_media_cache")}
     for x in c.execute("SELECT * FROM r_document WHERE version=?",(sha,)):
         a=dict(x);cached=cache.get(a["url"])
+        if isinstance(a.get("state"),str) and a["state"].startswith("model_media_source:"):
+            a["source_url"]=a["state"][len("model_media_source:"):]
         if cached:a["state"]=cached["status"];a["asset_sha"]=cached["sha"] or a["asset_sha"]
         docs.append(a)
     for x in c.execute("SELECT * FROM r_user_document ORDER BY id"):
