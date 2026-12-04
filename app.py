@@ -4,9 +4,11 @@ from pathlib import Path, PurePosixPath
 from contextlib import contextmanager
 from urllib.parse import urlsplit
 from flask import Flask, request, session, redirect, url_for, render_template, jsonify, abort, send_file, make_response
+import relational, research_v5
+from media_cache import file_type
 
 ROOT = Path(__file__).resolve().parent
-COLLECTIONS = ("builders","models","purchase_options","web_inventory_observations","web_model_snapshots","web_asset_manifest","web_asset_page_index","sources","open_questions","specification_sets","lot_candidates","builder_purchase_terms","preference_observations","transcript_claims","web_conflicts","web_decision_evidence","phase_programs","attachments","messages","transcripts","source_text_extracts")
+COLLECTIONS = ("builders","models","purchase_options","web_inventory_observations","web_model_snapshots","web_asset_manifest","web_asset_page_index","sources","open_questions","specification_sets","lot_candidates","builder_purchase_terms","preference_observations","transcript_claims","transcript_feature_register","community_claims","web_conflicts","web_decision_evidence","phase_programs","attachments","messages","transcripts","source_text_extracts")
 KEYS = {"builders":"builder_id","models":"model_id","purchase_options":"option_id","web_inventory_observations":"inventory_id","web_model_snapshots":"snapshot_id","web_asset_manifest":"asset_id","sources":"source_id","lot_candidates":"lot_candidate_id","transcript_claims":"claim_id"}
 MAX_FILE = 100 * 1024 * 1024
 def now(): return datetime.now(timezone.utc).isoformat()
@@ -92,6 +94,7 @@ def create_app(config=None):
         """)
         if not c.execute("SELECT 1 FROM settings WHERE key='active'").fetchone():
             d=parse_seed(); import_data(c,d,dump(d).encode(),"Starter index; import full research ZIP")
+        relational.schema(c)
     def active(c):
         return c.execute("SELECT value FROM settings WHERE key='active'").fetchone()[0]
     def records(c,sha,collection):
@@ -99,7 +102,7 @@ def create_app(config=None):
     def state(c):
         sha=active(c)
         d={k:records(c,sha,k) for k in COLLECTIONS}
-        return sha,d
+        return sha,research_v5.augment(d)
     def rows(d):
         bs={x["builder_id"]:x for x in d["builders"]}
         ms={x["model_id"]:x for x in d["models"]}
@@ -127,6 +130,9 @@ def create_app(config=None):
         for group in by.values():
             if len(group)>1:
                 for r in group: r["conflict"]=True
+        for r in out:
+            r["raw_id"]=r["id"]
+            r["id"]=relational.identity(r["category"],r["raw_id"])
         return out
     # Every research route, including static assets, requires the family session.
     @app.before_request
@@ -178,8 +184,69 @@ def create_app(config=None):
             meta=dict(c.execute("SELECT sha,imported_at,version,label FROM catalogues WHERE sha=?",(sha,)).fetchone())
             versions=[dict(x) for x in c.execute("SELECT sha,imported_at,version,label FROM catalogues ORDER BY imported_at DESC")]
             local=[{"sha":x["asset_sha"],"name":x["name"]} for x in c.execute("SELECT asset_sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
+            normalized=relational.read(c,sha,d,rows(d),local)
             notes=[dict(x) for x in c.execute("SELECT * FROM notes")]
-            return jsonify(meta=meta,rows=rows(d),builders=d["builders"],sources=d["sources"],questions=d["open_questions"],assets=d["web_asset_manifest"],local_assets=local,versions=versions,notes=notes,lots=d["lot_candidates"],specs=d["specification_sets"],terms=d["builder_purchase_terms"],preferences=d["preference_observations"],decision_evidence=d["web_decision_evidence"],counts={k:len(v) for k,v in d.items()})
+            # Keep old notes; present an unambiguous legacy identifier as its new qualified ID.
+            legacy={}
+            for row in normalized["rows"]:legacy.setdefault(row["raw_id"],[]).append(row["id"])
+            for note in notes:
+                if len(legacy.get(note["record_id"],[]))==1:note["record_id"]=legacy[note["record_id"]][0]
+            return jsonify(meta=meta,builders=d["builders"],sources=d["sources"],questions=d["open_questions"],assets=d["web_asset_manifest"],local_assets=local,versions=versions,notes=notes,lots=d["lot_candidates"],specs=d["specification_sets"],terms=d["builder_purchase_terms"],preferences=d["preference_observations"],decision_evidence=d["web_decision_evidence"],counts={k:len(v) for k,v in d.items()},**normalized)
+    @app.post("/api/fields")
+    def save_field():
+        x=request.get_json(silent=True) or {}
+        if not isinstance(x,dict):return jsonify(error="Invalid field edit"),400
+        try:
+            with db() as c:
+                sha,d=state(c)
+                local=[dict(a) for a in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
+                relational.build(c,sha,d,rows(d),local)
+                relational.edit(c,sha,x)
+                result=relational.read(c,sha,d,rows(d),local)
+                row=next(r for r in result["rows"] if r["id"]==x["record_id"])
+            return jsonify(ok=True,row=row)
+        except (ValueError,TypeError,KeyError) as e:return jsonify(error=str(e)[:300]),400
+    @app.post("/api/field-definitions")
+    def new_field():
+        x=request.get_json(silent=True) or {}
+        try:
+            with db() as c:
+                relational.add_field(c,str(x.get("key","")),str(x.get("label","")),str(x.get("group","Custom")),x.get("type"))
+                return jsonify(ok=True,fields=relational.fields(c))
+        except (ValueError,sqlite3.IntegrityError,AttributeError) as e:return jsonify(error="Invalid or duplicate field"),400
+    @app.post("/api/media/upload")
+    def upload_media():
+        f=request.files.get("file");scope=request.form.get("scope");subject=request.form.get("scope_id")
+        if not f or scope not in ("record","model","builder","community") or not subject:return jsonify(error="Choose media and its association"),400
+        content=f.read(20*1024*1024+1)
+        mime,ext=file_type(content)
+        if len(content)>20*1024*1024 or mime not in ("application/pdf","image/png","image/jpeg","image/webp"):return jsonify(error="Use PDF, PNG, JPEG or WebP up to 20 MB"),400
+        digest=hashlib.sha256(content).hexdigest();name=Path(f.filename or ("media"+ext)).name[:250]
+        with db() as c:
+            sha,d=state(c)
+            allowed={"record":{r["id"] for r in rows(d)},"model":{m["model_id"] for m in d["models"]},"builder":{b["builder_id"] for b in d["builders"]},"community":{research_v5.COMMUNITY_ID}}
+            if subject not in allowed[scope]:return jsonify(error="Unknown media association"),400
+            c.execute("INSERT OR IGNORE INTO assets VALUES(?,?,?)",(digest,name,content))
+            c.execute("INSERT INTO r_user_document(scope,scope_id,title,kind,asset_sha,created_at) VALUES(?,?,?,?,?,?)",(scope,subject,name,"photo" if mime.startswith("image/") else "document",digest,now()))
+        return jsonify(ok=True,sha=digest)
+    @app.get("/media/<sha>")
+    def view_media(sha):
+        if not re.fullmatch("[0-9a-f]{64}",sha):abort(404)
+        with db() as c:r=c.execute("SELECT name,data FROM assets WHERE sha=?",(sha,)).fetchone()
+        if not r:abort(404)
+        mime,_=file_type(r["data"])
+        # Only inert raster images are displayed inline; PDF/SVG/other data download as attachments.
+        inline=mime in ("image/png","image/jpeg","image/webp")
+        return send_file(io.BytesIO(r["data"]),mimetype=mime if inline else "application/octet-stream",as_attachment=not inline,download_name=PurePosixPath(r["name"]).name)
+    @app.get("/export/structured")
+    def export_structured():
+        with db() as c:
+            sha,d=state(c)
+            local=[dict(a) for a in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
+            result=relational.read(c,sha,d,rows(d),local)
+            result["sources"]=d["sources"]
+            result["edit_history"]=[dict(a) for a in c.execute("SELECT * FROM r_edits ORDER BY id")]
+        return send_file(io.BytesIO(dump(result).encode()),mimetype="application/json",as_attachment=True,download_name="Harmony-structured-export.json")
     @app.post("/api/notes")
     def save_notes():
         x=request.get_json(silent=True) or {}; rid=x.get("record_id"); reviewer=x.get("reviewer")

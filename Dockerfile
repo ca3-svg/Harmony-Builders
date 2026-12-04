@@ -11,4 +11,4 @@ COPY --from=vendor /vendor/node_modules/tabulator-tables/dist/js/tabulator.min.j
 COPY --from=vendor /vendor/node_modules/tabulator-tables/dist/css/tabulator.min.css /app/static/vendor/tabulator.min.css
 COPY --from=vendor /vendor/node_modules/bootstrap/dist/css/bootstrap.min.css /app/static/vendor/bootstrap.min.css
 RUN python -m unittest discover -v
-CMD ["sh","-c","exec gunicorn --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:${PORT:-8080} app:app"]
+CMD ["sh","-c","timeout 40s python -m media_cache || true; exec gunicorn --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:${PORT:-8080} app:app"]
