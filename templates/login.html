@@ -1,1 +1,27 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Harmony Property | Private access</title><style>body{background:#edf2ee;font-family:system-ui;margin:0;color:#173b31;display:grid;min-height:100vh;place-items:center}main{width:min(90%,360px);background:white;padding:32px;box-sizing:border-box;border:1px solid #d6e1d9;border-radius:18px}input,button{width:100%;box-sizing:border-box;margin-top:12px;padding:13px;font:inherit;border-radius:8px;border:1px solid #a4b8a8}button{background:#245c48;color:white;border:0;cursor:pointer}p{color:#53675c}</style><main><h1>Harmony Property</h1><p>Private family home research.</p>{% if error %}<p role="alert">{{ error }}</p>{% endif %}<form method="post"><label for="password">Family access password</label><input type="password" name="password" id="password" required autocomplete="current-password"><button>Sign in</button></form></main></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Harmony Property | Private access</title>
+  <link rel="stylesheet" href="/static/login.css">
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <section class="login-card" aria-labelledby="login-title">
+      <div class="brand-mark" aria-hidden="true">H</div>
+      <p class="eyebrow">HARMONY PROPERTY</p>
+      <h1 id="login-title">Welcome home</h1>
+      <p class="login-intro">Private family research for finding, comparing and planning your next home.</p>
+      {% if error %}<p class="login-error" role="alert">{{ error }}</p>{% endif %}
+      <form method="post">
+        <label for="password">Family access password</label>
+        <input type="password" name="password" id="password" required autocomplete="current-password" autofocus>
+        <button type="submit">Sign in <span aria-hidden="true">→</span></button>
+      </form>
+      <p class="login-note">This workspace is private and protected.</p>
+    </section>
+  </main>
+</body>
+</html>
