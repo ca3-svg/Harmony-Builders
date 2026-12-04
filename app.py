@@ -556,8 +556,8 @@ def create_app(config=None):
             kind=x.get("kind") or "photo"
             if not model_id or len(title)>250 or not title:raise ValueError("Add a short image title")
             if kind not in ("photo","showhome_photo","rendering"):raise ValueError("Choose a photo, showhome photo or rendering")
-            if urlsplit(media_url).scheme!="https" or PurePosixPath(urlsplit(media_url).path).suffix.lower() not in (".jpg",".jpeg",".png",".webp"):
-                raise ValueError("Use a direct HTTPS link to a JPG, PNG or WebP image")
+            if urlsplit(media_url).scheme!="https" or PurePosixPath(urlsplit(media_url).path).suffix.lower() not in (".jpg",".jpeg",".png",".webp",".svg"):
+                raise ValueError("Use a direct HTTPS link to a JPG, PNG, WebP or SVG image")
             with db() as c:
                 sha,d=state(c)
                 if not any(m.get("model_id")==model_id for m in d.get("models",[])):
@@ -567,6 +567,11 @@ def create_app(config=None):
                 accepted=official | ({"qualico.com"} if "nuvistahomes.com" in official else set())
                 if accepted and domain_key(original_url) not in accepted:
                     raise ValueError("Use an image source page from the model’s official builder site")
+                if PurePosixPath(urlsplit(media_url).path).suffix.lower()==".svg":
+                    media_host=(urlsplit(media_url).hostname or "").lower().rstrip(".")
+                    trusted_svg=(domain_key(media_url) in accepted or ("baywesthomes.com" in accepted and media_host.endswith(".blob.core.windows.net")))
+                    if not trusted_svg:
+                        raise ValueError("Use an SVG hosted by the model’s official builder")
                 doc_id="model-image:"+secrets.token_hex(12)
                 c.execute("INSERT INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,?,?)",(sha,doc_id,"model",model_id,title,kind,media_url,None,"model_media_source:"+original_url))
                 local=[dict(a) for a in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
