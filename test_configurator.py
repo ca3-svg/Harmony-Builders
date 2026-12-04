@@ -15,7 +15,7 @@ class ConfigTests(unittest.TestCase):
         a=self.client.post("/api/configurations",json=dict(record_id=rid,name="Test home",preset=preset,**kw),headers=self.h)
         self.assertEqual(a.status_code,201,a.data[:400]);return a.json["configuration"]
     def payload(self,c):
-        return dict(version=c["version"],name=c["name"],base="850000",gst="included",gst_amount=None,discount="0",credit="0",price_note="",lines=[dict(item_key=r["item_key"],target=r["target"],status=r["status"],amount=None,covered_by=r["covered_by"],credit_eligible=False,basis="unknown",note=r["note"]) for r in c["lines"]])
+        return dict(version=c["version"],name=c["name"],base="850000",gst="included",gst_amount=None,discount="0",credit="0",price_note="Illustrative test price and incentives; not included previously",lines=[dict(item_key=r["item_key"],target=r["target"],status=r["status"],amount=None,covered_by=r["covered_by"],credit_eligible=False,basis="unknown",note=r["note"]) for r in c["lines"]])
     def test_auth_and_csrf(self):
         self.assertEqual(self.client.get("/api/configurations").status_code,401)
         self.assertEqual(self.client.get("/configure").status_code,302)
@@ -31,11 +31,11 @@ class ConfigTests(unittest.TestCase):
         self.login();c=self.create();p=self.payload(c)
         p.update(gst="excluded",gst_amount="42500",discount="5000",credit="30000")
         lines={r["item_key"]:r for r in p["lines"]}
-        lines["basement_finish"].update(status="builder",amount="55000.25",basis="quoted",credit_eligible=True)
+        lines["basement_finish"].update(status="builder",amount="55000.25",basis="quoted",note="Test written scope",credit_eligible=True)
         lines["basement_bath"].update(status="covered",covered_by="basement_finish")
         lines["laundry"].update(status="separate",amount="2500.50",basis="estimate")
         lines["furniture"].update(status="owned")
-        lines["legal"].update(status="separate",amount="1500",basis="quoted")
+        lines["legal"].update(status="separate",amount="1500",basis="quoted",note="Test quote")
         a=self.client.post("/api/configurations/"+c["id"],json=p,headers=self.h)
         self.assertEqual(a.status_code,200,a.data[:500]);s=a.json["configuration"]["summary"]
         self.assertEqual(s["total_cents"],91650075)
@@ -80,3 +80,29 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(a["summary"]["credit_applied_cents"],1000000)
         self.assertEqual(a["summary"]["unused_credit_cents"],2000000)
         self.assertEqual(a["summary"]["total_cents"],85000000)
+
+    def test_base_only_and_incentive_provenance(self):
+        self.login();c=self.create()
+        self.assertIsNone(c["summary"]["total_cents"])
+        self.assertIn("base-only draft"," ".join(c["summary"]["issues"]))
+        p=self.payload(c);p["price_note"]="";p["credit"]="30000"
+        r=next(x for x in p["lines"] if x["item_key"]=="basement_finish")
+        r.update(status="builder",amount="55000",basis="quoted",credit_eligible=True)
+        a=self.client.post("/api/configurations/"+c["id"],json=p,headers=self.h)
+        self.assertEqual(a.status_code,200,a.data[:400]);s=a.json["configuration"]["summary"]
+        self.assertIsNone(s["total_cents"])
+        self.assertEqual(s["estimate_count"],1)
+        self.assertIn("price note"," ".join(s["issues"]))
+        p["version"]=a.json["configuration"]["version"];p["base"]="0"
+        self.assertEqual(self.client.post("/api/configurations/"+c["id"],json=p,headers=self.h).status_code,400)
+    def test_archived_immutable(self):
+        self.login();c=self.create()
+        a=self.client.post("/api/configurations/"+c["id"]+"/archive",json={"version":c["version"]},headers=self.h)
+        self.assertEqual(a.status_code,200);p=self.payload(c);p["version"]+=1
+        self.assertEqual(self.client.post("/api/configurations/"+c["id"],json=p,headers=self.h).status_code,400)
+        self.assertFalse(self.client.get("/api/configurations").json["configurations"])
+    def test_inclusion_is_not_verified_without_note(self):
+        self.login();c=self.create();p=self.payload(c)
+        line=next(x for x in p["lines"] if x["item_key"]=="furniture");line.update(status="included")
+        a=self.client.post("/api/configurations/"+c["id"],json=p,headers=self.h)
+        self.assertEqual(a.status_code,200);self.assertEqual(a.json["configuration"]["summary"]["assumed_inclusion_count"],1)

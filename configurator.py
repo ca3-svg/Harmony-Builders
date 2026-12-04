@@ -63,7 +63,10 @@ def schema(c):
     c.executemany("INSERT OR IGNORE INTO c_item VALUES(?,?,?,?,?)",ITEMS)
 def item_defs(c):
     return [dict(x) for x in c.execute("SELECT * FROM c_item ORDER BY rowid")]
-def candidate(r,sha):
+def candidate(r,sha,sources=None):
+    sources=sources or {}
+    def refs(ids):
+        return [{"title":sources[i].get("title",i),"url":sources[i].get("url"),"date":sources[i].get("date") or sources[i].get("observed_at")} for i in dict.fromkeys(ids or []) if i in sources]
     name=" · ".join(str(v) for v in (r.get("builder"),r.get("model"),r.get("address") or r.get("lot"),r.get("category")) if v)
     hints={}
     for key,_,_,field,_ in ITEMS:
@@ -71,14 +74,22 @@ def candidate(r,sha):
         m=r.get("field_meta",{}).get(field,{})
         v=r.get("field_values",{}).get(field)
         if v is not None or m.get("status"):
-            hints[key]={"value":v,"status":m.get("status","unknown"),"cost":m.get("cost"),"note":m.get("note") or "", "source_ids":m.get("source_ids",[])}
-    return {"record_id":r["id"],"catalogue_sha":sha,"label":name,"price":r.get("price"),"gst":"included" if r.get("gst") is True else "excluded" if r.get("gst") is False else "unknown","price_basis":r.get("price_basis"),"source_url":r.get("link"),"source_ids":r.get("source_ids",[]),"conflict":bool(r.get("conflict")),"hints":hints,"source_price":r.get("details",{}).get("quoted_price_cad"),"category":r["category"],"observed_at":r.get("details",{}).get("observed_at") or "2026-12-03 (catalogue observation; verify)"}
+            hints[key]={"value":v,"status":m.get("status","unknown"),"cost":m.get("cost"),"note":m.get("note") or "", "source_ids":m.get("source_ids",[]),"sources":refs(m.get("source_ids") or [s for f in m.get("facts",[]) for s in f.get("source_ids",[])])}
+    direct_refs=refs(r.get("details",{}).get("source_ids") or r.get("source_ids",[]))
+    dates=[x["date"] for x in direct_refs if isinstance(x.get("date"),str)]
+    return {"record_id":r["id"],"catalogue_sha":sha,"label":name,"price":r.get("price"),"gst":"included" if r.get("gst") is True else "excluded" if r.get("gst") is False else "unknown","price_basis":r.get("price_basis"),"source_url":r.get("link"),"source_ids":r.get("source_ids",[]),"conflict":bool(r.get("conflict")),"hints":hints,"source_price":r.get("details",{}).get("quoted_price_cad"),"category":r["category"],"observed_at":r.get("details",{}).get("observed_at") or (max(dates) if dates else None),"sources":direct_refs}
 def calculate(cfg):
     """Only selected, priced lines contribute. Missing/unsuitable features block total."""
     issues=[]; subtotals={"builder":0,"separate":0,"closing":0};eligible=0;estimates=0
     lines={r["item_key"]:r for r in cfg["lines"]}
     base=cfg["base_cents"]
-    if base is None:issues.append("Purchase price is unknown")
+    snap=cfg.get("snapshot",{})
+    selected=sum(r["status"]!="not_required" for r in lines.values())
+    assumptions=0
+    if not selected:issues.append("Choose at least one feature or move-in cost; this is a base-only draft")
+    if base is None or base<=0:issues.append("Enter a positive purchase price")
+    if not cfg.get("price_note","").strip() and (snap.get("conflict") or (base is not None and base!=amount(snap.get("price"))) or cfg.get("discount_cents") or cfg.get("credit_cents")):
+        issues.append("Add a price note for a changed/conflicting price or additional incentive")
     gst=cfg["gst"];gst_extra=cfg["gst_cents"] if gst=="excluded" else 0
     if gst=="unknown":issues.append("Confirm purchase-price GST treatment")
     elif gst=="excluded" and gst_extra is None:issues.append("Enter additional GST on purchase")
@@ -88,6 +99,7 @@ def calculate(cfg):
         s=r["status"];k=r["item_key"];label=r.get("label",k);cost=r["amount_cents"]
         if s=="unknown":issues.append(label+" — scope/price unknown")
         elif s=="unavailable":issues.append(label+" — required feature unavailable")
+        elif s=="included" and not r.get("note","").strip():assumptions+=1
         elif s=="covered":
             parent=lines.get(r.get("covered_by"))
             if not parent or parent["item_key"]==k or parent["status"] not in ("included","builder","separate") or (parent["status"]!="included" and parent["amount_cents"] is None):
@@ -96,15 +108,15 @@ def calculate(cfg):
             if cost is None:issues.append(label+" — enter cost");continue
             bucket="closing" if r.get("category")=="Closing & moving" else s
             subtotals[bucket]+=cost
-            if r["basis"]!="quoted":estimates+=1
+            if r["basis"]!="quoted" or not r.get("note","").strip():estimates+=1
             if s=="builder" and bucket=="builder" and r["credit_eligible"]:eligible+=cost
     credit=cfg["credit_cents"] or 0
     applied=min(credit,eligible)
     used_discount=discount if base is not None and discount<=base else 0
     known=(base or 0)+(gst_extra or 0)+sum(subtotals.values())-used_discount-applied
     # A known base and taxes are needed before an acquisition subtotal is meaningful.
-    purchase=base+(gst_extra or 0)+subtotals["builder"]+subtotals["closing"]-used_discount-applied if base is not None and gst!="unknown" and (gst!="excluded" or gst_extra is not None) else None
-    return {"known_cents":known,"total_cents":None if issues else known,"issues":issues,"builder_cents":subtotals["builder"],"separate_cents":subtotals["separate"],"closing_cents":subtotals["closing"],"purchase_known_cents":purchase,"credit_applied_cents":applied,"unused_credit_cents":credit-applied,"estimate_count":estimates}
+    purchase=base+(gst_extra or 0)+subtotals["builder"]-used_discount-applied if base is not None and base>0 and gst!="unknown" and (gst!="excluded" or gst_extra is not None) else None
+    return {"known_cents":known,"total_cents":None if issues else known,"issues":issues,"builder_cents":subtotals["builder"],"separate_cents":subtotals["separate"],"closing_cents":subtotals["closing"],"purchase_known_cents":purchase,"credit_applied_cents":applied,"unused_credit_cents":credit-applied,"estimate_count":estimates,"assumed_inclusion_count":assumptions,"selected_count":selected}
 def load(c,id):
     row=c.execute("SELECT * FROM c_config WHERE id=?",(id,)).fetchone()
     if not row:raise ValueError("Configuration not found")
@@ -140,8 +152,10 @@ def create(c,snap,name,preset="preferred",copy=None,duplicate=False):
     cfg=load(c,cfgid);record_revision(c,cfg);return cfg
 def save(c,id,x):
     old=load(c,id)
+    if old["archived"]:raise ValueError("Archived configurations cannot be edited; duplicate one to reuse it")
     if type(x.get("version")) is not int or x["version"]!=old["version"]:raise RuntimeError("Configuration changed in another window. Reload before saving.")
     name=text(x.get("name"),120,True); base=amount(x.get("base"));gst=x.get("gst")
+    if base==0:raise ValueError("Purchase price must be positive or blank if unknown")
     if gst not in ("included","excluded","unknown"):raise ValueError("Choose GST treatment")
     gst_cents=amount(x.get("gst_amount")) if gst=="excluded" else None
     discount=amount(x.get("discount")) or 0;credit=amount(x.get("credit")) or 0
@@ -171,10 +185,11 @@ def add_item(c,label,category):
     label=text(label,90,True);category=text(category,70,True)
     existing=c.execute("SELECT key FROM c_item WHERE lower(label)=lower(?) AND lower(category)=lower(?)",(label,category)).fetchone()
     if existing:return existing[0]
+    if c.execute("SELECT COUNT(*) FROM c_item").fetchone()[0]>=500:raise ValueError("Checklist limit reached")
     key="custom_"+uuid.uuid4().hex
     c.execute("INSERT INTO c_item VALUES(?,?,?,'',0)",(key,label,category));return key
 def list_configs(c):
     return [load(c,r["id"]) for r in c.execute("SELECT id FROM c_config WHERE archived=0 ORDER BY updated_at DESC").fetchall()]
 def compare_scope(configs):
     def scope(c):return {r["item_key"]:r["target"].strip().casefold() for r in c["lines"] if r["status"]!="not_required"}
-    return len(configs)>=2 and all(scope(c)==scope(configs[0]) for c in configs[1:])
+    return len(configs)>=2 and bool(scope(configs[0])) and all(scope(c)==scope(configs[0]) for c in configs[1:])

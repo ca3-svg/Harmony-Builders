@@ -184,12 +184,12 @@ def create_app(config=None):
     def normalized_rows(c):
         sha,d=state(c)
         local=[dict(a) for a in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
-        return sha,relational.read(c,sha,d,rows(d),local)["rows"]
+        return sha,relational.read(c,sha,d,rows(d),local)["rows"],{s["source_id"]:s for s in d["sources"]}
     @app.get("/api/configurator-candidates")
     def config_candidates():
         with db() as c:
-            sha,rs=normalized_rows(c)
-            result=[configurator.candidate(r,sha) for r in rs]
+            sha,rs,sources=normalized_rows(c)
+            result=[configurator.candidate(r,sha,sources) for r in rs]
         return jsonify(candidates=sorted(result,key=lambda x:(x["category"]=="Model",x["label"].lower())))
     @app.route("/api/configurations",methods=["GET","POST"])
     def configurations():
@@ -206,10 +206,10 @@ def create_app(config=None):
                     snap=source["snapshot"]
                     if x.get("record_id")!=snap["record_id"]:raise ValueError("Duplicate must use same house")
                 else:
-                    sha,rs=normalized_rows(c)
+                    sha,rs,sources=normalized_rows(c)
                     r=next((r for r in rs if r["id"]==x.get("record_id")),None)
                     if not r:raise ValueError("Choose a valid house")
-                    snap=configurator.candidate(r,sha)
+                    snap=configurator.candidate(r,sha,sources)
                 cfg=configurator.create(c,snap,x.get("name"),x.get("preset","preferred"),copy,duplicate)
             return jsonify(configuration=cfg),201
         except (ValueError,TypeError,KeyError,sqlite3.IntegrityError) as e:return jsonify(error=str(e)[:300]),400
