@@ -12,6 +12,66 @@ function homeField(record, key) {
  return record.field_values?.[key] ?? null;
 }
 
+function sortHomeModels(models, choice, category, priceRange) {
+ const byName = (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+ const note = $('home-sort-note');
+ note.hidden = true;
+ if (choice === 'name') {
+  models.sort(byName);
+  return new Map();
+ }
+ if (choice === 'builder') {
+  models.sort((a, b) => a.builder.localeCompare(b.builder) || byName(a, b));
+  return new Map();
+ }
+ if (choice === 'priority') {
+  models.sort((a, b) => modelScore(b.id) - modelScore(a.id) ||
+   Number(Boolean(b.model.photo)) - Number(Boolean(a.model.photo)) || byName(a, b));
+  return new Map();
+ }
+
+ const separator = choice.lastIndexOf('-');
+ const field = choice.slice(0, separator);
+ const direction = choice.endsWith('-desc') ? -1 : 1;
+ const isPrice = field === 'price' || field === 'unit-price';
+ const sortValues = new Map(models.map(model => {
+  if (!isPrice) return [model.id, homeField(model.model, field)];
+  const values = [];
+  for (const record of model.records) {
+   if (category && record.category !== category) continue;
+   const price = homeField(record, 'price');
+   if (!Number.isFinite(price) || !priceRange.matches(price)) continue;
+   const area = homeField(record, 'area');
+   if (field === 'price') values.push(price);
+   else if (Number.isFinite(area) && area > 0) values.push(price / area);
+  }
+  return [model.id, values.length ? Math.min(...values) : null];
+ }));
+ models.sort((a, b) => {
+  const left = sortValues.get(a.id);
+  const right = sortValues.get(b.id);
+  const leftKnown = Number.isFinite(left);
+  const rightKnown = Number.isFinite(right);
+  if (leftKnown !== rightKnown) return leftKnown ? -1 : 1;
+  return (leftKnown ? direction * (left - right) : 0) || byName(a, b);
+ });
+ note.hidden = false;
+ note.textContent = isPrice
+  ? 'Uses each model’s lowest matching catalogue observation. Prices may be historical. Missing values sort last.'
+  : 'Missing values sort last.';
+
+ const formatters = {
+  price: value => 'Observed price: ' + cad(value),
+  'unit-price': value => 'Observed price per sq ft: ' + cad(value),
+  garage_spaces: value => value + ' garage ' + (value === 1 ? 'space' : 'spaces')
+ };
+ const format = formatters[field];
+ if (!format) return new Map();
+ return new Map([...sortValues].map(([id, value]) => [
+  id, Number.isFinite(value) ? format(value) : field === 'garage_spaces' ? 'Garage spaces unknown' : 'Observed price unavailable'
+ ]));
+}
+
 function addHomeFilterOptions(models) {
  const addOptions = (fields, container, section, isFeature) => {
   for (const key of fields) {
@@ -108,10 +168,10 @@ function renderHome(){
    properties.every(select => String(homeField(model.model, select.dataset.property)) === select.value) &&
    features.every(input => homeField(model.model, input.dataset.feature) === true);
  });
- models.sort($('home-sort').value==='name'?(a,b)=>a.name.localeCompare(b.name):(a,b)=>modelScore(b.id)-modelScore(a.id)||Number(Boolean(b.model.photo))-Number(Boolean(a.model.photo))||a.name.localeCompare(b.name));
+ const sortDetails = sortHomeModels(models, $('home-sort').value, category, price);
  $('home-count').textContent=models.length+' models found';const list=$('home-models');list.replaceChildren();
  if(!models.some(m=>m.id===homeSelection))homeSelection=models[0]?.id||null;
- for(const m of models){const row=el('button',undefined,'home-model'+(m.id===homeSelection?' is-selected':''));row.type='button';row.setAttribute('aria-pressed',String(m.id===homeSelection));const copy=el('div',undefined,'home-model-copy');copy.append(el('h3',m.name),el('p',m.builder),el('small',[m.model.area?m.model.area+' sq ft':'Area unknown',m.model.beds?m.model.beds+' beds':'Beds unknown',m.model.baths?m.model.baths+' baths':'Baths unknown'].join('  ·  ')));const score=el('div',undefined,'home-score');score.append(el('small','Family priority'),el('strong',String(modelScore(m.id))),el('small',modelIsFavorite(m.id)?'♥ Saved':'Not saved'));row.append(thumb(m.model),copy,score);row.onclick=()=>{homeSelection=m.id;renderHome();$('home').classList.add('show-inspector');$('home-inspector').focus();const url=new URL(location);url.searchParams.set('model',m.id);history.replaceState({},'',url)};list.append(row)}
+ for(const m of models){const row=el('button',undefined,'home-model'+(m.id===homeSelection?' is-selected':''));row.type='button';row.setAttribute('aria-pressed',String(m.id===homeSelection));const copy=el('div',undefined,'home-model-copy');copy.append(el('h3',m.name),el('p',m.builder),el('small',[m.model.area?m.model.area+' sq ft':'Area unknown',m.model.beds?m.model.beds+' beds':'Beds unknown',m.model.baths?m.model.baths+' baths':'Baths unknown'].join('  ·  ')));if (sortDetails.has(m.id)) copy.append(el('small',sortDetails.get(m.id),'home-sort-detail'));const score=el('div',undefined,'home-score');score.append(el('small','Family priority'),el('strong',String(modelScore(m.id))),el('small',modelIsFavorite(m.id)?'♥ Saved':'Not saved'));row.append(thumb(m.model),copy,score);row.onclick=()=>{homeSelection=m.id;renderHome();$('home').classList.add('show-inspector');$('home-inspector').focus();const url=new URL(location);url.searchParams.set('model',m.id);history.replaceState({},'',url)};list.append(row)}
  if(!models.length)list.append(el('p',price.invalid || area.invalid ? 'Check the highlighted filter ranges.' : 'No models match. Try clearing a filter.','home-empty'));
  renderHomeInspector(models.find(m=>m.id===homeSelection));
 }
@@ -134,9 +194,9 @@ function initHome(){
  $('home-filters').addEventListener('reset', () => requestAnimationFrame(renderHome));
  $('home-filters').addEventListener('submit', event => event.preventDefault());
  $('home-search').addEventListener('input', renderHome);
- $('home-sort').addEventListener('input', renderHome);
  $('home-search-form').onsubmit=e=>{e.preventDefault();renderHome()};renderHome();
 }
 setHomeFilterVisibility(!matchMedia('(max-width: 760px)').matches);
+$('home-sort').addEventListener('change', renderHome);
 $('home-filter-toggle').addEventListener('click', () => setHomeFilterVisibility($('home-filter-panel').hidden));
 initHome();
