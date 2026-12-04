@@ -1,4 +1,5 @@
 import os, json, sqlite3, hashlib, hmac, secrets, io, zipfile, re
+import ipaddress
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from contextlib import contextmanager
@@ -92,6 +93,36 @@ def create_app(config=None):
         CREATE TABLE IF NOT EXISTS notes(record_id TEXT,reviewer TEXT,favourite INTEGER NOT NULL,notes TEXT NOT NULL,extras REAL,updated_at TEXT NOT NULL,PRIMARY KEY(record_id,reviewer));
         CREATE TABLE IF NOT EXISTS model_preferences(model_id TEXT,reviewer TEXT,favourite INTEGER NOT NULL,priority INTEGER NOT NULL,comment TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(model_id,reviewer));
         CREATE TABLE IF NOT EXISTS login_guard(id INTEGER PRIMARY KEY CHECK(id=1), failures INTEGER, until_ts REAL);
+        CREATE TABLE IF NOT EXISTS research_house_status(
+            property_id TEXT PRIMARY KEY,
+            status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','in_progress','complete')),
+            builder_url TEXT NOT NULL DEFAULT '',
+            photo_status TEXT NOT NULL DEFAULT 'pending' CHECK(photo_status IN ('pending','actual','showhome_only','not_available','restricted')),
+            checks_json TEXT NOT NULL DEFAULT '{}',
+            completion_note TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL,
+            completed_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS research_candidates(
+            id TEXT PRIMARY KEY,
+            property_id TEXT NOT NULL,
+            record_id TEXT NOT NULL,
+            candidate_type TEXT NOT NULL CHECK(candidate_type IN ('fact','media')),
+            field_key TEXT,
+            value_json TEXT,
+            check_value_json TEXT,
+            evidence_status TEXT,
+            source_url TEXT NOT NULL,
+            check_url TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            media_url TEXT,
+            media_kind TEXT,
+            media_title TEXT,
+            status TEXT NOT NULL CHECK(status IN ('pending','conflict','accepted','rejected')),
+            created_at TEXT NOT NULL,
+            reviewed_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS research_candidates_house ON research_candidates(property_id,status,created_at);
         """)
         if not c.execute("SELECT 1 FROM settings WHERE key='active'").fetchone():
             d=parse_seed(); import_data(c,d,dump(d).encode(),"Starter index; import full research ZIP")
@@ -136,6 +167,78 @@ def create_app(config=None):
             r["raw_id"]=r["id"]
             r["id"]=relational.identity(r["category"],r["raw_id"])
         return out
+    def source_url(value):
+        u=safe_url(value)
+        if not u: raise ValueError("Use a public HTTP or HTTPS source link")
+        if len(u)>2000: raise ValueError("Source link is too long")
+        host=(urlsplit(u).hostname or "").lower().rstrip(".")
+        if not host or host in ("localhost","localhost.localdomain") or host.endswith((".local",".internal")):
+            raise ValueError("Use a public source website")
+        try:address=ipaddress.ip_address(host)
+        except ValueError:address=None
+        if address is not None and not address.is_global:raise ValueError("Use a public source website")
+        if domain_key(u) in {"google.com","google.ca","bing.com","duckduckgo.com","yahoo.com","brave.com","ecosia.org","yandex.com"}:
+            raise ValueError("Use the original source page, not a search-results page")
+        return u
+    def domain_key(value):
+        host=(urlsplit(value).hostname or "").lower().rstrip(".")
+        if host.startswith("www."): host=host[4:]
+        parts=host.split(".")
+        if len(parts)<2:return host
+        multi_suffix={"co.uk","org.uk","gov.uk","ac.uk","com.au","net.au","org.au","co.nz","org.nz","com.sg","com.hk","co.jp","com.br","com.mx","co.za"}
+        suffix=".".join(parts[-2:])
+        return ".".join(parts[-3:]) if suffix in multi_suffix and len(parts)>=3 else suffix
+    def sync_research_documents(c,sha,d,base_rows,local):
+        normalized=relational.read(c,sha,d,base_rows,local)
+        current_records={r["id"]:r for r in normalized["rows"]}
+        active_properties={r[0] for r in c.execute("SELECT id FROM r_property WHERE version=?",(sha,))}
+        for media in [dict(x) for x in c.execute("SELECT * FROM research_candidates WHERE candidate_type='media' AND status='accepted'")]:
+            record=current_records.get(media["record_id"])
+            if record and record.get("property_id")==media["property_id"]:
+                c.execute("INSERT OR IGNORE INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,NULL,?)",(sha,"research:"+media["id"],"record",media["record_id"],media["media_title"],media["media_kind"],media["media_url"],"Reviewed external link; source: "+media["source_url"]+"; corroboration: "+media["check_url"]))
+        for progress in [dict(x) for x in c.execute("SELECT * FROM research_house_status WHERE builder_url<>''")]:
+            if progress["property_id"] not in active_properties:continue
+            related=[r for r in current_records.values() if r.get("property_id")==progress["property_id"]]
+            target=next((r for r in related if r["category"]=="Listing"),None) or (related[0] if related else None)
+            if target:c.execute("INSERT OR IGNORE INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,NULL,?)",(sha,"research-builder:"+progress["property_id"],"record",target["id"],"Original builder house/model page","builder_page",progress["builder_url"],"Original builder source recorded by house research"))
+        normalized=relational.read(c,sha,d,base_rows,local)
+        for document in normalized["documents"]:
+            if not document["id"].startswith("research:"):continue
+            candidate=c.execute("SELECT source_url,check_url FROM research_candidates WHERE id=?",(document["id"][len("research:"):],)).fetchone()
+            if candidate:
+                document["research_source_url"]=candidate["source_url"]
+                document["corroboration_url"]=candidate["check_url"]
+        return normalized
+    def research_snapshot(c):
+        sha,d=state(c)
+        local=[dict(a) for a in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
+        base_rows=rows(d)
+        normalized=sync_research_documents(c,sha,d,base_rows,local)
+        builders={b["builder_id"]:b["builder"] for b in d["builders"]}
+        grouped={}
+        for r in normalized["rows"]:
+            if r.get("property_id") and r.get("address"):
+                grouped.setdefault(r["property_id"],[]).append(r)
+        properties=[dict(x) for x in c.execute("SELECT id,builder_id,address,lot_id FROM r_property WHERE version=? ORDER BY address COLLATE NOCASE,id",(sha,))]
+        houses=[]
+        for prop in properties:
+            pid=prop["id"]
+            c.execute("INSERT OR IGNORE INTO research_house_status(property_id,updated_at) VALUES(?,?)",(pid,now()))
+            progress=dict(c.execute("SELECT * FROM research_house_status WHERE property_id=?",(pid,)).fetchone())
+            related=grouped.get(pid,[])
+            candidate_rows=[dict(x) for x in c.execute("SELECT * FROM research_candidates WHERE property_id=? ORDER BY created_at DESC,id DESC",(pid,))]
+            candidates=[]
+            for candidate in candidate_rows:
+                for key in ("value_json","check_value_json"):
+                    raw=candidate.pop(key)
+                    candidate[key[:-5] if key.endswith("_json") else key]=json.loads(raw) if raw else None
+                candidates.append(candidate)
+            hint=next((safe_url(first(r.get("details",{}).get("builder_url"),r.get("model_details",{}).get("model_url"),r.get("model_snapshot",{}).get("model_url"),r.get("link"))) for r in related if first(r.get("details",{}).get("builder_url"),r.get("model_details",{}).get("model_url"),r.get("model_snapshot",{}).get("model_url"),r.get("link"))),None)
+            try:checks=json.loads(progress["checks_json"] or "{}")
+            except (TypeError,json.JSONDecodeError):checks={}
+            houses.append(dict(property_id=pid,address=prop["address"],builder_id=prop["builder_id"],builder=builders.get(prop["builder_id"],prop["builder_id"]),lot_id=prop.get("lot_id"),status=progress["status"],builder_url=progress["builder_url"],builder_url_hint=hint,photo_status=progress["photo_status"],checks=checks,completion_note=progress["completion_note"],updated_at=progress["updated_at"],completed_at=progress["completed_at"],records=[dict(id=r["id"],category=r["category"],model=r["model"],price=r.get("price"),area=r.get("area"),beds=r.get("beds"),baths=r.get("baths"),link=r.get("link"),field_values=r.get("field_values",{})) for r in related],candidates=candidates))
+        totals={"houses":len(houses),"complete":sum(1 for x in houses if x["status"]=="complete"),"in_progress":sum(1 for x in houses if x["status"]=="in_progress"),"queued":sum(1 for x in houses if x["status"]=="queued")}
+        return dict(totals=totals,houses=houses,fields=relational.fields(c))
     # Private data routes require the family session. The login shell may load local static assets anonymously.
     @app.before_request
     def authorize():
@@ -282,7 +385,7 @@ def create_app(config=None):
             meta=dict(c.execute("SELECT sha,imported_at,version,label FROM catalogues WHERE sha=?",(sha,)).fetchone())
             versions=[dict(x) for x in c.execute("SELECT sha,imported_at,version,label FROM catalogues ORDER BY imported_at DESC")]
             local=[{"sha":x["asset_sha"],"name":x["name"]} for x in c.execute("SELECT asset_sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
-            normalized=relational.read(c,sha,d,rows(d),local)
+            normalized=sync_research_documents(c,sha,d,rows(d),local)
             notes=[dict(x) for x in c.execute("SELECT * FROM notes")]
             # Keep old notes; present an unambiguous legacy identifier as its new qualified ID.
             legacy={}
@@ -291,6 +394,120 @@ def create_app(config=None):
                 if len(legacy.get(note["record_id"],[]))==1:note["record_id"]=legacy[note["record_id"]][0]
             model_preferences=[dict(x) for x in c.execute("SELECT * FROM model_preferences ORDER BY updated_at DESC")]
             return jsonify(meta=meta,builders=d["builders"],sources=d["sources"],questions=d["open_questions"],assets=d["web_asset_manifest"],local_assets=local,versions=versions,notes=notes,model_preferences=model_preferences,lots=d["lot_candidates"],specs=d["specification_sets"],terms=d["builder_purchase_terms"],preferences=d["preference_observations"],decision_evidence=d["web_decision_evidence"],counts={k:len(v) for k,v in d.items()},**normalized)
+    @app.get("/api/research/houses")
+    def get_research_houses():
+        with db() as c:return jsonify(research_snapshot(c))
+    @app.post("/api/research/houses/<path:property_id>")
+    def update_research_house(property_id):
+        x=request.get_json(silent=True) or {}
+        status=x.get("status","in_progress");photo_status=x.get("photo_status","pending")
+        builder_url=x.get("builder_url","");completion_note=x.get("completion_note","");checks=x.get("checks",{})
+        if status not in ("queued","in_progress","complete") or photo_status not in ("pending","actual","showhome_only","not_available","restricted"):
+            return jsonify(error="Invalid research status"),400
+        try:
+            builder_url=source_url(builder_url) if builder_url else ""
+            if not isinstance(completion_note,str) or len(completion_note)>4000:raise ValueError("Research note is too long")
+            lanes={"builder","independent_listings","plans_specs","images"}
+            if not isinstance(checks,dict) or set(checks)-lanes or any(type(v) is not bool for v in checks.values()):raise ValueError("Invalid search checklist")
+            checks={key:checks.get(key,False) for key in lanes}
+            with db() as c:
+                snapshot=research_snapshot(c)
+                house=next((h for h in snapshot["houses"] if h["property_id"]==property_id),None)
+                if not house:return jsonify(error="House is not in the active catalogue"),404
+                complete_at=None
+                if status=="complete":
+                    if not builder_url:raise ValueError("Add the original builder link before marking this house complete")
+                    if photo_status=="pending":raise ValueError("Record the photo search outcome before completing research")
+                    if not all(checks.values()):raise ValueError("Finish all four source searches before marking this house complete")
+                    pending=c.execute("SELECT COUNT(*) FROM research_candidates WHERE property_id=? AND status IN ('pending','conflict')",(property_id,)).fetchone()[0]
+                    if pending:raise ValueError("Review or reject every staged fact and image before completing this house")
+                    accepted_media=[r[0] for r in c.execute("SELECT media_kind FROM research_candidates WHERE property_id=? AND candidate_type='media' AND status='accepted'",(property_id,))]
+                    if photo_status=="actual" and "photo" not in accepted_media:raise ValueError("Add and approve an address-verified house photo, or choose another photo outcome")
+                    if photo_status=="showhome_only" and not any(k in accepted_media for k in ("showhome_photo","rendering")):raise ValueError("Add and approve a showhome photo or rendering, or choose another photo outcome")
+                    if len(completion_note.strip())<12:raise ValueError("Summarize which source searches were exhausted and what remains unknown")
+                    complete_at=now()
+                c.execute("UPDATE research_house_status SET status=?,builder_url=?,photo_status=?,checks_json=?,completion_note=?,updated_at=?,completed_at=? WHERE property_id=?",(status,builder_url,photo_status,dump(checks),completion_note.strip(),now(),complete_at,property_id))
+                result=research_snapshot(c)
+            return jsonify(ok=True,**result)
+        except (ValueError,TypeError) as e:return jsonify(error=str(e)[:300]),400
+    @app.post("/api/research/candidates")
+    def create_research_candidate():
+        x=request.get_json(silent=True) or {}
+        try:
+            property_id=str(x.get("property_id") or "");record_id=str(x.get("record_id") or "");kind=x.get("candidate_type","fact")
+            if kind not in ("fact","media"):raise ValueError("Choose a fact or an image/document")
+            primary=source_url(x.get("source_url"));check=source_url(x.get("check_url"))
+            if domain_key(primary)==domain_key(check):raise ValueError("Use an independent corroborating source from a different website domain")
+            note=x.get("note","")
+            if not isinstance(note,str) or len(note)>3500:raise ValueError("Research note is too long")
+            with db() as c:
+                sha,d=state(c);local=[dict(a) for a in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
+                normalized=relational.read(c,sha,d,rows(d),local)
+                record=next((r for r in normalized["rows"] if r["id"]==record_id and r.get("property_id")==property_id),None)
+                if not record:raise ValueError("Choose a record linked to this house")
+                value=None;check_value=None;field_key=None;evidence_status=None;media_url=None;media_kind=None;media_title=None
+                if kind=="fact":
+                    field_key=str(x.get("field_key") or "");definition=c.execute("SELECT type FROM r_field WHERE key=?",(field_key,)).fetchone()
+                    if not definition:raise ValueError("Choose a catalogue field")
+                    typ=definition[0]
+                    if len(note.strip())>1500:raise ValueError("Keep the fact note under 1,500 characters so both source links are retained")
+                    evidence_status=x.get("evidence_status","reported")
+                    if evidence_status not in ("reported","advertised","advertised_included","optional","not_included","verified_quote"):
+                        raise ValueError("Invalid evidence status")
+                    def typed(v):
+                        if v is None or v=="":raise ValueError("Enter the researched value")
+                        if typ in ("number","money") and isinstance(v,str):
+                            try:v=float(v.replace(",","").replace("$",""))
+                            except ValueError:raise ValueError("Enter a numeric value")
+                        return relational.norm_value(v,typ)
+                    value=typed(x.get("value"));check_value=typed(x.get("check_value"))
+                    same=(" ".join(value.split()).casefold()==" ".join(check_value.split()).casefold()) if isinstance(value,str) and isinstance(check_value,str) else value==check_value
+                    status="pending" if same else "conflict"
+                    if evidence_status=="verified_quote" and not note.strip():raise ValueError("Explain which written quote supports this field")
+                else:
+                    media_url=source_url(x.get("media_url"));media_kind=x.get("media_kind")
+                    if media_kind not in ("photo","showhome_photo","rendering","floorplan_image","floorplan_pdf","brochure"):
+                        raise ValueError("Choose a supported image or document type")
+                    media_title=str(x.get("media_title") or "").strip()
+                    if not media_title or len(media_title)>200:raise ValueError("Add a descriptive title")
+                    if len(note.strip())<12:raise ValueError("Explain how you verified the asset type and its relationship to this house")
+                    value=media_url;check_value=None;status="pending"
+                fingerprint=dump([property_id,record_id,kind,field_key,value,check_value,evidence_status,primary,check,note.strip(),media_url,media_kind,media_title])
+                candidate_id=hashlib.sha256(fingerprint.encode()).hexdigest()[:24]
+                c.execute("INSERT OR IGNORE INTO research_candidates(id,property_id,record_id,candidate_type,field_key,value_json,check_value_json,evidence_status,source_url,check_url,note,media_url,media_kind,media_title,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(candidate_id,property_id,record_id,kind,field_key,dump(value) if value is not None else None,dump(check_value) if check_value is not None else None,evidence_status,primary,check,note.strip(),media_url,media_kind,media_title,status,now()))
+                status=c.execute("SELECT status FROM research_candidates WHERE id=?",(candidate_id,)).fetchone()[0]
+                c.execute("INSERT OR IGNORE INTO research_house_status(property_id,updated_at) VALUES(?,?)",(property_id,now()))
+                c.execute("UPDATE research_house_status SET status='in_progress',updated_at=? WHERE property_id=?",(now(),property_id))
+                result=research_snapshot(c)
+            return jsonify(ok=True,candidate_id=candidate_id,status=status,**result)
+        except (ValueError,TypeError,KeyError) as e:return jsonify(error=str(e)[:300]),400
+    @app.post("/api/research/candidates/<candidate_id>/review")
+    def review_research_candidate(candidate_id):
+        x=request.get_json(silent=True) or {};action=x.get("action")
+        if action not in ("accept","reject"):return jsonify(error="Choose accept or reject"),400
+        with db() as c:
+            candidate=c.execute("SELECT * FROM research_candidates WHERE id=?",(candidate_id,)).fetchone()
+            if not candidate:return jsonify(error="Research candidate not found"),404
+            if candidate["status"] not in ("pending","conflict"):return jsonify(error="This candidate has already been reviewed"),409
+            if action=="accept" and candidate["status"]!="pending":return jsonify(error="The sources disagree. Add a matching independent source before accepting this value."),409
+            sha,d=state(c)
+            local=[dict(a) for a in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
+            normalized=relational.read(c,sha,d,rows(d),local)
+            record=next((r for r in normalized["rows"] if r["id"]==candidate["record_id"] and r.get("property_id")==candidate["property_id"]),None)
+            if not record:return jsonify(error="The related house record is no longer active"),409
+            if action=="accept":
+                if candidate["candidate_type"]=="fact":
+                    note=candidate["note"].strip()
+                    note=(note+"\n" if note else "")+"Independent source matched: "+candidate["check_url"]
+                    try:relational.edit(c,sha,dict(record_id=candidate["record_id"],field=candidate["field_key"],value=json.loads(candidate["value_json"]),status=candidate["evidence_status"],note=note[:4000],source_url=candidate["source_url"]))
+                    except (ValueError,TypeError,KeyError) as e:return jsonify(error=str(e)[:300]),400
+                else:
+                    doc_id="research:"+candidate_id
+                    c.execute("INSERT OR IGNORE INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,NULL,?)",(sha,doc_id,"record",candidate["record_id"],candidate["media_title"],candidate["media_kind"],candidate["media_url"],"Reviewed external link; source: "+candidate["source_url"]+"; corroboration: "+candidate["check_url"]))
+            c.execute("UPDATE research_candidates SET status=?,reviewed_at=? WHERE id=?",("accepted" if action=="accept" else "rejected",now(),candidate_id))
+            c.execute("UPDATE research_house_status SET status='in_progress',updated_at=? WHERE property_id=?",(now(),candidate["property_id"]))
+            result=research_snapshot(c)
+        return jsonify(ok=True,**result)
     @app.post("/api/fields")
     def save_field():
         x=request.get_json(silent=True) or {}
@@ -337,6 +554,12 @@ def create_app(config=None):
         # Only inert raster images are displayed inline; PDF/SVG/other data download as attachments.
         inline=mime in ("image/png","image/jpeg","image/webp")
         return send_file(io.BytesIO(r["data"]),mimetype=mime if inline else "application/octet-stream",as_attachment=not inline,download_name=PurePosixPath(r["name"]).name)
+    @app.get("/export/research")
+    def export_research():
+        with db() as c:
+            result=research_snapshot(c)
+            result.update(format="Harmony house research queue",exported_at=now())
+        return send_file(io.BytesIO(dump(result).encode()),mimetype="application/json",as_attachment=True,download_name="Harmony-house-research.json")
     @app.get("/export/structured")
     def export_structured():
         with db() as c:

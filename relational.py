@@ -310,8 +310,8 @@ def read(c,sha,d,base_rows,local):
         r["garage"]=r["field_values"]["garage_type"];r["garage_spaces"]=r["field_values"]["garage_spaces"];r["lot"]=r["field_values"]["lot_type"]
         r["documents"]=[x for x in docs if (x["scope"]=="record" and x["scope_id"]==rid) or (x["scope"]=="model" and x["scope_id"]==r.get("model_id"))]
         for doc in r["documents"]:
-            if doc.get("asset_sha") and doc.get("kind") in ("rendering","showhome_photo","photo","image"):
-                r["photo"]="/media/"+doc["asset_sha"];break
+            if doc.get("kind") in ("rendering","showhome_photo","photo","image") and (doc.get("asset_sha") or doc.get("url")):
+                r["photo"]="/media/"+doc["asset_sha"] if doc.get("asset_sha") else doc["url"];break
         rows.append(r)
     return dict(rows=rows,fields=fs,community=[json.loads(x[0]) for x in c.execute("SELECT payload FROM r_community_topic ORDER BY id")],documents=docs,relations=dict(properties=c.execute("SELECT COUNT(*) FROM r_property WHERE version=?",(sha,)).fetchone()[0],lots=c.execute("SELECT COUNT(*) FROM r_lot WHERE version=?",(sha,)).fetchone()[0],facts=c.execute("SELECT COUNT(*) FROM r_fact WHERE version=?",(sha,)).fetchone()[0],fields=len(fs),edits=c.execute("SELECT COUNT(*) FROM r_edits").fetchone()[0]))
 def edit(c,sha,x):
