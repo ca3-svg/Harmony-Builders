@@ -564,7 +564,8 @@ def create_app(config=None):
                     return jsonify(error="Unknown model"),404
                 relational.build(c,sha,d,rows(d),[])
                 official={domain_key(r[0]) for r in c.execute("SELECT url FROM r_document WHERE version=? AND scope='model' AND scope_id=? AND kind='model_gallery' AND url IS NOT NULL",(sha,model_id))}
-                if official and domain_key(original_url) not in official:
+                accepted=official | ({"qualico.com"} if "nuvistahomes.com" in official else set())
+                if accepted and domain_key(original_url) not in accepted:
                     raise ValueError("Use an image source page from the model’s official builder site")
                 doc_id="model-image:"+secrets.token_hex(12)
                 c.execute("INSERT INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,?,?)",(sha,doc_id,"model",model_id,title,kind,media_url,None,"model_media_source:"+original_url))
