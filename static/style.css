@@ -118,6 +118,8 @@ input.form-control:focus, select.form-select:focus, textarea.form-control:focus 
 .tabulator .tabulator-row.tabulator-selected { background: #e1eee4; }
 .tabulator .tabulator-cell { white-space: normal; }
 .cell-meta { color: var(--sage-500); font-size: .69rem; line-height: 1.1; }
+.cell-meta-best-guess { width: fit-content; padding: 2px 6px; border-left: 3px solid #e87524; border-radius: 3px; color: #8a3b08; background: #fff0e5; font-weight: 750; }
+.status-best-guess { color: #8a3b08; background: #fff0e5; border-color: #f0a06a; }
 dialog { width: min(900px, 95vw); max-height: 90vh; overflow: auto; padding: 24px; border: 1px solid var(--sage-200); border-radius: 20px; background: var(--surface); box-shadow: 0 24px 80px rgba(16, 47, 41, .24); }
 dialog::backdrop { background: rgba(16, 47, 41, .68); }
 .detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }

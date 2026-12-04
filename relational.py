@@ -320,7 +320,7 @@ def edit(c,sha,x):
     if x.get("action")=="reset":
         c.execute("INSERT INTO r_edits(record_id,field_key,value_json,status,created_at,action) VALUES(?,?,?,'unknown',?,'reset')",(rid,key,"null",utc()));return
     v=norm_value(x.get("value"),f[0]);st=x.get("status")
-    if st not in ("user_note","verified_quote","advertised","advertised_included","optional","not_included","unknown","reported"):raise ValueError("Invalid evidence status")
+    if st not in ("user_note","verified_quote","advertised","advertised_included","optional","not_included","unknown","reported","best_guess"):raise ValueError("Invalid evidence status")
     note=x.get("note") or "";url=x.get("source_url") or ""
     if not isinstance(note,str) or len(note)>4000 or not isinstance(url,str) or len(url)>2000 or (url and not url.startswith(("https://","http://"))):raise ValueError("Invalid evidence note or URL")
     if st=="verified_quote" and not (note or url):raise ValueError("Describe the written evidence for a verified quote")
