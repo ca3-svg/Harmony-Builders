@@ -1,0 +1,22 @@
+{
+  "acceptance_threshold": 85,
+  "max_iterations": 5,
+  "regression_tolerance": 3,
+  "agent_command_env": "HARMONY_AGENT_COMMAND",
+  "review_command_env": "HARMONY_REVIEW_COMMAND",
+  "verification": [
+    {"name": "python-tests", "command": "/tmp/harmony-venv/bin/python -m unittest discover -q", "hard": true},
+    {"name": "app-js-syntax", "command": "node --check static/app.js", "hard": true},
+    {"name": "configurator-js-syntax", "command": "node --check static/configurator.js", "hard": true},
+    {"name": "diff-check", "command": "git diff --check", "hard": true}
+  ],
+  "required_capabilities": [
+    {"name": "entity-routes", "path": "app.py", "contains": ["/builders/<builder_id>", "/models/<model_id>", "/properties/<property_id>"]},
+    {"name": "favorites-persistence", "path": "app.py", "contains": ["model_preferences", "/api/model-preferences"]},
+    {"name": "adaptive-pane-shell", "path": "templates/index.html", "contains": ["collection-pane", "detail-pane"]},
+    {"name": "global-search", "path": "templates/index.html", "contains": ["global-search"]},
+    {"name": "mobile-navigation", "path": "static/style.css", "contains": ["@media (max-width"]},
+    {"name": "expandable-evidence", "path": "templates/index.html", "contains": ["details"]}
+  ],
+  "rubric": "harness/rubric.json"
+}

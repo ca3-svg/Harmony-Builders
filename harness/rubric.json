@@ -1,0 +1,17 @@
+{
+  "dimensions": [
+    {"id": "hierarchy", "weight": 20, "question": "Can a user move Community → Builder → Model → Property/record without losing context?"},
+    {"id": "desktop_navigation", "weight": 20, "question": "Does desktop provide a predictable collection/detail workspace with persistent selection?"},
+    {"id": "mobile_navigation", "weight": 15, "question": "Does the desktop workspace collapse into clear back-and-forward drill-down on small screens?"},
+    {"id": "readability", "weight": 15, "question": "Are summaries, key facts, evidence, and advanced details separated so pages avoid wall-of-text failure?"},
+    {"id": "search_and_state", "weight": 10, "question": "Can users search globally and share/reload the current selection and filter state?"},
+    {"id": "comparison", "weight": 10, "question": "Does comparison remain a dedicated task workspace rather than being mixed into entity browsing?"},
+    {"id": "accessibility", "weight": 10, "question": "Are focus, keyboard navigation, semantics, contrast, zoom, and reduced motion preserved?"}
+  ],
+  "hard_gates": [
+    "All deterministic verification commands pass",
+    "No authentication, CSRF, provenance, or data-integrity regression",
+    "No entity page silently presents model-level evidence as property-level confirmation",
+    "No destructive or production promotion occurs without explicit approval"
+  ]
+}
