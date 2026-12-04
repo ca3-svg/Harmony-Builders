@@ -78,4 +78,5 @@ $("add-item").onclick=async()=>{if(busy||!current)return;setBusy(true);try{const
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
 async function init(){setBusy(true);try{const d=await api("/api/configurator-candidates");candidates=d.candidates;await reloadSaved();fillCandidates();const rid=new URLSearchParams(location.search).get("record");if(rid&&candidates.some(x=>x.record_id===rid)){$("house").value=rid;$("new-house").open=true}else if(saved.length)loadConfig(saved[0]);}catch(e){error(e.message)}finally{setBusy(false)}}
 for(const id of ["discount","credit","gst-amount"]){$(id).max="100000000"}
+const estimateStateObserver=new MutationObserver(()=>{const e=$("estimate-state"),issues=$("sum-issues")?.textContent||"";if(!e)return;const needs=/unresolved|Unknown|Invalid/i.test(issues);e.className="status-badge "+(needs?"status-unknown":"status-confirmed");e.textContent=needs?"Needs review":"Ready to compare"});estimateStateObserver.observe($("sum-issues"),{childList:true,characterData:true,subtree:true});
 init();
