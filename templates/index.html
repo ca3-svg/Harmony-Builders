@@ -9,7 +9,29 @@
 <div class="home-hero"><h2>Find the right home for your family.</h2><p>Research builders and home models, compare your options, verify key details with evidence,<br> and make a confident decision for your family’s next home.</p><form id="home-search-form"><label class="visually-hidden" for="home-search">Search models, builders and addresses</label><input id="home-search" type="search" placeholder="Search builders, models, addresses, or anything about a home…"><button type="submit">Search</button></form></div>
 <div class="home-shortcuts"><a href="/builders"><span>♧</span><div><h3>Builders</h3><p>Research home builders, their reputation and offerings.</p></div>→</a><a href="/models"><span>⌂</span><div><h3>Models</h3><p>Explore home models, floor plans, features and availability.</p></div>→</a><a href="/records?category=Quote"><span>▤</span><div><h3>Purchase quotes</h3><p>Compare real purchase quotes and pricing details.</p></div>→</a><a href="/lots"><span>◎</span><div><h3>Actual addresses</h3><p>See real homes at confirmed addresses.</p></div>→</a></div>
 {% include "home_filters.html" %}
-<div class="home-collection"><div class="home-collection-title"><h2>⌂ Models</h2><span id="home-count" role="status">Loading models…</span><label class="visually-hidden" for="home-sort">Sort models</label><select id="home-sort"><option value="priority">Family priority score</option><option value="name">Model name</option></select></div><div id="home-models"></div></div><aside id="home-inspector" class="home-inspector" tabindex="-1" aria-label="Selected model"></aside></div>
+<div class="home-collection"><div class="home-collection-title"><h2>⌂ Models</h2><span id="home-count" role="status">Loading models…</span><label class="visually-hidden" for="home-sort">Sort models</label><select id="home-sort" aria-describedby="home-sort-note">
+    <option value="priority">Family priority score</option>
+    <optgroup label="Names">
+      <option value="name">Model name (A–Z)</option>
+      <option value="builder">Builder name (A–Z)</option>
+    </optgroup>
+    <optgroup label="Price and value">
+      <option value="price-asc">Observed price (lowest first)</option>
+      <option value="price-desc">Observed price (highest first)</option>
+      <option value="unit-price-asc">Observed price per sq ft (lowest first)</option>
+      <option value="unit-price-desc">Observed price per sq ft (highest first)</option>
+    </optgroup>
+    <optgroup label="House layout">
+      <option value="area-desc">Floor area (largest first)</option>
+      <option value="area-asc">Floor area (smallest first)</option>
+      <option value="beds-desc">Bedrooms (most first)</option>
+      <option value="beds-asc">Bedrooms (fewest first)</option>
+      <option value="baths-desc">Bathrooms (most first)</option>
+      <option value="baths-asc">Bathrooms (fewest first)</option>
+      <option value="garage_spaces-desc">Garage spaces (most first)</option>
+      <option value="garage_spaces-asc">Garage spaces (fewest first)</option>
+    </optgroup>
+  </select></div><p id="home-sort-note" class="home-sort-note" hidden></p><div id="home-models"></div></div><aside id="home-inspector" class="home-inspector" tabindex="-1" aria-label="Selected model"></aside></div>
 </section>
 <section id="explore" hidden>{{ workspace_heading("Catalogue records", "Filter model records, quotes and listings, or export a selection for further research.", "Evidence catalogue") }}<div class="adaptive-workspace" aria-label="Property research workspace"><div id="collection-pane" class="collection-pane"><div id="stats" class="stats"></div><div class="panel mb-3">
 <div class="filters"><label>Search<input id="search" class="form-control" placeholder="Model, address, builder, feature…"></label><label>Record type<select id="category" class="form-select"><option value="">All records</option><option>Listing</option><option>Quote</option><option>Model</option></select></label><label>Builder<select id="builder" class="form-select"><option value="">All builders</option></select></label><label>Max price (CAD)<input class="form-control" id="max" type="number" min="0" step="25000" placeholder="Any"></label><label>Min area (sq. ft.)<input class="form-control" id="area" type="number" min="0" step="100" placeholder="Any"></label><label>Garage<select id="garage" class="form-select"><option value="">Any</option><option value="front_attached">Front attached</option><option value="detached">Detached</option><option value="rear_attached">Rear attached</option><option value="triple_tandem">Triple tandem</option></select></label></div>
