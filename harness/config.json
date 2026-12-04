@@ -4,10 +4,12 @@
   "regression_tolerance": 3,
   "agent_command_env": "HARMONY_AGENT_COMMAND",
   "review_command_env": "HARMONY_REVIEW_COMMAND",
+  "default_review_command": "/tmp/harmony-venv/bin/python harness/reviewer.py --json",
   "verification": [
     {"name": "python-tests", "command": "/tmp/harmony-venv/bin/python -m unittest discover -q", "hard": true},
     {"name": "app-js-syntax", "command": "node --check static/app.js", "hard": true},
     {"name": "configurator-js-syntax", "command": "node --check static/configurator.js", "hard": true},
+    {"name": "reviewer-syntax", "command": "/tmp/harmony-venv/bin/python -m py_compile harness/reviewer.py", "hard": true},
     {"name": "diff-check", "command": "git diff --check", "hard": true}
   ],
   "required_capabilities": [

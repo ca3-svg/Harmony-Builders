@@ -46,11 +46,11 @@ Run deterministic verification only:
 python harness/run.py --verify-only
 ```
 
-To connect a coding agent, provide a command that reads the prompt from stdin and edits the repository in place:
+The harness always runs the bundled independent reviewer (`harness/reviewer.py`) in a separate process. It inspects repository evidence without editing files. To connect a coding agent, provide a command that reads the prompt from stdin and edits the repository in place:
 
 ```bash
 export HARMONY_AGENT_COMMAND='your-agent-cli --stdin'
-export HARMONY_REVIEW_COMMAND='your-reviewer-cli --stdin'
+export HARMONY_REVIEW_COMMAND='your-reviewer-cli --stdin' # optional replacement reviewer
 python harness/run.py --max-iterations 5
 ```
 
@@ -65,7 +65,7 @@ The reviewer should return JSON matching this shape:
 }
 ```
 
-If no agent command is supplied, the harness never mutates code. If no reviewer command is supplied, it uses deterministic checks only and marks the run `HUMAN_REVIEW_REQUIRED` rather than pretending that an automated visual review occurred.
+If no agent command is supplied, the harness never mutates code and performs one independent baseline review. The bundled reviewer is repository-aware, but it cannot certify visual browser behavior; desktop and 390px visual QA remains an explicit follow-up gate.
 
 ## Promotion rules
 
