@@ -427,6 +427,14 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 .contact-form-field { display:grid; gap:5px; color:var(--evergreen-950,#163b2a); font-weight:650; min-width:0; }
 .contact-form-field input,.contact-form-field textarea,.contact-form-field select { font-weight:400; }
 .contact-notes-field,.contact-linked-field { grid-column:1/-1; }
+.contact-url-fieldset { grid-column:1/-1; min-width:0; margin:0; padding:12px; border:1px solid var(--sage-200,#dce2d3); border-radius:12px; }
+.contact-url-fieldset legend { float:none; width:auto; padding:0 4px; margin:0; font-size:1rem; font-weight:700; line-height:1.4; color:var(--evergreen-950,#163b2a); }
+.contact-url-rows { display:grid; gap:8px; margin-bottom:8px; }
+.contact-url-row { display:grid; grid-template-columns:auto minmax(140px,1fr) minmax(200px,2fr) auto; align-items:center; gap:8px; }
+.contact-url-row input { min-width:0; }
+.contact-url-list { display:grid; gap:6px; margin-top:10px; }
+.contact-url-item { display:flex; align-items:center; gap:8px; min-width:0; overflow-wrap:anywhere; }
+.contact-url-item a { overflow-wrap:anywhere; }
 .contact-entity-select { min-height:120px; }
 .contact-form-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; grid-column:1/-1; }
 .contact-directory-list { display:grid; gap:12px; }
@@ -448,6 +456,7 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 .contact-link-existing select { max-width:400px; }
 .comment-contact-links { display:flex; align-items:flex-start; gap:8px; flex-wrap:wrap; margin:8px 0; padding:9px; border-radius:10px; background:var(--sage-100,#edf0e5); }
 .comment-contact-links .contact-inline-card { min-width:min(100%,220px); }
+@media(max-width:600px) { .contact-url-row { grid-template-columns:auto minmax(0,1fr); } .contact-url-row input[type="url"] { grid-column:2; } .contact-url-row button { grid-column:2; justify-self:start; } }
 .contact-select-wrap { display:grid; gap:5px; width:min(100%,440px); margin:0; }
 .contact-inline-card a,.contact-directory-card a { overflow-wrap:anywhere; }
 .contact-directory-card :is(button,a,input,select,textarea):focus-visible,.contact-create :is(button,a,input,select,textarea,summary):focus-visible,.contact-entity-panel :is(button,a,input,select,textarea):focus-visible { outline:3px solid var(--gold,#bd8b1e); outline-offset:2px; }

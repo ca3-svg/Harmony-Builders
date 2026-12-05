@@ -120,6 +120,14 @@ def create_app(config=None):
             updated_by_name TEXT NOT NULL,
             updated_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS contact_links(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+            category TEXT NOT NULL CHECK(category='URL'),
+            label TEXT NOT NULL DEFAULT '',
+            url TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS contact_links_contact ON contact_links(contact_id,id);
         CREATE TABLE IF NOT EXISTS contact_entities(
             contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
             entity_type TEXT NOT NULL CHECK(entity_type IN ('model','property')),
@@ -475,6 +483,7 @@ def create_app(config=None):
         return result
     def contact_payload(c,row):
         result=dict(row)
+        result["links"]=[dict(x) for x in c.execute("SELECT category,label,url FROM contact_links WHERE contact_id=? ORDER BY id",(row["id"],))]
         result["entities"]=[dict(x) for x in c.execute("SELECT entity_type,entity_id FROM contact_entities WHERE contact_id=? ORDER BY entity_type,entity_id",(row["id"],))]
         result["comment_count"]=c.execute("SELECT COUNT(*) FROM comment_contacts WHERE contact_id=?",(row["id"],)).fetchone()[0]
         return result
@@ -504,7 +513,19 @@ def create_app(config=None):
             if kind not in ("model","property") or not isinstance(eid,str) or not eid:raise ValueError("Choose a valid model or property")
             pair=(kind,eid)
             if pair not in seen:normalized.append(pair);seen.add(pair)
-        return values,normalized
+        links=data.get("links",[])
+        if not isinstance(links,list) or len(links)>30:raise ValueError("Add up to 30 URLs")
+        normalized_links=[];seen_urls=set()
+        for link in links:
+            if not isinstance(link,dict):raise ValueError("Invalid contact URL")
+            label=link.get("label","");url=link.get("url","");category=link.get("category","URL")
+            if category!="URL" or not isinstance(label,str) or not isinstance(url,str):raise ValueError("Contact links must use the URL category")
+            label=label.strip();url=url.strip()
+            if not url and not label:continue
+            if not url or not safe_url(url):raise ValueError("Enter a valid http or https URL")
+            if len(label)>160 or len(url)>2048:raise ValueError("A contact URL label or address is too long")
+            if url not in seen_urls:normalized_links.append(("URL",label,url));seen_urls.add(url)
+        return values,normalized,normalized_links
     def list_comment_payloads(c,entity_type=None,entity_id=None):
         if entity_type is None:rows=c.execute("SELECT * FROM comments ORDER BY created_at,id")
         else:rows=c.execute("SELECT * FROM comments WHERE entity_type=? AND entity_id=? ORDER BY created_at,id",(entity_type,entity_id))
@@ -514,6 +535,9 @@ def create_app(config=None):
             if not valid_comment_target(c,sha,d,kind,eid):raise ValueError("A linked model or property could not be found")
         c.execute("DELETE FROM contact_entities WHERE contact_id=?",(contact_id,))
         c.executemany("INSERT INTO contact_entities(contact_id,entity_type,entity_id) VALUES(?,?,?)",[(contact_id,kind,eid) for kind,eid in entities])
+    def save_contact_links(c,contact_id,links):
+        c.execute("DELETE FROM contact_links WHERE contact_id=?",(contact_id,))
+        c.executemany("INSERT INTO contact_links(contact_id,category,label,url) VALUES(?,?,?,?)",[(contact_id,category,label,url) for category,label,url in links])
     @app.get("/api/contacts")
     def get_contacts():
         entity_type=request.args.get("entity_type");entity_id=request.args.get("entity_id")
@@ -528,22 +552,24 @@ def create_app(config=None):
     @app.post("/api/contacts")
     def create_contact():
         try:
-            values,entities=contact_values(request.get_json(silent=True))
+            values,entities,links=contact_values(request.get_json(silent=True))
             with db() as c:
                 sha,d=state(c);contact_id=secrets.token_urlsafe(18);created=now();actor=session["display_name"]
                 c.execute("INSERT INTO contacts(id,name,organization,role,phone,email,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(contact_id,values["name"],values["organization"],values["role"],values["phone"],values["email"],values["notes"],actor,created,actor,created))
                 save_contact_entities(c,contact_id,entities,sha,d)
+                save_contact_links(c,contact_id,links)
                 contact=contact_payload(c,c.execute("SELECT * FROM contacts WHERE id=?",(contact_id,)).fetchone())
             return jsonify(contact=contact),201
         except (ValueError,TypeError) as e:return jsonify(error=str(e)[:300]),400
     @app.put("/api/contacts/<contact_id>")
     def update_contact(contact_id):
         try:
-            values,entities=contact_values(request.get_json(silent=True))
+            values,entities,links=contact_values(request.get_json(silent=True))
             with db() as c:
                 existing=c.execute("SELECT 1 FROM contacts WHERE id=?",(contact_id,)).fetchone()
                 if not existing:return jsonify(error="Contact not found"),404
                 sha,d=state(c);save_contact_entities(c,contact_id,entities,sha,d)
+                save_contact_links(c,contact_id,links)
                 c.execute("UPDATE contacts SET name=?,organization=?,role=?,phone=?,email=?,notes=?,updated_by_name=?,updated_at=? WHERE id=?",(values["name"],values["organization"],values["role"],values["phone"],values["email"],values["notes"],session["display_name"],now(),contact_id))
                 contact=contact_payload(c,c.execute("SELECT * FROM contacts WHERE id=?",(contact_id,)).fetchone())
             return jsonify(contact=contact)
