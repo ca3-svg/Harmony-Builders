@@ -491,6 +491,7 @@ def create_app(config=None):
         if not isinstance(entity_id,str) or not entity_id or len(entity_id)>500:return False
         if entity_type=="model":return any(x.get("model_id")==entity_id for x in d["models"])
         if entity_type=="builder":return any(x.get("builder_id")==entity_id for x in d["builders"])
+        if entity_type=="contact":return c.execute("SELECT 1 FROM contacts WHERE id=?",(entity_id,)).fetchone() is not None
         if entity_type in ("record","property"):
             local=[dict(x) for x in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
             relational.build(c,sha,d,rows(d),local)
@@ -507,7 +508,7 @@ def create_app(config=None):
         result=dict(row)
         result["links"]=[dict(x) for x in c.execute("SELECT category,label,url FROM contact_links WHERE contact_id=? ORDER BY id",(row["id"],))]
         result["entities"]=[dict(x) for x in c.execute("SELECT entity_type,entity_id FROM contact_entities WHERE contact_id=? ORDER BY entity_type,entity_id",(row["id"],))]
-        result["comment_count"]=c.execute("SELECT COUNT(*) FROM comment_contacts WHERE contact_id=?",(row["id"],)).fetchone()[0]
+        result["comment_count"]=c.execute("SELECT COUNT(DISTINCT comments.id) FROM comments LEFT JOIN comment_contacts ON comment_contacts.comment_id=comments.id WHERE comments.entity_type='contact' AND comments.entity_id=? OR comment_contacts.contact_id=?",(row["id"],row["id"])).fetchone()[0]
         result["merged_contacts"]=[dict(json.loads(x["source_snapshot"]),merged_by_name=x["merged_by_name"],merged_at=x["merged_at"]) for x in c.execute("SELECT source_snapshot,merged_by_name,merged_at FROM contact_merge_history WHERE kept_contact_id=? ORDER BY merged_at DESC",(row["id"],))]
         return result
     def contacts_payload(c,entity_type=None,entity_id=None):
@@ -629,6 +630,7 @@ def create_app(config=None):
                     if not c.execute("SELECT 1 FROM contact_links WHERE contact_id=? AND url=?",(keep_id,url_row["url"])).fetchone():
                         c.execute("INSERT INTO contact_links(contact_id,category,label,url) VALUES(?,?,?,?)",(keep_id,url_row["category"],url_row["label"],url_row["url"]))
                 c.execute("INSERT OR IGNORE INTO comment_contacts(comment_id,contact_id) SELECT comment_id,? FROM comment_contacts WHERE contact_id=?",(keep_id,source_id))
+                c.execute("UPDATE comments SET entity_id=? WHERE entity_type='contact' AND entity_id=?",(keep_id,source_id))
                 if not keep_data["organization"] and source["organization"]:keep_data["organization"]=source["organization"]
                 if not keep_data["role"] and source["role"]:keep_data["role"]=source["role"]
                 if not keep_data["phone"] and source["phone"]:keep_data["phone"]=source["phone"]
@@ -642,6 +644,7 @@ def create_app(config=None):
     @app.delete("/api/contacts/<contact_id>")
     def delete_contact(contact_id):
         with db() as c:
+            c.execute("DELETE FROM comments WHERE entity_type='contact' AND entity_id=?",(contact_id,))
             result=c.execute("DELETE FROM contacts WHERE id=?",(contact_id,))
             if not result.rowcount:return jsonify(error="Contact not found"),404
         return jsonify(ok=True)
@@ -898,7 +901,7 @@ def create_app(config=None):
     @app.get("/api/comments")
     def get_comments():
         entity_type=request.args.get("entity_type","");entity_id=request.args.get("entity_id","")
-        if entity_type not in ("model","builder","record","property","community") or not entity_id:return jsonify(error="Choose a valid comment location"),400
+        if entity_type not in ("model","builder","record","property","community","contact") or not entity_id:return jsonify(error="Choose a valid comment location"),400
         with db() as c:
             sha,d=state(c)
             if not valid_comment_target(c,sha,d,entity_type,entity_id):return jsonify(error="Comment location not found"),404
@@ -909,7 +912,7 @@ def create_app(config=None):
         entity_type=request.form.get("entity_type","");entity_id=request.form.get("entity_id","");body=request.form.get("body","").strip()
         contact_id=request.form.get("contact_id","").strip()
         files=[f for f in request.files.getlist("files") if f and f.filename]
-        if entity_type not in ("model","builder","record","property","community") or not entity_id:return jsonify(error="Choose a valid comment location"),400
+        if entity_type not in ("model","builder","record","property","community","contact") or not entity_id:return jsonify(error="Choose a valid comment location"),400
         if len(body)>5000:return jsonify(error="Comments must be 5,000 characters or less"),400
         if not body and not files:return jsonify(error="Write a comment or attach a file"),400
         if len(contact_id)>500:return jsonify(error="Invalid contact link"),400
