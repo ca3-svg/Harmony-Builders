@@ -42,6 +42,31 @@ class AppTests(unittest.TestCase):
         self.assertEqual(d["model_preferences"][0]["model_id"],"st-capone")
         self.assertEqual(d["model_preferences"][0]["priority"],5)
         self.assertEqual(d["model_preferences"][0]["comment"],"Best fit for our layout")
+    def test_contacts_link_to_models_properties_and_comments(self):
+        token=self.login();data=self.client.get("/api/catalogue").json
+        model_id="st-capone";property_id=next(r["property_id"] for r in data["rows"] if r.get("property_id"))
+        payload={"name":"Taylor Example","organization":"Sterling Homes","role":"Sales consultant","phone":"403-555-0123","email":"taylor@example.test","notes":"Prefers email","entities":[{"entity_type":"model","entity_id":model_id},{"entity_type":"property","entity_id":property_id}]}
+        self.assertEqual(self.client.post("/api/contacts",json=payload).status_code,403)
+        created=self.client.post("/api/contacts",json=payload,headers={"X-CSRF-Token":token})
+        self.assertEqual(created.status_code,201,created.data);contact=created.json["contact"]
+        self.assertEqual(contact["created_by_name"],"Shaun");self.assertEqual(len(contact["entities"]),2)
+        found=self.client.get("/api/contacts?entity_type=model&entity_id="+model_id).json["contacts"]
+        self.assertEqual([x["id"] for x in found],[contact["id"]])
+        self.assertEqual(self.client.post("/api/contacts",json={**payload,"email":"bad-address"},headers={"X-CSRF-Token":token}).status_code,400)
+        comment=self.client.post("/api/comments",data={"entity_type":"model","entity_id":model_id,"body":"Discussed the floor plan with Taylor.","contact_id":contact["id"]},headers={"X-CSRF-Token":token})
+        self.assertEqual(comment.status_code,201,comment.data);comment_id=comment.json["comment"]["id"]
+        comments=self.client.get("/api/comments?entity_type=model&entity_id="+model_id).json["comments"]
+        self.assertEqual(comments[0]["contacts"][0]["id"],contact["id"])
+        edit=self.client.put("/api/comments/"+comment_id,json={"body":"Updated the floor plan notes.","contact_id":""},headers={"X-CSRF-Token":token})
+        self.assertEqual(edit.status_code,200,edit.data);self.assertEqual(edit.json["comment"]["contacts"],[])
+        payload["notes"]="Call back next week";payload["entities"]=[{"entity_type":"model","entity_id":model_id}]
+        updated=self.client.put("/api/contacts/"+contact["id"],json=payload,headers={"X-CSRF-Token":token})
+        self.assertEqual(updated.status_code,200,updated.data);self.assertEqual(updated.json["contact"]["notes"],"Call back next week")
+        self.assertEqual(len(updated.json["contact"]["entities"]),1)
+        self.assertEqual(self.client.delete("/api/contacts/"+contact["id"],headers={"X-CSRF-Token":token}).status_code,200)
+        self.assertEqual(self.client.get("/api/contacts").json["contacts"],[])
+        remaining=self.client.get("/api/comments?entity_type=model&entity_id="+model_id).json["comments"]
+        self.assertEqual(len(remaining),1);self.assertEqual(remaining[0]["contacts"],[])
     def test_import_and_history(self):
         token=self.login();d=catalogue();d["schema_version"]="test-full";raw=json.dumps(d).encode()
         res=self.client.post("/api/import",data={"catalogue":(io.BytesIO(raw),"test.json")},headers={"X-CSRF-Token":token})

@@ -27,9 +27,9 @@
       </a>
       {% endfor %}
       <details class="workspace-more">
-        <summary{% if section in ["community", "lots", "research", "records", "planner"] %} class="workspace-current"{% endif %}>{{ icon("more") }}<span class="visually-hidden">More pages</span></summary>
+        <summary{% if section in ["community", "lots", "research", "records", "planner", "contacts"] %} class="workspace-current"{% endif %}>{{ icon("more") }}<span class="visually-hidden">More pages</span></summary>
         <div class="workspace-more-links">
-          {% for key, href, label in [("planner", "/configure", "Move-in planner"), ("community", "/community", "Community"), ("lots", "/lots", "Lots and addresses"), ("records", "/records", "Catalogue records"), ("research", "/research", "Research and imports")] %}
+          {% for key, href, label in [("contacts", "/contacts", "Contacts"), ("planner", "/configure", "Move-in planner"), ("community", "/community", "Community"), ("lots", "/lots", "Lots and addresses"), ("records", "/records", "Catalogue records"), ("research", "/research", "Research and imports")] %}
           <a href="{{ href }}"{% if section == key %} aria-current="{% if section == active_view %}page{% else %}location{% endif %}"{% endif %}>{{ label }}</a>
           {% endfor %}
         </div>

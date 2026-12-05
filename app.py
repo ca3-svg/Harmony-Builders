@@ -107,6 +107,32 @@ def create_app(config=None):
             edited_by_id TEXT,
             edited_by_name TEXT
         );
+        CREATE TABLE IF NOT EXISTS contacts(
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            organization TEXT NOT NULL DEFAULT '',
+            role TEXT NOT NULL DEFAULT '',
+            phone TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            created_by_name TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_by_name TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS contact_entities(
+            contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+            entity_type TEXT NOT NULL CHECK(entity_type IN ('model','property')),
+            entity_id TEXT NOT NULL,
+            PRIMARY KEY(contact_id,entity_type,entity_id)
+        );
+        CREATE INDEX IF NOT EXISTS contact_entities_target ON contact_entities(entity_type,entity_id,contact_id);
+        CREATE TABLE IF NOT EXISTS comment_contacts(
+            comment_id TEXT NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+            contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+            PRIMARY KEY(comment_id,contact_id)
+        );
+        CREATE INDEX IF NOT EXISTS comment_contacts_contact ON comment_contacts(contact_id,comment_id);
         CREATE INDEX IF NOT EXISTS comments_target ON comments(entity_type,entity_id,created_at,id);
         CREATE TABLE IF NOT EXISTS comment_attachments(
             id INTEGER PRIMARY KEY,
@@ -347,6 +373,8 @@ def create_app(config=None):
     def records_page(): return catalogue_page("records")
     @app.get("/favorites")
     def favorites_page(): return catalogue_page("favorites")
+    @app.get("/contacts")
+    def contacts_page(): return catalogue_page("contacts")
     @app.get("/models/<model_id>")
     def model_page(model_id): return catalogue_page("model-detail",model_id)
     @app.get("/properties/<property_id>")
@@ -443,11 +471,89 @@ def create_app(config=None):
     def comment_payload(c,row):
         result=dict(row)
         result["attachments"]=[dict(x,url="/media/"+x["asset_sha"],is_image=x["mime"].startswith("image/")) for x in c.execute("SELECT id,asset_sha,name,mime,size,created_at FROM comment_attachments WHERE comment_id=? ORDER BY id",(row["id"],))]
+        result["contacts"]=[dict(x) for x in c.execute("SELECT p.id,p.name,p.organization,p.role,p.phone,p.email FROM comment_contacts cc JOIN contacts p ON p.id=cc.contact_id WHERE cc.comment_id=? ORDER BY p.name COLLATE NOCASE",(row["id"],))]
         return result
+    def contact_payload(c,row):
+        result=dict(row)
+        result["entities"]=[dict(x) for x in c.execute("SELECT entity_type,entity_id FROM contact_entities WHERE contact_id=? ORDER BY entity_type,entity_id",(row["id"],))]
+        result["comment_count"]=c.execute("SELECT COUNT(*) FROM comment_contacts WHERE contact_id=?",(row["id"],)).fetchone()[0]
+        return result
+    def contacts_payload(c,entity_type=None,entity_id=None):
+        if entity_type and entity_id:
+            rows=c.execute("SELECT p.* FROM contacts p JOIN contact_entities e ON e.contact_id=p.id WHERE e.entity_type=? AND e.entity_id=? ORDER BY p.name COLLATE NOCASE",(entity_type,entity_id))
+        else:
+            rows=c.execute("SELECT * FROM contacts ORDER BY name COLLATE NOCASE,id")
+        return [contact_payload(c,row) for row in rows]
+    def contact_values(data):
+        if not isinstance(data,dict):raise ValueError("Enter contact details")
+        values={key:data.get(key,"") for key in ("name","organization","role","phone","email","notes")}
+        limits={"name":160,"organization":200,"role":160,"phone":80,"email":254,"notes":2000}
+        for key,value in values.items():
+            if not isinstance(value,str):raise ValueError("Contact fields must be text")
+            value=value.strip()
+            if len(value)>limits[key]:raise ValueError("The "+key+" field is too long")
+            values[key]=value
+        if not values["name"]:raise ValueError("Add a contact name")
+        if values["email"] and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+",values["email"]):raise ValueError("Enter a valid email address")
+        entities=data.get("entities",[])
+        if not isinstance(entities,list) or len(entities)>50:raise ValueError("Choose up to 50 linked models or properties")
+        normalized=[];seen=set()
+        for entity in entities:
+            if not isinstance(entity,dict):raise ValueError("Invalid contact link")
+            kind=entity.get("entity_type");eid=entity.get("entity_id")
+            if kind not in ("model","property") or not isinstance(eid,str) or not eid:raise ValueError("Choose a valid model or property")
+            pair=(kind,eid)
+            if pair not in seen:normalized.append(pair);seen.add(pair)
+        return values,normalized
     def list_comment_payloads(c,entity_type=None,entity_id=None):
         if entity_type is None:rows=c.execute("SELECT * FROM comments ORDER BY created_at,id")
         else:rows=c.execute("SELECT * FROM comments WHERE entity_type=? AND entity_id=? ORDER BY created_at,id",(entity_type,entity_id))
         return [comment_payload(c,x) for x in rows]
+    def save_contact_entities(c,contact_id,entities,sha,d):
+        for kind,eid in entities:
+            if not valid_comment_target(c,sha,d,kind,eid):raise ValueError("A linked model or property could not be found")
+        c.execute("DELETE FROM contact_entities WHERE contact_id=?",(contact_id,))
+        c.executemany("INSERT INTO contact_entities(contact_id,entity_type,entity_id) VALUES(?,?,?)",[(contact_id,kind,eid) for kind,eid in entities])
+    @app.get("/api/contacts")
+    def get_contacts():
+        entity_type=request.args.get("entity_type");entity_id=request.args.get("entity_id")
+        if bool(entity_type)!=bool(entity_id):return jsonify(error="Choose both a link type and id"),400
+        if entity_type and entity_type not in ("model","property"):return jsonify(error="Contacts can be linked to models or properties"),400
+        with db() as c:
+            if entity_type:
+                sha,d=state(c)
+                if not valid_comment_target(c,sha,d,entity_type,entity_id):return jsonify(error="Contact location not found"),404
+            contacts=contacts_payload(c,entity_type,entity_id)
+        return jsonify(contacts=contacts,current_user=session.get("display_name"))
+    @app.post("/api/contacts")
+    def create_contact():
+        try:
+            values,entities=contact_values(request.get_json(silent=True))
+            with db() as c:
+                sha,d=state(c);contact_id=secrets.token_urlsafe(18);created=now();actor=session["display_name"]
+                c.execute("INSERT INTO contacts(id,name,organization,role,phone,email,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(contact_id,values["name"],values["organization"],values["role"],values["phone"],values["email"],values["notes"],actor,created,actor,created))
+                save_contact_entities(c,contact_id,entities,sha,d)
+                contact=contact_payload(c,c.execute("SELECT * FROM contacts WHERE id=?",(contact_id,)).fetchone())
+            return jsonify(contact=contact),201
+        except (ValueError,TypeError) as e:return jsonify(error=str(e)[:300]),400
+    @app.put("/api/contacts/<contact_id>")
+    def update_contact(contact_id):
+        try:
+            values,entities=contact_values(request.get_json(silent=True))
+            with db() as c:
+                existing=c.execute("SELECT 1 FROM contacts WHERE id=?",(contact_id,)).fetchone()
+                if not existing:return jsonify(error="Contact not found"),404
+                sha,d=state(c);save_contact_entities(c,contact_id,entities,sha,d)
+                c.execute("UPDATE contacts SET name=?,organization=?,role=?,phone=?,email=?,notes=?,updated_by_name=?,updated_at=? WHERE id=?",(values["name"],values["organization"],values["role"],values["phone"],values["email"],values["notes"],session["display_name"],now(),contact_id))
+                contact=contact_payload(c,c.execute("SELECT * FROM contacts WHERE id=?",(contact_id,)).fetchone())
+            return jsonify(contact=contact)
+        except (ValueError,TypeError) as e:return jsonify(error=str(e)[:300]),400
+    @app.delete("/api/contacts/<contact_id>")
+    def delete_contact(contact_id):
+        with db() as c:
+            result=c.execute("DELETE FROM contacts WHERE id=?",(contact_id,))
+            if not result.rowcount:return jsonify(error="Contact not found"),404
+        return jsonify(ok=True)
     @app.get("/api/catalogue")
     def get_catalogue():
         with db() as c:
@@ -463,7 +569,7 @@ def create_app(config=None):
             for note in notes:
                 if len(legacy.get(note["record_id"],[]))==1:note["record_id"]=legacy[note["record_id"]][0]
             model_preferences=[dict(x) for x in c.execute("SELECT * FROM model_preferences ORDER BY updated_at DESC")]
-            return jsonify(meta=meta,builders=d["builders"],sources=d["sources"],questions=d["open_questions"],assets=d["web_asset_manifest"],local_assets=local,versions=versions,notes=notes,model_preferences=model_preferences,comments=list_comment_payloads(c),current_user=session.get("display_name"),lots=d["lot_candidates"],specs=d["specification_sets"],terms=d["builder_purchase_terms"],preferences=d["preference_observations"],decision_evidence=d["web_decision_evidence"],counts={k:len(v) for k,v in d.items()},**normalized)
+            return jsonify(meta=meta,builders=d["builders"],models=d["models"],sources=d["sources"],questions=d["open_questions"],assets=d["web_asset_manifest"],local_assets=local,versions=versions,notes=notes,model_preferences=model_preferences,comments=list_comment_payloads(c),contacts=contacts_payload(c),current_user=session.get("display_name"),lots=d["lot_candidates"],specs=d["specification_sets"],terms=d["builder_purchase_terms"],preferences=d["preference_observations"],decision_evidence=d["web_decision_evidence"],counts={k:len(v) for k,v in d.items()},**normalized)
     @app.get("/api/research/houses")
     def get_research_houses():
         with db() as c:return jsonify(research_snapshot(c))
@@ -710,10 +816,12 @@ def create_app(config=None):
     @app.post("/api/comments")
     def create_comment():
         entity_type=request.form.get("entity_type","");entity_id=request.form.get("entity_id","");body=request.form.get("body","").strip()
+        contact_id=request.form.get("contact_id","").strip()
         files=[f for f in request.files.getlist("files") if f and f.filename]
         if entity_type not in ("model","builder","record","property","community") or not entity_id:return jsonify(error="Choose a valid comment location"),400
         if len(body)>5000:return jsonify(error="Comments must be 5,000 characters or less"),400
         if not body and not files:return jsonify(error="Write a comment or attach a file"),400
+        if len(contact_id)>500:return jsonify(error="Invalid contact link"),400
         if len(files)>COMMENT_FILE_COUNT:return jsonify(error="Attach up to five files per comment"),400
         author_name=session.get("display_name")
         if author_name not in FAMILY_MEMBERS:return jsonify(error="Sign in again and choose your name"),401
@@ -731,7 +839,9 @@ def create_app(config=None):
             with db() as c:
                 sha,d=state(c)
                 if not valid_comment_target(c,sha,d,entity_type,entity_id):return jsonify(error="Comment location not found"),404
+                if contact_id and not c.execute("SELECT 1 FROM contacts WHERE id=?",(contact_id,)).fetchone():return jsonify(error="Contact not found"),404
                 c.execute("INSERT INTO comments VALUES(?,?,?,?,?,?,?,?,NULL,NULL)",(comment_id,entity_type,entity_id,author_name.casefold(),author_name,body,created,created))
+                if contact_id:c.execute("INSERT INTO comment_contacts(comment_id,contact_id) VALUES(?,?)",(comment_id,contact_id))
                 for digest,name,mime,size,content in prepared:
                     c.execute("INSERT OR IGNORE INTO assets VALUES(?,?,?)",(digest,name,content))
                     c.execute("INSERT INTO comment_attachments(comment_id,asset_sha,name,mime,size,created_at) VALUES(?,?,?,?,?,?)",(comment_id,digest,name,mime,size,created))
@@ -740,15 +850,23 @@ def create_app(config=None):
         except ValueError as e:return jsonify(error=str(e)),400
     @app.put("/api/comments/<comment_id>")
     def edit_comment(comment_id):
-        x=request.get_json(silent=True) or {};body=x.get("body")
+        x=request.get_json(silent=True) or {};body=x.get("body");contact_id=x.get("contact_id")
         if not isinstance(body,str) or not body.strip() or len(body)>5000:return jsonify(error="Write a comment of 5,000 characters or less"),400
+        if contact_id is not None and not isinstance(contact_id,str):return jsonify(error="Invalid contact link"),400
+        if isinstance(contact_id,str) and len(contact_id)>500:return jsonify(error="Invalid contact link"),400
         editor=session.get("display_name")
         if editor not in FAMILY_MEMBERS:return jsonify(error="Sign in again and choose your name"),401
         with db() as c:
             row=c.execute("SELECT * FROM comments WHERE id=?",(comment_id,)).fetchone()
             if not row:return jsonify(error="Comment not found"),404
+            if contact_id is not None:
+                contact_id=contact_id.strip()
+                if contact_id and not c.execute("SELECT 1 FROM contacts WHERE id=?",(contact_id,)).fetchone():return jsonify(error="Contact not found"),404
             edited=now()
             c.execute("UPDATE comments SET body=?,updated_at=?,edited_by_id=?,edited_by_name=? WHERE id=?",(body.strip(),edited,editor.casefold(),editor,comment_id))
+            if contact_id is not None:
+                c.execute("DELETE FROM comment_contacts WHERE comment_id=?",(comment_id,))
+                if contact_id:c.execute("INSERT INTO comment_contacts(comment_id,contact_id) VALUES(?,?)",(comment_id,contact_id))
             item=comment_payload(c,c.execute("SELECT * FROM comments WHERE id=?",(comment_id,)).fetchone())
         return jsonify(comment=item)
     @app.post("/api/import")
