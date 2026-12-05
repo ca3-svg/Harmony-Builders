@@ -1,6 +1,6 @@
-"""Public research supplement, observed 2026-12-03. No family correspondence."""
-DATE="2026-12-03"
-REVISION="2026-12-03-r2"
+"""Public research supplement, observed 2026-12-04. No family correspondence."""
+DATE="2026-12-04"
+REVISION="2026-12-04-r2"
 COMMUNITY_ID="LOC-ROCKY-HARMONY"
 SOURCES={
 "county":("Rocky View County: Harmony","https://www.rockyview.ca/communities-and-recreation/our-communities/harmony","municipal"),
@@ -33,7 +33,24 @@ SOURCES={
 "capone":("Sterling Capone model","https://sterlingcalgary.com/home_model/capone/","builder"),
 "sterling":("Sterling Harmony collection","https://sterlingcalgary.com/communities/harmony-springbank/","builder"),
 "silverado":("Daytona Silverado II model","https://daytonahomes.ca/greater-calgary/models/the-silverado-ii-harp","builder"),
+"silverado_independent":("NextHome Calgary: Daytona Silverado II Harmony showhome","https://nexthome.ca/news/a-right-sizers-guide-to-calgarys-new-homes/65925","independent publication"),
+"losail_variant":("Daytona Losail R Harmony listing with loft feature","https://pl-staging.daytonahomes.ca/greater-calgary/homes/har-049-021","builder listing"),
 "silverstone":("Daytona Silverstone model","https://daytonahomes.ca/greater-calgary/models/the-silverstone","builder"),
+"silverstone_livabl":("Livabl Harmony Silverstone plan listing","https://www.livabl.com/rocky-view-county-ab/harmony5/house-plan--the-silverstone","independent catalogue"),
+"dy_charlotte":("Daytona Charlotte model","https://daytonahomes.ca/greater-calgary/models/the-charlotte","builder"),
+"dy_laguna":("Daytona Laguna II model","https://daytonahomes.ca/greater-calgary/models/the-laguna-ii","builder"),
+"dy_lariat":("Daytona Lariat IV model","https://daytonahomes.ca/greater-calgary/models/the-lariat-iv","builder"),
+"dy_sierra":("Daytona Sierra II model","https://daytonahomes.ca/greater-calgary/models/the-sierra-ii-harp","builder"),
+"dy_austyn":("Daytona Austyn IV model","https://daytonahomes.ca/greater-calgary/models/the-austyn-iv","builder"),
+"dy_monaco":("Daytona Monaco II model","https://daytonahomes.ca/greater-calgary/models/the-monaco-ii","builder"),
+"dy_ranger":("Daytona Ranger IV model","https://daytonahomes.ca/greater-calgary/models/the-ranger-iv","builder"),
+"dy_silverado":("Daytona Silverado model","https://daytonahomes.ca/greater-calgary/models/the-siverado-harp","builder"),
+"dy_valencia":("Daytona Valencia model","https://daytonahomes.ca/greater-calgary/models/the-valencia","builder"),
+"dy_austyn_floor":("Daytona Austyn IV main-floor plan","https://daytonahomes.ca/glide-images/containers/assets/calgary/harp-austyn-iv-main-floor.jpg/1a69ce2f348e9ff47cc3428e58de8670/harp-austyn-iv-main-floor.webp","builder plan image"),
+"dy_monaco_floor":("Daytona Monaco II main-floor plan","https://daytonahomes.ca/glide-images/containers/assets/calgary/har-monaco-ii-main-floor.jpg/e2d628ce458a80dfaa8ca7884ec296ca/har-monaco-ii-main-floor.webp","builder plan image"),
+"dy_ranger_floor":("Daytona Ranger IV main-floor plan","https://calgary.daytonahomes.ca/glide-images/containers/assets/calgary/har-ranger-4-main-floor-1024.jpg/618901cdef805c4e2e9f63c76a2675cd/har-ranger-4-main-floor-1024.webp","builder plan image"),
+"dy_silverado_floor":("Daytona Silverado main-floor plan","https://www.daytonahomes.ca/glide-images/containers/assets/calgary/har-silverado-main-floor-1024.jpg/ace1b6bc2e418057e930f2721bf5ad74/har-silverado-main-floor-1024.webp","builder plan image"),
+"dy_valencia_floor":("Daytona Valencia main-floor plan","https://daytonahomes.ca/glide-images/containers/assets/calgary/valencia-main-floor.jpg/1aa62520a85d67950d1961ae52bf74f8/valencia-main-floor.webp","builder plan image"),
 "silverstone2":("Daytona Silverstone II model","https://daytonahomes.ca/greater-calgary/models/the-silverstone-ii","builder"),
 "daytona":("Daytona Harmony community","https://daytonahomes.ca/greater-calgary/communities/harmony","builder"),
 "daytona_inventory":("Daytona available homes","https://www.daytonahomes.ca/greater-calgary/move-in-ready","builder"),
@@ -47,10 +64,35 @@ SOURCES={
 "broadview":("Broadview Harmony collection","https://www.broadviewhomescalgary.com/communities/harmony/","builder"),
 "brentwood":("NuVista Brentwood 135 Perch Bend","https://nuvistahomes.com/quick_possession/135-perch-bend/","builder"),
 "genesis":("Genesis Harmony model collection","https://www.genesisbuilds.com/homesbygenesis/harmony/","builder"),
+"ge_biltmore":("Genesis Biltmore plan","https://www.genesisbuilds.com/new-homes/biltmore-fireside/","builder"),
+"ge_leo":("Genesis Leo II plan","https://www.genesisbuilds.com/new-homes/leo-ii/","builder"),
+"ge_mateo":("Genesis Mateo II ZLL plan","https://www.genesisbuilds.com/new-homes/mateo-ii-zll/","builder"),
+"ge_hazel":("Genesis Hazel plan with optional loft","https://www.genesisbuilds.com/new-homes/hazel-fireside-2/","builder"),
+"ge_melody_listing":("REALTOR.ca listing for Genesis Harmony Melody showhome","https://www.realtor.ca/real-estate/30403367/1-monarch-bend-rural-rocky-view-county-harmony","independent listing"),
+"nv_devon":("NuVista Devon Harmony quick possession, 12 Harmony Passage","https://nuvistahomes.com/quick_possession/12-harmony-passage/","builder listing"),
+"nv_brentwood":("NuVista Brentwood model","https://nuvistahomes.com/home_model/brentwood/","builder"),
+"nv_brentwood_plan":("NuVista Brentwood 54-18 floor plan","https://nuvistahomes.com/wp-content/uploads/Brentwood-54-18_dblsd_2025.pdf#page=2","builder plan"),
+"nv_bridgeland":("NuVista Bridgeland 90-25 stock floor plan","https://nuvistahomes.com/wp-content/uploads/Bridgeland-90-25_dblsd_2025-stock.pdf#page=2","builder plan"),
+"nv_willowglen":("NuVista Willowglen Harmony quick possession, 191 Harmony Circle","https://nuvistahomes.com/quick_possession/191-harmony-circle/","builder listing"),
+"nv_harmony":("NuVista Harmony community page","https://nuvistahomes.com/community/harmony/","builder"),
+"ge_harmony":("Genesis Harmony current model lineup","https://www.genesisbuilds.com/homesbygenesis/harmony/","builder"),
 "avi":("Homes by Avi Harmony floor plans","https://www.homesbyavi.com/calgary/search-by-community/harmony/harmony-floor-plans/","builder"),
 "avi_current":("Homes by Avi Harmony home finder","https://www.homesbyavi.com/floor-plan/?city=calgary&neighbourhood=harmony","builder"),
 "roster":("Official Harmony builder roster","https://liveinharmony.ca/choose-your-home/builders/","developer"),
 "taradar":("Taradar custom lakefront offering","https://liveinharmony.ca/builders/taradar-fine-homes/","developer"),
+}
+# Short Harmony-specific builder summaries use the community's builder roster;
+# each card also links to the builder's own Harmony page when one is available.
+BUILDER_PROFILES={
+"avi":("Harmony collection: rear-laned homes and duplexes.",["roster","avi"]),
+"baywest":("Harmony collection: semi-estate, estate, and lakeside homes.",["roster"]),
+"broadview":("Harmony collection: rear-laned homes and duplexes.",["roster","broadview"]),
+"daytona":("Harmony collection: semi-estate homes with rear-laned and front-drive options.",["roster","daytona"]),
+"genesis":("Harmony collection: front-drive homes and duplexes.",["roster","genesis"]),
+"nuvista":("Harmony collection: semi-estate, rear-laned, estate, and lakeside homes.",["roster","nv_harmony"]),
+"sterling":("Harmony collection: front-drive homes and duplexes.",["roster","sterling"]),
+"streetside":("Harmony communities: Lakefront, Village Towns, and Heath.",["roster"]),
+"taradar":("Custom lakefront homes, shaped through a collaborative design and build process.",["taradar","roster"]),
 }
 def sources():
     return [dict(source_id="v5:"+k,title=t,url=u,kind=kind,observed_at=DATE) for k,(t,u,kind) in SOURCES.items()]
@@ -119,6 +161,27 @@ model:dy-silverstone-ii|spice_kitchen|true|optional|silverstone2
 model:dy-silverstone-ii|side_entry|true|optional|silverstone2
 model:dy-silverstone-ii|basement_finished|true|optional|silverstone2|Development available, not standard inclusion.
 model:dy-silverstone|garage_type|"detached"|advertised|silverstone
+model:dy-silverstone|storeys|2|advertised|silverstone,silverstone_livabl|Model page and third-party plan listing both describe a two-storey plan with an upper floor; the prior loft reference was from the nearby Silverado II listing.
+model:dy-charlotte|storeys|2|advertised|dy_charlotte|Daytona publishes a main and upper floor for the Harmony Charlotte plan; no model-specific loft evidence found.
+model:dy-laguna-ii|storeys|2|advertised|dy_laguna|Daytona publishes a main and upper floor for the Harmony Laguna II plan; no model-specific loft evidence found.
+model:dy-lariat-iv|storeys|2|advertised|dy_lariat|Daytona publishes Harmony elevations and floor plans for the Lariat IV; model-specific loft evidence not found in this search.
+model:dy-sierra-ii|storeys|2|advertised|dy_sierra|Daytona publishes Harmony elevations and floor plans for the Sierra II; model-specific loft evidence not found in this search.
+model:dy-austyn-iv|storeys|2|advertised|dy_austyn,dy_austyn_floor|Harmony model’s main-floor plan has stairs marked UP, establishing a second level. No explicit model-specific loft evidence found.
+model:dy-monaco-ii|storeys|2|advertised|dy_monaco,dy_monaco_floor|Harmony model’s main-floor plan has stairs marked UP, establishing a second level. No explicit model-specific loft evidence found.
+model:dy-ranger-iv|storeys|2|advertised|dy_ranger,dy_ranger_floor|Harmony model’s main-floor plan has stairs marked UP, establishing a second level. No explicit model-specific loft evidence found.
+model:dy-silverado|storeys|2|advertised|dy_silverado,dy_silverado_floor|Harmony model’s main-floor plan has stairs marked UP, establishing a second level. No explicit model-specific loft evidence found.
+model:dy-valencia|storeys|2|advertised|dy_valencia,dy_valencia_floor|Harmony model’s main-floor plan has stairs marked UP, establishing a second level. Open-to-below is a home feature, not evidence of a loft room.
+model:ge-biltmore|storeys|2|advertised|ge_biltmore|Genesis plan shows main and second floors; basement not counted as an above-grade storey.
+model:ge-leo-ii-zll|storeys|2|advertised|ge_leo|Genesis plan shows main and second floors; basement not counted as an above-grade storey.
+model:ge-mateo-ii-zll|storeys|2|advertised|ge_mateo|Genesis plan shows main and second floors; basement not counted as an above-grade storey.
+model:ge-hazel-zll|storeys|2|advertised|ge_hazel|Genesis Hazel plan shows main and second floors; basement not counted as an above-grade storey.
+model:ge-hazel-zll|loft|true|optional|ge_hazel|Genesis advertises an optional loft on the Hazel. This is an available configuration, not a standard inclusion.
+model:ge-melody|storeys|2|reported|genesis,ge_melody_listing|Harmony showhome evidence describes upper-floor rooms; modeled as two above-grade storeys. Confirm plan-level standard configuration.
+model:ge-melody|loft|true|reported|ge_melody_listing|REALTOR.ca identifies a loft in the Harmony Melody showhome; supports a loft configuration at the showhome, not standard inclusion in every Melody.
+model:nv-devon|storeys|2|reported|nv_devon|NuVista Harmony listing itemizes a main floor and an upper floor; no loft availability is stated.
+model:nv-brentwood|storeys|2|advertised|nv_brentwood,nv_brentwood_plan|NuVista publishes a main-level and upper-level plan for Brentwood; no loft availability is stated.
+model:nv-bridgeland|storeys|2|advertised|nv_bridgeland|NuVista publishes main and upper-level plans for Bridgeland; no loft availability is stated.
+model:nv-willow-provisional|storeys|2|reported|nv_willowglen|The catalogue's provisional Willow maps to NuVista Willowglen: the Harmony listing itemizes main and upper floors. No loft availability is stated.
 model:dy-silverstone|office|true|advertised|silverstone
 model:dy-silverstone|main_floor_laundry|true|advertised|silverstone
 model:dy-silverstone|bonus_room|true|advertised|silverstone
@@ -127,6 +190,10 @@ model:dy-silverstone|spice_kitchen|true|optional|silverstone
 model:dy-silverstone|side_entry|true|optional|silverstone
 model:dy-silverstone|basement_finished|true|optional|silverstone
 model:dy-colorado|home_style|"Bungalow"|advertised|daytona
+model:dy-silverado-ii|loft|true|optional|silverado,silverado_independent|Harmony showhome includes an optional third-storey loft; independently reported by NextHome Calgary. This is an available configuration, not a standard inclusion.
+model:dy-silverado-ii|storeys|3|optional|silverado,silverado_independent|Three storeys when the optional loft is selected; the standard plan is two storeys.
+model:dy-losail|storeys|1|best_guess|daytona,losail_variant|Best guess: standard Losail is explicitly described as a bungalow. A separate Harmony listing identifies a third-storey loft; retain the standard one-storey count and show this estimate in orange.
+model:dy-losail|loft|true|best_guess|daytona,losail_variant|Best guess: a specific Losail R Harmony listing advertises a third-storey loft while the model overview describes a bungalow. Treat this as configuration-specific and show in orange.
 model:dy-silverado|area|2356|advertised|daytona
 model:dy-silverado|beds|4|advertised|daytona
 model:bw-henry|main_floor_sqft|1196|advertised|henry
@@ -201,7 +268,8 @@ import json
 def feature_facts():
     for line in FEATURE_TEXT.strip().splitlines():
         rid,field,value,status,source,*notes=line.split("|")
-        yield dict(record_id=rid,field=field,value=json.loads(value),status=status,source_id="v5:"+source,note=notes[0] if notes else "",cost=None,observed_at=DATE)
+        source_ids=["v5:"+part for part in source.split(",") if part]
+        yield dict(record_id=rid,field=field,value=json.loads(value),status=status,source_id=source_ids[0] if source_ids else "",source_ids=source_ids,note=notes[0] if notes else "",cost=None,observed_at=DATE)
 def new_listings():
     return [
         dict(inventory_id="v5-daytona-19-gadwall",builder_id="daytona",model_id="dy-silverstone-ii",address="19 Gadwall Drive",asking_price_cad=852900,area_sqft=2188,bedrooms=3,bathrooms=2.5,gst_included=True,home_type="detached",possession_raw="March 2027",status_raw="published builder listing; verify",price_type="published GST included; observation",listing_url=SOURCES["19"][1],features=["Triple garage","Main floor den","Rear deck","Fireplace"],source_ids=["v5:19"],observed_at=DATE),
@@ -214,6 +282,12 @@ def augment(d):
     for key,ident,extra in (("sources","source_id",sources()),("web_inventory_observations","inventory_id",new_listings()),("web_asset_manifest","asset_id",community_documents())):
         have={x[ident] for x in out.get(key,[])}
         out.setdefault(key,[]).extend(x for x in extra if x[ident] not in have)
+    for builder in out.get("builders",[]):
+        profile=BUILDER_PROFILES.get(builder.get("builder_id"))
+        if profile:
+            description,source_keys=profile
+            builder["description"]=description
+            builder["description_source_ids"]=["v5:"+key for key in source_keys]
     return out
 
 def community_documents():

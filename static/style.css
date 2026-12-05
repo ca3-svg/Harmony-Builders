@@ -408,6 +408,17 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 .research-check { display:flex; align-items:center; gap:8px; min-height:32px; font-size:.85rem; }
 .research-check input { accent-color:var(--evergreen-700); width:1.05rem; height:1.05rem; }
 .research-house :is(button,a,input,select,textarea,summary):focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
+.card-description { display:grid; width:100%; gap:.45rem; margin:.65rem 0; padding:.65rem .75rem; border-left:3px solid var(--sage-500); border-radius:.4rem; background:#f7f7ef; }
+.card-description-summary { margin:0; color:#35463b; font-size:.9rem; line-height:1.5; }
+.card-description-highlights { display:flex; flex-wrap:wrap; gap:.35rem; }
+.card-description-chip { padding:.18rem .5rem; border:1px solid #d8e1ce; border-radius:999px; color:#234633; background:#e8efdf; font-size:.75rem; line-height:1.35; }
+.card-description-sources { display:flex; flex-wrap:wrap; gap:.35rem .75rem; align-items:center; font-size:.78rem; }
+.card-description-label { color:var(--ink); font-size:.8rem; }
+.card-description-list { display:grid; gap:.2rem; margin:0; padding-left:1.2rem; color:#35463b; font-size:.85rem; }
+.card-description-compact { padding:.5rem .65rem; }
+.record-card > .card-description { align-self:stretch; }
+.builder-card > .card-description-summary { line-height:1.5; }
+.favorite-card > .card-description { margin:.25rem 0 .75rem; }
 @media(max-width:600px) {
   .research-house-summary { align-items:flex-start; }
   .research-entry-form { grid-template-columns:1fr; }
