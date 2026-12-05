@@ -420,6 +420,18 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 /* Shared contact directory and model/property links */
 .contact-directory-tools { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:12px 0; }
 .contact-directory-tools input { flex:1 1 280px; }
+.contact-directory-tools .contact-filter { flex:0 1 180px; }
+.contact-filter-check { display:flex; align-items:center; gap:7px; white-space:nowrap; color:var(--evergreen-950,#163b2a); }
+.contact-merge-controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.contact-directory-entry { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px; align-items:start; }
+.contact-merge-select { display:grid; place-items:center; min-width:40px; padding:12px 4px; color:var(--evergreen-950,#163b2a); }
+.contact-merge-select input,.contact-preferred-field input { width:18px; height:18px; accent-color:var(--evergreen-800,#20513a); }
+.contact-merge-dialog { width:min(560px,calc(100vw - 32px)); max-height:85vh; overflow:auto; padding:20px; border:1px solid var(--sage-200,#dce2d3); border-radius:16px; background:var(--paper-100,#fffdf8); color:var(--ink,#202820); box-shadow:0 18px 60px #10271944; }
+.contact-merge-dialog::backdrop { background:#12271bb0; }
+.contact-merge-dialog h3 { color:var(--evergreen-950,#163b2a); }
+.contact-merge-form { display:grid; gap:12px; }
+.contact-preferred-field { display:flex; align-items:center; gap:8px; min-height:42px; color:var(--evergreen-950,#163b2a); font-weight:650; }
+.contact-preferred-chip { width:max-content; padding:2px 7px; font-size:.78rem; }
 .contact-create { margin:12px 0; background:var(--paper-100,#fffdf8); }
 .contact-create > summary { cursor:pointer; color:var(--evergreen-900,#153c2c); font-weight:700; }
 .contact-create-content { margin-top:12px; }
@@ -470,8 +482,8 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 @media(max-width:600px) { .contact-url-row { grid-template-columns:auto minmax(0,1fr); } .contact-url-row input[type="url"] { grid-column:2; } .contact-url-row button { grid-column:2; justify-self:start; } }
 .contact-select-wrap { display:grid; gap:5px; width:min(100%,440px); margin:0; }
 .contact-inline-card a,.contact-directory-card a { overflow-wrap:anywhere; }
-.contact-directory-card :is(button,a,input,select,textarea,summary):focus-visible,.contact-create :is(button,a,input,select,textarea,summary):focus-visible,.contact-entity-panel :is(button,a,input,select,textarea,summary):focus-visible,.contact-inline-card summary:focus-visible { outline:3px solid var(--gold,#bd8b1e); outline-offset:2px; }
-@media(max-width:600px){.contact-directory-summary,.contact-inline-summary{align-items:flex-start;padding:12px}.contact-directory-quick,.contact-inline-preview{max-width:44%;font-size:.82rem}.contact-directory-expanded{padding:12px}.contact-link-existing{align-items:stretch}.contact-link-existing select{max-width:none;flex:1 1 100%}.contact-panel-head{align-items:flex-start}}
+.contact-directory-card :is(button,a,input,select,textarea,summary):focus-visible,.contact-create :is(button,a,input,select,textarea,summary):focus-visible,.contact-entity-panel :is(button,a,input,select,textarea,summary):focus-visible,.contact-merge-dialog :is(button,input,select):focus-visible,.contact-inline-card summary:focus-visible { outline:3px solid var(--gold,#bd8b1e); outline-offset:2px; }
+@media(max-width:600px){.contact-directory-tools .contact-filter{flex:1 1 44%}.contact-directory-summary,.contact-inline-summary{align-items:flex-start;padding:12px}.contact-directory-quick,.contact-inline-preview{max-width:44%;font-size:.82rem}.contact-directory-expanded{padding:12px}.contact-link-existing{align-items:stretch}.contact-link-existing select{max-width:none;flex:1 1 100%}.contact-panel-head{align-items:flex-start}.contact-merge-controls{flex:1 1 100%}.contact-directory-entry{grid-template-columns:auto minmax(0,1fr)}}
 .card-description-label { color:var(--ink); font-size:.8rem; }
 .card-description-list { display:grid; gap:.2rem; margin:0; padding-left:1.2rem; color:#35463b; font-size:.85rem; }
 .card-description-compact { padding:.5rem .65rem; }

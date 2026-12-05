@@ -115,6 +115,8 @@ def create_app(config=None):
             phone TEXT NOT NULL DEFAULT '',
             email TEXT NOT NULL DEFAULT '',
             notes TEXT NOT NULL DEFAULT '',
+            preferred INTEGER NOT NULL DEFAULT 0 CHECK(preferred IN (0,1)),
+            preferred_method TEXT NOT NULL DEFAULT 'none' CHECK(preferred_method IN ('none','phone','email','url')),
             created_by_name TEXT NOT NULL,
             created_at TEXT NOT NULL,
             updated_by_name TEXT NOT NULL,
@@ -128,6 +130,13 @@ def create_app(config=None):
             url TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS contact_links_contact ON contact_links(contact_id,id);
+        CREATE TABLE IF NOT EXISTS contact_merge_history(
+            source_contact_id TEXT PRIMARY KEY,
+            kept_contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+            source_snapshot TEXT NOT NULL,
+            merged_by_name TEXT NOT NULL,
+            merged_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS contact_entities(
             contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
             entity_type TEXT NOT NULL CHECK(entity_type IN ('builder','model','property')),
@@ -192,6 +201,11 @@ def create_app(config=None):
             c.execute("INSERT INTO contact_entities(contact_id,entity_type,entity_id) SELECT contact_id,entity_type,entity_id FROM contact_entities_legacy")
             c.execute("DROP TABLE contact_entities_legacy")
             c.execute("CREATE INDEX contact_entities_target ON contact_entities(entity_type,entity_id,contact_id)")
+        contact_columns={row["name"] for row in c.execute("PRAGMA table_info(contacts)")}
+        if "preferred" not in contact_columns:
+            c.execute("ALTER TABLE contacts ADD COLUMN preferred INTEGER NOT NULL DEFAULT 0 CHECK(preferred IN (0,1))")
+        if "preferred_method" not in contact_columns:
+            c.execute("ALTER TABLE contacts ADD COLUMN preferred_method TEXT NOT NULL DEFAULT 'none' CHECK(preferred_method IN ('none','phone','email','url'))")
         if not c.execute("SELECT 1 FROM settings WHERE key='active'").fetchone():
             d=parse_seed(); import_data(c,d,dump(d).encode(),"Starter index; import full research ZIP")
         relational.schema(c)
@@ -494,6 +508,7 @@ def create_app(config=None):
         result["links"]=[dict(x) for x in c.execute("SELECT category,label,url FROM contact_links WHERE contact_id=? ORDER BY id",(row["id"],))]
         result["entities"]=[dict(x) for x in c.execute("SELECT entity_type,entity_id FROM contact_entities WHERE contact_id=? ORDER BY entity_type,entity_id",(row["id"],))]
         result["comment_count"]=c.execute("SELECT COUNT(*) FROM comment_contacts WHERE contact_id=?",(row["id"],)).fetchone()[0]
+        result["merged_contacts"]=[dict(json.loads(x["source_snapshot"]),merged_by_name=x["merged_by_name"],merged_at=x["merged_at"]) for x in c.execute("SELECT source_snapshot,merged_by_name,merged_at FROM contact_merge_history WHERE kept_contact_id=? ORDER BY merged_at DESC",(row["id"],))]
         return result
     def contacts_payload(c,entity_type=None,entity_id=None):
         if entity_type and entity_id:
@@ -512,6 +527,10 @@ def create_app(config=None):
             values[key]=value
         if not values["name"]:raise ValueError("Add a contact name")
         if values["email"] and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+",values["email"]):raise ValueError("Enter a valid email address")
+        preferred=data.get("preferred",False)
+        if type(preferred) is not bool:raise ValueError("Preferred must be true or false")
+        preferred_method=data.get("preferred_method","none")
+        if preferred_method not in ("none","phone","email","url"):raise ValueError("Choose phone, email, URL, or no preferred contact method")
         entities=data.get("entities",[])
         if not isinstance(entities,list) or len(entities)>50:raise ValueError("Choose up to 50 linked models or properties")
         normalized=[];seen=set()
@@ -533,7 +552,10 @@ def create_app(config=None):
             if not url or not safe_url(url):raise ValueError("Enter a valid http or https URL")
             if len(label)>160 or len(url)>2048:raise ValueError("A contact URL label or address is too long")
             if url not in seen_urls:normalized_links.append(("URL",label,url));seen_urls.add(url)
-        return values,normalized,normalized_links
+        if preferred_method=="phone" and not values["phone"]:raise ValueError("Add a phone number before preferring phone contact")
+        if preferred_method=="email" and not values["email"]:raise ValueError("Add an email address before preferring email contact")
+        if preferred_method=="url" and not normalized_links:raise ValueError("Add a URL before preferring URL contact")
+        return values,normalized,normalized_links,preferred,preferred_method
     def list_comment_payloads(c,entity_type=None,entity_id=None):
         if entity_type is None:rows=c.execute("SELECT * FROM comments ORDER BY created_at,id")
         else:rows=c.execute("SELECT * FROM comments WHERE entity_type=? AND entity_id=? ORDER BY created_at,id",(entity_type,entity_id))
@@ -560,10 +582,10 @@ def create_app(config=None):
     @app.post("/api/contacts")
     def create_contact():
         try:
-            values,entities,links=contact_values(request.get_json(silent=True))
+            values,entities,links,preferred,preferred_method=contact_values(request.get_json(silent=True))
             with db() as c:
                 sha,d=state(c);contact_id=secrets.token_urlsafe(18);created=now();actor=session["display_name"]
-                c.execute("INSERT INTO contacts(id,name,organization,role,phone,email,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(contact_id,values["name"],values["organization"],values["role"],values["phone"],values["email"],values["notes"],actor,created,actor,created))
+                c.execute("INSERT INTO contacts(id,name,organization,role,phone,email,notes,preferred,preferred_method,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",(contact_id,values["name"],values["organization"],values["role"],values["phone"],values["email"],values["notes"],int(preferred),preferred_method,actor,created,actor,created))
                 save_contact_entities(c,contact_id,entities,sha,d)
                 save_contact_links(c,contact_id,links)
                 contact=contact_payload(c,c.execute("SELECT * FROM contacts WHERE id=?",(contact_id,)).fetchone())
@@ -572,16 +594,51 @@ def create_app(config=None):
     @app.put("/api/contacts/<contact_id>")
     def update_contact(contact_id):
         try:
-            values,entities,links=contact_values(request.get_json(silent=True))
+            values,entities,links,preferred,preferred_method=contact_values(request.get_json(silent=True))
             with db() as c:
                 existing=c.execute("SELECT 1 FROM contacts WHERE id=?",(contact_id,)).fetchone()
                 if not existing:return jsonify(error="Contact not found"),404
                 sha,d=state(c);save_contact_entities(c,contact_id,entities,sha,d)
                 save_contact_links(c,contact_id,links)
-                c.execute("UPDATE contacts SET name=?,organization=?,role=?,phone=?,email=?,notes=?,updated_by_name=?,updated_at=? WHERE id=?",(values["name"],values["organization"],values["role"],values["phone"],values["email"],values["notes"],session["display_name"],now(),contact_id))
+                c.execute("UPDATE contacts SET name=?,organization=?,role=?,phone=?,email=?,notes=?,preferred=?,preferred_method=?,updated_by_name=?,updated_at=? WHERE id=?",(values["name"],values["organization"],values["role"],values["phone"],values["email"],values["notes"],int(preferred),preferred_method,session["display_name"],now(),contact_id))
                 contact=contact_payload(c,c.execute("SELECT * FROM contacts WHERE id=?",(contact_id,)).fetchone())
             return jsonify(contact=contact)
         except (ValueError,TypeError) as e:return jsonify(error=str(e)[:300]),400
+    @app.post("/api/contacts/merge")
+    def merge_contacts():
+        data=request.get_json(silent=True) or {}
+        keep_id=data.get("keep_contact_id");source_ids=data.get("merge_contact_ids")
+        if not isinstance(keep_id,str) or not keep_id:return jsonify(error="Choose the contact to keep"),400
+        if not isinstance(source_ids,list) or not source_ids or len(source_ids)>19 or any(not isinstance(x,str) or not x for x in source_ids):return jsonify(error="Choose between 2 and 20 contacts to merge"),400
+        source_ids=list(dict.fromkeys(x for x in source_ids if x!=keep_id))
+        if not source_ids:return jsonify(error="Choose at least one other contact to merge"),400
+        with db() as c:
+            keep=c.execute("SELECT * FROM contacts WHERE id=?",(keep_id,)).fetchone()
+            if not keep:return jsonify(error="The contact to keep was not found"),404
+            rows={r["id"]:r for r in c.execute("SELECT * FROM contacts WHERE id IN ("+",".join("?" for _ in source_ids)+")",source_ids)}
+            if len(rows)!=len(source_ids):return jsonify(error="One or more selected contacts were not found"),404
+            keep_data=dict(keep)
+            preferred=bool(keep_data["preferred"]);method=keep_data["preferred_method"]
+            actor=session["display_name"];timestamp=now()
+            for source_id in source_ids:
+                source=rows[source_id]
+                snapshot=contact_payload(c,source)
+                c.execute("INSERT INTO contact_merge_history(source_contact_id,kept_contact_id,source_snapshot,merged_by_name,merged_at) VALUES(?,?,?,?,?)",(source_id,keep_id,dump(snapshot),actor,timestamp))
+                c.execute("INSERT OR IGNORE INTO contact_entities(contact_id,entity_type,entity_id) SELECT ?,entity_type,entity_id FROM contact_entities WHERE contact_id=?",(keep_id,source_id))
+                for url_row in c.execute("SELECT category,label,url FROM contact_links WHERE contact_id=?",(source_id,)).fetchall():
+                    if not c.execute("SELECT 1 FROM contact_links WHERE contact_id=? AND url=?",(keep_id,url_row["url"])).fetchone():
+                        c.execute("INSERT INTO contact_links(contact_id,category,label,url) VALUES(?,?,?,?)",(keep_id,url_row["category"],url_row["label"],url_row["url"]))
+                c.execute("INSERT OR IGNORE INTO comment_contacts(comment_id,contact_id) SELECT comment_id,? FROM comment_contacts WHERE contact_id=?",(keep_id,source_id))
+                if not keep_data["organization"] and source["organization"]:keep_data["organization"]=source["organization"]
+                if not keep_data["role"] and source["role"]:keep_data["role"]=source["role"]
+                if not keep_data["phone"] and source["phone"]:keep_data["phone"]=source["phone"]
+                if not keep_data["email"] and source["email"]:keep_data["email"]=source["email"]
+                preferred=preferred or bool(source["preferred"])
+                if method=="none" and source["preferred_method"]!="none":method=source["preferred_method"]
+                c.execute("DELETE FROM contacts WHERE id=?",(source_id,))
+            c.execute("UPDATE contacts SET organization=?,role=?,phone=?,email=?,preferred=?,preferred_method=?,updated_by_name=?,updated_at=? WHERE id=?",(keep_data["organization"],keep_data["role"],keep_data["phone"],keep_data["email"],int(preferred),method,actor,timestamp,keep_id))
+            result=contact_payload(c,c.execute("SELECT * FROM contacts WHERE id=?",(keep_id,)).fetchone())
+        return jsonify(contact=result,deleted_ids=source_ids)
     @app.delete("/api/contacts/<contact_id>")
     def delete_contact(contact_id):
         with db() as c:
