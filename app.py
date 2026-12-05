@@ -193,6 +193,7 @@ def create_app(config=None):
         );
         CREATE INDEX IF NOT EXISTS research_candidates_house ON research_candidates(property_id,status,created_at);
         """)
+        c.execute("INSERT OR IGNORE INTO comment_contacts(comment_id,contact_id) SELECT comments.id,comments.entity_id FROM comments JOIN contacts ON contacts.id=comments.entity_id WHERE comments.entity_type='contact'")
         contact_entity_schema=c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='contact_entities'").fetchone()[0]
         if "'builder'" not in contact_entity_schema:
             c.execute("DROP INDEX IF EXISTS contact_entities_target")
@@ -911,6 +912,7 @@ def create_app(config=None):
     def create_comment():
         entity_type=request.form.get("entity_type","");entity_id=request.form.get("entity_id","");body=request.form.get("body","").strip()
         contact_id=request.form.get("contact_id","").strip()
+        if entity_type=="contact":contact_id=entity_id
         files=[f for f in request.files.getlist("files") if f and f.filename]
         if entity_type not in ("model","builder","record","property","community","contact") or not entity_id:return jsonify(error="Choose a valid comment location"),400
         if len(body)>5000:return jsonify(error="Comments must be 5,000 characters or less"),400
@@ -953,6 +955,7 @@ def create_app(config=None):
         with db() as c:
             row=c.execute("SELECT * FROM comments WHERE id=?",(comment_id,)).fetchone()
             if not row:return jsonify(error="Comment not found"),404
+            if row["entity_type"]=="contact":contact_id=row["entity_id"]
             if contact_id is not None:
                 contact_id=contact_id.strip()
                 if contact_id and not c.execute("SELECT 1 FROM contacts WHERE id=?",(contact_id,)).fetchone():return jsonify(error="Contact not found"),404
