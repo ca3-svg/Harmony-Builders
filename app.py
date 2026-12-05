@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit
 from flask import Flask, request, session, redirect, url_for, render_template, jsonify, abort, send_file, make_response
 import relational, research_v5, configurator
+from listing_identity import normalize_mls, normalize_system
 from media_cache import file_type
 
 ROOT = Path(__file__).resolve().parent
@@ -195,6 +196,134 @@ def create_app(config=None):
         );
         CREATE INDEX IF NOT EXISTS research_candidates_house ON research_candidates(property_id,status,created_at);
         CREATE TABLE IF NOT EXISTS user_model_media(id TEXT PRIMARY KEY,model_id TEXT NOT NULL,title TEXT NOT NULL,kind TEXT NOT NULL,url TEXT NOT NULL,source_url TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS app_schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS home_properties(
+            id TEXT PRIMARY KEY,
+            address_line TEXT NOT NULL DEFAULT '', unit TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '',
+            region TEXT NOT NULL DEFAULT '', postal_code TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT 'Canada',
+            parcel_identifier TEXT NOT NULL DEFAULT '', address_status TEXT NOT NULL DEFAULT 'unknown' CHECK(address_status IN ('unknown','reported','confirmed')),
+            notes TEXT NOT NULL DEFAULT '', created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
+            updated_by_name TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS home_properties_address ON home_properties(city,region,address_line);
+        CREATE TABLE IF NOT EXISTS home_property_model_links(
+            id TEXT PRIMARY KEY, property_id TEXT NOT NULL REFERENCES home_properties(id) ON DELETE CASCADE,
+            model_id TEXT NOT NULL, builder_id TEXT, status TEXT NOT NULL CHECK(status IN ('suggested','confirmed','rejected')),
+            confidence REAL CHECK(confidence IS NULL OR confidence BETWEEN 0 AND 1), source_url TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '', created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
+            UNIQUE(property_id,model_id,status)
+        );
+        CREATE TABLE IF NOT EXISTS listing_campaigns(
+            id TEXT PRIMARY KEY, property_id TEXT NOT NULL REFERENCES home_properties(id) ON DELETE CASCADE,
+            mls_system TEXT NOT NULL DEFAULT '', mls_number TEXT NOT NULL DEFAULT '', mls_number_normalized TEXT NOT NULL DEFAULT '',
+            listing_url TEXT NOT NULL DEFAULT '', market_status TEXT NOT NULL DEFAULT 'unknown' CHECK(market_status IN ('unknown','listed','pending','sold','withdrawn','expired')),
+            asking_price_cents INTEGER CHECK(asking_price_cents IS NULL OR asking_price_cents>=0), currency TEXT NOT NULL DEFAULT 'CAD' CHECK(currency='CAD'),
+            first_seen_at TEXT, last_seen_at TEXT, source_kind TEXT NOT NULL DEFAULT 'manual' CHECK(source_kind IN ('manual','authorized_feed')),
+            source_snapshot_json TEXT NOT NULL DEFAULT '{}', created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
+            updated_by_name TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS listing_campaign_mls_identity ON listing_campaigns(mls_system,mls_number_normalized) WHERE mls_system<>'' AND mls_number_normalized<>'';
+        CREATE INDEX IF NOT EXISTS listing_campaign_property ON listing_campaigns(property_id,last_seen_at);
+        CREATE TABLE IF NOT EXISTS listing_observations(
+            id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES listing_campaigns(id) ON DELETE CASCADE,
+            observed_at TEXT NOT NULL, source_url TEXT NOT NULL DEFAULT '', market_status TEXT NOT NULL,
+            price_cents INTEGER CHECK(price_cents IS NULL OR price_cents>=0), payload_json TEXT NOT NULL DEFAULT '{}',
+            content_hash TEXT NOT NULL, event_kind TEXT NOT NULL DEFAULT 'observation', UNIQUE(campaign_id,content_hash)
+        );
+        CREATE INDEX IF NOT EXISTS listing_observations_history ON listing_observations(campaign_id,observed_at);
+        CREATE TABLE IF NOT EXISTS property_reviews(
+            id TEXT PRIMARY KEY, property_id TEXT NOT NULL UNIQUE REFERENCES home_properties(id) ON DELETE CASCADE,
+            stage TEXT NOT NULL DEFAULT 'inbox' CHECK(stage IN ('inbox','researching','shortlisted','viewing','due_diligence','offer','purchased','declined','archived')),
+            priority INTEGER NOT NULL DEFAULT 0 CHECK(priority BETWEEN 0 AND 5), rationale TEXT NOT NULL DEFAULT '',
+            created_by_name TEXT NOT NULL, created_at TEXT NOT NULL, updated_by_name TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS property_review_stage_history(
+            id TEXT PRIMARY KEY, review_id TEXT NOT NULL REFERENCES property_reviews(id) ON DELETE CASCADE,
+            from_stage TEXT, to_stage TEXT NOT NULL, changed_by_name TEXT NOT NULL, changed_at TEXT NOT NULL, note TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS property_review_checklist(
+            id TEXT PRIMARY KEY, review_id TEXT NOT NULL REFERENCES property_reviews(id) ON DELETE CASCADE,
+            checklist_key TEXT NOT NULL, label TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','in_progress','complete','not_applicable')),
+            note TEXT NOT NULL DEFAULT '', source_url TEXT NOT NULL DEFAULT '', updated_by_name TEXT NOT NULL, updated_at TEXT NOT NULL,
+            UNIQUE(review_id,checklist_key)
+        );
+        CREATE TABLE IF NOT EXISTS property_review_votes(
+            review_id TEXT NOT NULL REFERENCES property_reviews(id) ON DELETE CASCADE,
+            voter_name TEXT NOT NULL, score INTEGER NOT NULL CHECK(score BETWEEN 1 AND 5),
+            criteria_json TEXT NOT NULL DEFAULT '{}', rationale TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL,
+            PRIMARY KEY(review_id,voter_name)
+        );
+        CREATE TABLE IF NOT EXISTS build_projects(
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, model_id TEXT NOT NULL, builder_id TEXT NOT NULL DEFAULT '',
+            stage TEXT NOT NULL DEFAULT 'researching' CHECK(stage IN ('researching','quoting','design','contract','construction','possession','complete','paused','declined')),
+            target_move_date TEXT, notes TEXT NOT NULL DEFAULT '', created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
+            updated_by_name TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS build_projects_model ON build_projects(model_id,created_at);
+        CREATE TABLE IF NOT EXISTS build_project_stage_history(
+            id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES build_projects(id) ON DELETE CASCADE,
+            from_stage TEXT, to_stage TEXT NOT NULL, changed_by_name TEXT NOT NULL, changed_at TEXT NOT NULL, note TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS build_project_configurations(
+            project_id TEXT NOT NULL REFERENCES build_projects(id) ON DELETE CASCADE,
+            config_id TEXT NOT NULL REFERENCES c_config(id) ON DELETE CASCADE,
+            created_by_name TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(project_id,config_id)
+        );
+        CREATE TABLE IF NOT EXISTS purchase_offers(
+            id TEXT PRIMARY KEY, property_id TEXT NOT NULL REFERENCES home_properties(id) ON DELETE CASCADE,
+            campaign_id TEXT REFERENCES listing_campaigns(id) ON DELETE SET NULL,
+            status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','submitted','countered','accepted','declined','withdrawn','expired','closed')),
+            amount_cents INTEGER CHECK(amount_cents IS NULL OR amount_cents>=0), submitted_at TEXT, response_due_at TEXT,
+            conditions_json TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '', created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
+            updated_by_name TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS purchase_offer_history(
+            id TEXT PRIMARY KEY, offer_id TEXT NOT NULL REFERENCES purchase_offers(id) ON DELETE CASCADE,
+            from_status TEXT, to_status TEXT NOT NULL, changed_by_name TEXT NOT NULL, changed_at TEXT NOT NULL, note TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS purchase_cost_items(
+            id TEXT PRIMARY KEY, property_id TEXT REFERENCES home_properties(id) ON DELETE CASCADE,
+            build_project_id TEXT REFERENCES build_projects(id) ON DELETE CASCADE,
+            category TEXT NOT NULL, label TEXT NOT NULL, amount_cents INTEGER CHECK(amount_cents IS NULL OR amount_cents>=0),
+            basis TEXT NOT NULL CHECK(basis IN ('asking','quoted','sold','estimated','user_entered')),
+            status TEXT NOT NULL DEFAULT 'unknown' CHECK(status IN ('known','estimated','unknown','not_applicable')),
+            source_url TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
+            CHECK((property_id IS NOT NULL) <> (build_project_id IS NOT NULL))
+        );
+        CREATE TABLE IF NOT EXISTS listing_watch_rules(
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, filters_json TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+            created_by_name TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS listing_events(
+            id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES listing_campaigns(id) ON DELETE CASCADE,
+            event_key TEXT NOT NULL UNIQUE, event_kind TEXT NOT NULL, occurred_at TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}'
+        );
+        CREATE TABLE IF NOT EXISTS listing_notifications(
+            id TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES listing_events(id) ON DELETE CASCADE,
+            watch_rule_id TEXT REFERENCES listing_watch_rules(id) ON DELETE SET NULL,
+            recipient_name TEXT NOT NULL DEFAULT 'shared', created_at TEXT NOT NULL, read_at TEXT, dismissed_at TEXT,
+            UNIQUE(event_id,watch_rule_id,recipient_name)
+        );
+        CREATE TABLE IF NOT EXISTS listing_source_health(
+            source_key TEXT PRIMARY KEY, mode TEXT NOT NULL DEFAULT 'manual' CHECK(mode IN ('manual','authorized_feed','disabled')),
+            state TEXT NOT NULL DEFAULT 'not_configured' CHECK(state IN ('not_configured','healthy','stale','error','unauthorized')),
+            last_attempt_at TEXT, last_success_at TEXT, last_error TEXT NOT NULL DEFAULT '', policy_note TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS home_purchase_evidence(
+            id TEXT PRIMARY KEY, entity_type TEXT NOT NULL CHECK(entity_type IN ('home_property','listing','property_review','build_project','offer')),
+            entity_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', source_url TEXT NOT NULL DEFAULT '', source_label TEXT NOT NULL DEFAULT '',
+            evidence_status TEXT NOT NULL DEFAULT 'unknown' CHECK(evidence_status IN ('confirmed','estimated','unknown','conflict')),
+            observed_at TEXT, note TEXT NOT NULL DEFAULT '', created_by_name TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS home_purchase_evidence_target ON home_purchase_evidence(entity_type,entity_id,created_at);
+        CREATE TABLE IF NOT EXISTS purchase_contact_links(
+            contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+            entity_type TEXT NOT NULL CHECK(entity_type IN ('home_property','listing','build_project','offer')),
+            entity_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(contact_id,entity_type,entity_id)
+        );
+        CREATE INDEX IF NOT EXISTS purchase_contact_links_target ON purchase_contact_links(entity_type,entity_id,contact_id);
+        INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(1,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+        INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(2,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         """)
         c.execute("INSERT OR IGNORE INTO comment_contacts(comment_id,contact_id) SELECT comments.id,comments.entity_id FROM comments JOIN contacts ON contacts.id=comments.entity_id WHERE comments.entity_type='contact'")
         contact_entity_schema=c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='contact_entities'").fetchone()[0]
@@ -412,6 +541,20 @@ def create_app(config=None):
         return catalogue_page("builder-detail",builder_id)
     @app.get("/models")
     def models_page(): return catalogue_page("models")
+    @app.get("/build-new")
+    def build_new_page(): return catalogue_page("build-new")
+    @app.get("/homes-for-sale")
+    def homes_for_sale_page(): return catalogue_page("homes-for-sale")
+    @app.get("/homes/<property_id>")
+    def home_property_detail_page(property_id):
+        with db() as c:
+            if not c.execute("SELECT 1 FROM home_properties WHERE id=?",(property_id,)).fetchone():abort(404)
+        return catalogue_page("home-property-detail",property_id)
+    @app.get("/builds/<project_id>")
+    def build_project_page(project_id):
+        with db() as c:
+            if not c.execute("SELECT 1 FROM build_projects WHERE id=?",(project_id,)).fetchone():abort(404)
+        return catalogue_page("build-project-detail",project_id)
     @app.get("/compare")
     def compare_page(): return catalogue_page("compare")
     @app.get("/records")
@@ -471,7 +614,13 @@ def create_app(config=None):
                     r=next((r for r in rs if r["id"]==x.get("record_id")),None)
                     if not r:raise ValueError("Choose a valid house")
                     snap=configurator.candidate(r,sha,sources)
+                project_id=x.get("project_id")
+                if project_id:
+                    project=c.execute("SELECT model_id FROM build_projects WHERE id=?",(project_id,)).fetchone()
+                    if not project:raise ValueError("Build project not found")
+                    if snap.get("record_id")!="model:"+project["model_id"]:raise ValueError("This configuration belongs to a different model")
                 cfg=configurator.create(c,snap,x.get("name"),x.get("preset","preferred"),copy,duplicate)
+                if project_id:c.execute("INSERT OR IGNORE INTO build_project_configurations(project_id,config_id,created_by_name,created_at) VALUES(?,?,?,?)",(project_id,cfg["id"],session.get("display_name"),now()))
             return jsonify(configuration=cfg),201
         except (ValueError,TypeError,KeyError,sqlite3.IntegrityError) as e:return jsonify(error=str(e)[:300]),400
     @app.post("/api/configurations/<id>")
@@ -513,6 +662,9 @@ def create_app(config=None):
         return send_file(io.BytesIO(dump(out).encode()),mimetype="application/json",as_attachment=True,download_name="Harmony-move-in-configurations.json")
     def valid_comment_target(c,sha,d,entity_type,entity_id):
         if not isinstance(entity_id,str) or not entity_id or len(entity_id)>500:return False
+        if entity_type in ("home_property","listing","property_review","build_project","offer"):
+            table={"home_property":"home_properties","listing":"listing_campaigns","property_review":"property_reviews","build_project":"build_projects","offer":"purchase_offers"}[entity_type]
+            return c.execute("SELECT 1 FROM "+table+" WHERE id=?",(entity_id,)).fetchone() is not None
         if entity_type=="model":return any(x.get("model_id")==entity_id for x in d["models"])
         if entity_type=="builder":return any(x.get("builder_id")==entity_id for x in d["builders"])
         if entity_type=="contact":return c.execute("SELECT 1 FROM contacts WHERE id=?",(entity_id,)).fetchone() is not None
@@ -531,13 +683,14 @@ def create_app(config=None):
     def contact_payload(c,row):
         result=dict(row)
         result["links"]=[dict(x) for x in c.execute("SELECT category,label,url FROM contact_links WHERE contact_id=? ORDER BY id",(row["id"],))]
-        result["entities"]=[dict(x) for x in c.execute("SELECT entity_type,entity_id FROM contact_entities WHERE contact_id=? ORDER BY entity_type,entity_id",(row["id"],))]
+        result["entities"]=[dict(x) for x in c.execute("SELECT entity_type,entity_id FROM contact_entities WHERE contact_id=? UNION SELECT entity_type,entity_id FROM purchase_contact_links WHERE contact_id=? ORDER BY entity_type,entity_id",(row["id"],row["id"]))]
         result["comment_count"]=c.execute("SELECT COUNT(DISTINCT comments.id) FROM comments LEFT JOIN comment_contacts ON comment_contacts.comment_id=comments.id WHERE comments.entity_type='contact' AND comments.entity_id=? OR comment_contacts.contact_id=?",(row["id"],row["id"])).fetchone()[0]
         result["merged_contacts"]=[dict(json.loads(x["source_snapshot"]),merged_by_name=x["merged_by_name"],merged_at=x["merged_at"]) for x in c.execute("SELECT source_snapshot,merged_by_name,merged_at FROM contact_merge_history WHERE kept_contact_id=? ORDER BY merged_at DESC",(row["id"],))]
         return result
     def contacts_payload(c,entity_type=None,entity_id=None):
         if entity_type and entity_id:
-            rows=c.execute("SELECT p.* FROM contacts p JOIN contact_entities e ON e.contact_id=p.id WHERE e.entity_type=? AND e.entity_id=? ORDER BY p.name COLLATE NOCASE",(entity_type,entity_id))
+            link_table="purchase_contact_links" if entity_type in ("home_property","listing","build_project","offer") else "contact_entities"
+            rows=c.execute("SELECT p.* FROM contacts p JOIN "+link_table+" e ON e.contact_id=p.id WHERE e.entity_type=? AND e.entity_id=? ORDER BY p.name COLLATE NOCASE",(entity_type,entity_id))
         else:
             rows=c.execute("SELECT * FROM contacts ORDER BY name COLLATE NOCASE,id")
         return [contact_payload(c,row) for row in rows]
@@ -562,7 +715,7 @@ def create_app(config=None):
         for entity in entities:
             if not isinstance(entity,dict):raise ValueError("Invalid contact link")
             kind=entity.get("entity_type");eid=entity.get("entity_id")
-            if kind not in ("builder","model","property") or not isinstance(eid,str) or not eid:raise ValueError("Choose a valid builder, model, or property")
+            if kind not in ("builder","model","property","home_property","listing","build_project","offer") or not isinstance(eid,str) or not eid:raise ValueError("Choose a valid builder, model, property, or purchase record")
             pair=(kind,eid)
             if pair not in seen:normalized.append(pair);seen.add(pair)
         links=data.get("links",[])
@@ -585,11 +738,457 @@ def create_app(config=None):
         if entity_type is None:rows=c.execute("SELECT * FROM comments ORDER BY created_at,id")
         else:rows=c.execute("SELECT * FROM comments WHERE entity_type=? AND entity_id=? ORDER BY created_at,id",(entity_type,entity_id))
         return [comment_payload(c,x) for x in rows]
+    def purchase_property_payload(c,property_id):
+        prop=c.execute("SELECT * FROM home_properties WHERE id=?",(property_id,)).fetchone()
+        if not prop:return None
+        result=dict(prop)
+        review=c.execute("SELECT * FROM property_reviews WHERE property_id=?",(property_id,)).fetchone()
+        result["review"]=dict(review) if review else None
+        result["listings"]=[]
+        for campaign in list(c.execute("SELECT * FROM listing_campaigns WHERE property_id=? ORDER BY COALESCE(last_seen_at,created_at) DESC,id",(property_id,))):
+            item=dict(campaign);item["observations"]=[dict(o) for o in c.execute("SELECT observed_at,market_status,price_cents,source_url,event_kind,payload_json FROM listing_observations WHERE campaign_id=? ORDER BY observed_at DESC",(item["id"],))];result["listings"].append(item)
+        result["contacts"]=contacts_payload(c,"home_property",property_id)
+        result["comments"]=list_comment_payloads(c,"home_property",property_id)
+        result["evidence"]=[dict(x) for x in c.execute("SELECT * FROM home_purchase_evidence WHERE entity_type='home_property' AND entity_id=? ORDER BY created_at DESC,id",(property_id,))]
+        result["costs"]=[dict(x) for x in c.execute("SELECT * FROM purchase_cost_items WHERE property_id=? ORDER BY category,label",(property_id,))]
+        result["offers"]=[dict(x,history=[dict(h) for h in c.execute("SELECT from_status,to_status,changed_by_name,changed_at,note FROM purchase_offer_history WHERE offer_id=? ORDER BY changed_at",(x["id"],))]) for x in c.execute("SELECT * FROM purchase_offers WHERE property_id=? ORDER BY created_at DESC,id",(property_id,))]
+        result["checklist"]=[dict(x) for x in c.execute("SELECT * FROM property_review_checklist WHERE review_id=? ORDER BY id",(review["id"],))] if review else []
+        result["votes"]=[dict(x) for x in c.execute("SELECT voter_name,score,criteria_json,rationale,updated_at FROM property_review_votes WHERE review_id=? ORDER BY voter_name COLLATE NOCASE",(review["id"],))] if review else []
+        result["vote_average"]=(sum(x["score"] for x in result["votes"])/len(result["votes"])) if result["votes"] else None
+        latest_listing=result["listings"][0] if result["listings"] else {}
+        core_coverage={"address":bool(result.get("address_line")),"original_listing_link":bool(latest_listing.get("listing_url")),"mls_number":bool(latest_listing.get("mls_number")),"source_reported_market_status":latest_listing.get("market_status") not in (None,"unknown"),"asking_price":latest_listing.get("asking_price_cents") is not None,"property_evidence":bool(result.get("evidence"))}
+        result["core_coverage"]={"complete":sum(core_coverage.values()),"total":len(core_coverage),"percent":round(100*sum(core_coverage.values())/len(core_coverage)),"fields":core_coverage,"explanation":"Core record completeness is shown separately. It does not alter the family vote average."}
+        result["rank_explanation"]="Family priority is the mean of signed-in household ratings, rounded to the nearest whole point. Unknown research details are not treated as a low rating; core record completeness is reported separately."
+        result["stage_history"]=[dict(x) for x in c.execute("SELECT from_stage,to_stage,changed_by_name,changed_at,note FROM property_review_stage_history WHERE review_id=? ORDER BY changed_at DESC",(review["id"],))] if review else []
+        result["known_subtotal_cents"]=sum(x["amount_cents"] or 0 for x in result["costs"] if x["status"]=="known")
+        result["estimated_subtotal_cents"]=sum(x["amount_cents"] or 0 for x in result["costs"] if x["status"]=="estimated")
+        result["unresolved_cost_count"]=sum(x["status"]=="unknown" for x in result["costs"])
+        result["model_links"]=[dict(x) for x in c.execute("SELECT * FROM home_property_model_links WHERE property_id=? AND status<>'rejected' ORDER BY status,created_at DESC",(property_id,))]
+        return result
+    @app.post("/api/home-purchase-evidence")
+    def add_home_purchase_evidence():
+        x=request.get_json(silent=True) or {};kind=x.get("entity_type");entity_id=x.get("entity_id");title=x.get("title","");url=x.get("source_url","");label=x.get("source_label","");status=x.get("evidence_status","unknown");observed=x.get("observed_at");note=x.get("note","")
+        if kind not in ("home_property","listing","property_review","build_project","offer") or not isinstance(entity_id,str) or not entity_id:return jsonify(error="Choose a valid evidence record"),400
+        if not isinstance(title,str) or not title.strip() or len(title)>160 or not isinstance(label,str) or len(label)>160 or not isinstance(note,str) or len(note)>3000:return jsonify(error="Enter a title, short source label, and note"),400
+        if status not in ("confirmed","estimated","unknown","conflict"):return jsonify(error="Choose a valid evidence status"),400
+        if observed is not None and observed and (not isinstance(observed,str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}",observed)):return jsonify(error="Enter the source observation date as YYYY-MM-DD"),400
+        if url:
+            try:url=source_url(url)
+            except ValueError as exc:return jsonify(error=str(exc)),400
+        table={"home_property":"home_properties","listing":"listing_campaigns","property_review":"property_reviews","build_project":"build_projects","offer":"purchase_offers"}[kind]
+        with db() as c:
+            if not c.execute(f"SELECT 1 FROM {table} WHERE id=?",(entity_id,)).fetchone():return jsonify(error="Evidence target not found"),404
+            evidence_id=secrets.token_urlsafe(15);stamp=now()
+            c.execute("INSERT INTO home_purchase_evidence(id,entity_type,entity_id,title,source_url,source_label,evidence_status,observed_at,note,created_by_name,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(evidence_id,kind,entity_id,title.strip(),url,label.strip(),status,observed or None,note.strip(),session.get("display_name"),stamp))
+            result=dict(c.execute("SELECT * FROM home_purchase_evidence WHERE id=?",(evidence_id,)).fetchone())
+        return jsonify(evidence=result),201
+    def notify_manual_listing_event(c,campaign_id,event_id):
+        campaign=c.execute("SELECT p.city,p.address_line,p.unit,l.mls_number,l.asking_price_cents FROM listing_campaigns l JOIN home_properties p ON p.id=l.property_id WHERE l.id=?",(campaign_id,)).fetchone()
+        if not campaign:return
+        haystack=" ".join(str(campaign[k] or "") for k in ("city","address_line","unit","mls_number")).casefold()
+        for rule in list(c.execute("SELECT * FROM listing_watch_rules WHERE active=1")):
+            try:filters=json.loads(rule["filters_json"])
+            except (ValueError,TypeError):continue
+            city=str(filters.get("city","")).strip().casefold();keyword=str(filters.get("keyword","")).strip().casefold()
+            if city and city not in str(campaign["city"] or "").casefold():continue
+            if keyword and keyword not in haystack:continue
+            c.execute("INSERT OR IGNORE INTO listing_notifications(id,event_id,watch_rule_id,recipient_name,created_at) VALUES(?,?,?,?,?)",(secrets.token_urlsafe(15),event_id,rule["id"],"shared",now()))
+    @app.get("/api/home-properties")
+    def list_home_properties():
+        query=request.args.get("q","").strip().casefold()
+        with db() as c:
+            rows=c.execute("SELECT p.*,r.id AS review_id,r.stage,r.priority FROM home_properties p LEFT JOIN property_reviews r ON r.property_id=p.id ORDER BY CASE WHEN r.stage='archived' THEN 1 ELSE 0 END,COALESCE(r.priority,0) DESC,p.updated_at DESC")
+            result=[]
+            for row in rows:
+                item=dict(row)
+                item["listings"]=[dict(x) for x in c.execute("SELECT id,mls_system,mls_number,listing_url,market_status,asking_price_cents,currency,last_seen_at FROM listing_campaigns WHERE property_id=? ORDER BY COALESCE(last_seen_at,created_at) DESC",(item["id"],))]
+                searchable=" ".join([item.get("address_line", ""),item.get("unit", ""),item.get("city", ""),item.get("region", ""),*[(x.get("mls_system", "")+" "+x.get("mls_number", "")) for x in item["listings"]]]).casefold()
+                if not query or query in searchable:result.append(item)
+        return jsonify(properties=result,source_mode="manual",count=len(result))
+    @app.get("/api/search")
+    def global_search():
+        query=request.args.get("q","").strip()
+        if len(query)<2:return jsonify(results=[],query=query)
+        if len(query)>120:return jsonify(error="Search up to 120 characters"),400
+        needle=query.casefold();found=[]
+        def add(kind,label,detail,href,haystack):
+            if needle in str(haystack).casefold() and len(found)<30:
+                found.append({"type":kind,"label":str(label)[:200],"detail":str(detail or "")[:240],"href":href})
+        with db() as c:
+            sha,catalogue=state(c)
+            builder_by_id={b.get("builder_id"):b for b in catalogue["builders"]}
+            for model in catalogue["models"]:
+                builder=builder_by_id.get(model.get("builder_id"),{})
+                add("Model",model.get("name"),builder.get("builder"),"/models/"+str(model.get("model_id","")),[model.get("name"),builder.get("builder"),model.get("model_id")])
+            for builder in catalogue["builders"]:
+                add("Builder",builder.get("builder"),"Builder directory","/builders/"+str(builder.get("builder_id","")),[builder.get("builder"),builder.get("builder_id")])
+            properties=c.execute("SELECT * FROM home_properties ORDER BY updated_at DESC")
+            for prop in properties:
+                campaigns=[dict(x) for x in c.execute("SELECT * FROM listing_campaigns WHERE property_id=?",(prop["id"],))]
+                mls=" ".join(x.get("mls_system","")+" "+x.get("mls_number","") for x in campaigns)
+                add("Home for sale",prop["address_line"] or "Home without confirmed address",", ".join(filter(None,(prop["city"],prop["region"]))),"/homes/"+prop["id"],[prop["address_line"],prop["unit"],prop["city"],prop["region"],prop["postal_code"],mls])
+            for project in c.execute("SELECT id,name,model_id,stage FROM build_projects ORDER BY updated_at DESC"):
+                add("Build project",project["name"],project["stage"],"/builds/"+project["id"],[project["name"],project["model_id"],project["stage"]])
+            for contact in c.execute("SELECT * FROM contacts ORDER BY name COLLATE NOCASE"):
+                item=contact_payload(c,contact)
+                add("Contact",item["name"]," · ".join(filter(None,(item["organization"],item["role"]))),"/contacts#contact-"+item["id"],[item["name"],item["organization"],item["role"],item["phone"],item["email"],item["notes"],[x.get("url") for x in item["links"]]])
+            for comment in c.execute("SELECT * FROM comments ORDER BY created_at DESC LIMIT 1000"):
+                kind=comment["entity_type"];target=comment["entity_id"]
+                href={"model":"/models/","builder":"/builders/","property":"/properties/","home_property":"/homes/","build_project":"/builds/","contact":"/contacts#contact-"}.get(kind,"/")
+                if kind not in ("contact","community"):href+=target
+                elif kind=="community":href="/community"
+                label={"model":"Model note","builder":"Builder note","property":"Property note","home_property":"Property note","build_project":"Build note","contact":"Contact note"}.get(kind,"Research comment")
+                add("Comment",label,comment["body"],href,[comment["body"],comment["author_name"]])
+            for item in c.execute("SELECT * FROM home_purchase_evidence ORDER BY created_at DESC LIMIT 1000"):
+                href={"home_property":"/homes/","build_project":"/builds/","listing":"/homes/","property_review":"/homes/","offer":"/homes/"}.get(item["entity_type"],"/")+str(item["entity_id"])
+                add("Evidence",item["title"]," · ".join(filter(None,(item["source_label"],item["note"]))),href,[item["title"],item["source_label"],item["note"],item["source_url"]])
+            _,catalogue_rows,_=normalized_rows(c)
+            for row in catalogue_rows:
+                label=row.get("model") or row.get("address") or row.get("builder") or row.get("category")
+                desc=" · ".join(str(v) for v in (row.get("builder"),row.get("address"),row.get("category")) if v)
+                href="/properties/"+str(row.get("property_id")) if row.get("property_id") else "/?record="+str(row.get("id"))
+                add(str(row.get("category") or "Research"),label,desc,href,[label,desc,row.get("mls"),row.get("details"),row.get("field_values")])
+        return jsonify(results=found[:24],query=query)
+    @app.post("/api/home-properties")
+    def create_home_property():
+        x=request.get_json(silent=True)
+        if not isinstance(x,dict):return jsonify(error="Enter property details"),400
+        fields={"address_line":300,"unit":80,"city":120,"region":80,"postal_code":24,"country":80,"parcel_identifier":120,"notes":2000,"mls_system":100,"mls_number":80,"listing_url":2048}
+        values={}
+        for key,limit in fields.items():
+            value=x.get(key,"Canada" if key=="country" else "")
+            if not isinstance(value,str) or len(value)>limit:return jsonify(error="Invalid "+key.replace("_"," ")),400
+            values[key]=value.strip()
+        if not values["address_line"] and not values["listing_url"] and not values["mls_number"]:return jsonify(error="Add an address, MLS number, or original listing link"),400
+        if bool(values["mls_system"])!=bool(values["mls_number"]):return jsonify(error="Enter both MLS system and MLS number, or leave both blank"),400
+        if values["listing_url"]:
+            try:values["listing_url"]=source_url(values["listing_url"])
+            except ValueError as exc:return jsonify(error=str(exc)),400
+        mls_norm=normalize_mls(values["mls_number"])
+        if values["mls_number"] and not mls_norm:return jsonify(error="Enter a valid MLS number"),400
+        try:price_cents=configurator.amount(x.get("asking_price"))
+        except ValueError as exc:return jsonify(error=str(exc)),400
+        prop_id=secrets.token_urlsafe(15);review_id=secrets.token_urlsafe(15);stamp=now();actor=session.get("display_name")
+        has_listing=bool(values["listing_url"] or values["mls_number"] or price_cents is not None)
+        try:
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                c.execute("INSERT INTO home_properties(id,address_line,unit,city,region,postal_code,country,parcel_identifier,address_status,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(prop_id,values["address_line"],values["unit"],values["city"],values["region"],values["postal_code"],values["country"],values["parcel_identifier"],"reported" if values["address_line"] else "unknown",values["notes"],actor,stamp,actor,stamp))
+                c.execute("INSERT INTO property_reviews(id,property_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(review_id,prop_id,actor,stamp,actor,stamp))
+                for key,label in (("title","Title / ownership"),("inspection","Home inspection"),("financing","Financing"),("insurance","Insurance"),("utilities","Utilities and operating costs"),("documents","Property documents")):
+                    c.execute("INSERT INTO property_review_checklist(id,review_id,checklist_key,label,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(secrets.token_urlsafe(12),review_id,key,label,actor,stamp))
+                if has_listing:
+                    campaign_id=secrets.token_urlsafe(15);system=normalize_system(values["mls_system"])
+                    status=x.get("market_status","unknown")
+                    if status not in ("unknown","listed","pending","sold","withdrawn","expired"):raise ValueError("Choose a valid, source-reported listing status")
+                    snapshot={"entry_method":"manual","asking_price_cents":price_cents,"listing_url":values["listing_url"]}
+                    c.execute("INSERT INTO listing_campaigns(id,property_id,mls_system,mls_number,mls_number_normalized,listing_url,market_status,asking_price_cents,first_seen_at,last_seen_at,source_kind,source_snapshot_json,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'manual',?,?,?,?,?)",(campaign_id,prop_id,system,values["mls_number"],mls_norm,values["listing_url"],status,price_cents,stamp,stamp,dump(snapshot),actor,stamp,actor,stamp))
+                    digest=hashlib.sha256(dump(snapshot).encode()).hexdigest()
+                    c.execute("INSERT INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,price_cents,payload_json,content_hash,event_kind) VALUES(?,?,?,?,?,?,?,?, 'manual_entry')",(secrets.token_urlsafe(15),campaign_id,stamp,values["listing_url"],status,price_cents,dump(snapshot),digest))
+                    event_id=secrets.token_urlsafe(15)
+                    c.execute("INSERT INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,'listing_added',?,?)",(event_id,campaign_id,"listing-created:"+campaign_id,stamp,dump({"source":"manual"})))
+                    notify_manual_listing_event(c,campaign_id,event_id)
+                result=purchase_property_payload(c,prop_id)
+            return jsonify(property=result),201
+        except sqlite3.IntegrityError as exc:return jsonify(error="A listing with that MLS system and number is already saved" if "listing_campaign_mls_identity" in str(exc) else "The property could not be saved"),409
+        except (ValueError,TypeError) as exc:return jsonify(error=str(exc)[:300]),400
+    @app.get("/api/home-properties/<property_id>")
+    def get_home_property(property_id):
+        with db() as c:result=purchase_property_payload(c,property_id)
+        return jsonify(property=result) if result else (jsonify(error="Property not found"),404)
+    @app.route("/api/listing-watch-rules",methods=["GET","POST"])
+    def listing_watch_rules_api():
+        if request.method=="GET":
+            with db() as c:return jsonify(rules=[dict(r,filters=json.loads(r["filters_json"])) for r in c.execute("SELECT * FROM listing_watch_rules ORDER BY created_at DESC")],source_mode="manual")
+        x=request.get_json(silent=True) or {};name=x.get("name","");city=x.get("city","");keyword=x.get("keyword","")
+        if not isinstance(name,str) or not name.strip() or len(name)>120 or not isinstance(city,str) or len(city)>120 or not isinstance(keyword,str) or len(keyword)>120:return jsonify(error="Enter a rule name and optional city or keyword"),400
+        rid=secrets.token_urlsafe(15);stamp=now();filters={"city":city.strip(),"keyword":keyword.strip()}
+        with db() as c:c.execute("INSERT INTO listing_watch_rules(id,name,filters_json,active,created_by_name,created_at,updated_at) VALUES(?,?,?,1,?,?,?)",(rid,name.strip(),dump(filters),session.get("display_name"),stamp,stamp))
+        return jsonify(rule={"id":rid,"name":name.strip(),"filters":filters,"active":True,"source_mode":"manual"}),201
+    @app.put("/api/listing-watch-rules/<rule_id>")
+    def update_listing_watch_rule(rule_id):
+        x=request.get_json(silent=True) or {};active=x.get("active");name=x.get("name");filters=x.get("filters")
+        if active is not None and not isinstance(active,bool):return jsonify(error="Alert active must be true or false"),400
+        if name is not None and (not isinstance(name,str) or not name.strip() or len(name)>120):return jsonify(error="Enter an alert name up to 120 characters"),400
+        if filters is not None and (not isinstance(filters,dict) or any(k not in ("city","keyword") or not isinstance(v,str) or len(v)>120 for k,v in filters.items())):return jsonify(error="Enter valid city and keyword filters"),400
+        with db() as c:
+            old=c.execute("SELECT * FROM listing_watch_rules WHERE id=?",(rule_id,)).fetchone()
+            if not old:return jsonify(error="Alert not found"),404
+            next_active=old["active"] if active is None else int(active);next_name=old["name"] if name is None else name.strip();next_filters=json.loads(old["filters_json"]) if filters is None else filters
+            c.execute("UPDATE listing_watch_rules SET name=?,filters_json=?,active=?,updated_at=? WHERE id=?",(next_name,dump(next_filters),next_active,now(),rule_id))
+        return jsonify(rule={"id":rule_id,"name":next_name,"filters":next_filters,"active":bool(next_active),"source_mode":"manual"})
+    @app.get("/api/listing-notifications")
+    def listing_notifications_api():
+        with db() as c:
+            rows=c.execute("SELECT n.*,e.event_kind,e.occurred_at,p.id AS property_id,p.address_line,p.city,l.mls_system,l.mls_number,l.listing_url FROM listing_notifications n JOIN listing_events e ON e.id=n.event_id JOIN listing_campaigns l ON l.id=e.campaign_id JOIN home_properties p ON p.id=l.property_id WHERE n.dismissed_at IS NULL ORDER BY n.created_at DESC LIMIT 100")
+            return jsonify(notifications=[dict(r) for r in rows])
+    @app.put("/api/listing-notifications/<notification_id>")
+    def update_listing_notification(notification_id):
+        x=request.get_json(silent=True) or {};action=x.get("action")
+        if action not in ("read","dismiss"):return jsonify(error="Choose read or dismiss"),400
+        column="read_at" if action=="read" else "dismissed_at"
+        with db() as c:
+            changed=c.execute(f"UPDATE listing_notifications SET {column}=COALESCE({column},?) WHERE id=?",(now(),notification_id)).rowcount
+        return (jsonify(ok=True),200) if changed else (jsonify(error="Notification not found"),404)
+    @app.put("/api/home-properties/<property_id>/stage")
+    def change_property_stage(property_id):
+        x=request.get_json(silent=True) or {};stage=x.get("stage")
+        if stage not in ("inbox","researching","shortlisted","viewing","due_diligence","offer","purchased","declined","archived"):return jsonify(error="Choose a valid review stage"),400
+        stamp=now();actor=session.get("display_name")
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE");review=c.execute("SELECT * FROM property_reviews WHERE property_id=?",(property_id,)).fetchone()
+            if not review:return jsonify(error="Property review not found"),404
+            if review["stage"]!=stage:
+                c.execute("UPDATE property_reviews SET stage=?,updated_by_name=?,updated_at=? WHERE id=?",(stage,actor,stamp,review["id"]))
+                c.execute("INSERT INTO property_review_stage_history(id,review_id,from_stage,to_stage,changed_by_name,changed_at,note) VALUES(?,?,?,?,?,?,?)",(secrets.token_urlsafe(15),review["id"],review["stage"],stage,actor,stamp,str(x.get("note",""))[:500]))
+            result=purchase_property_payload(c,property_id)
+        return jsonify(property=result)
+    @app.put("/api/home-properties/<property_id>/checklist/<checklist_key>")
+    def update_property_checklist(property_id,checklist_key):
+        x=request.get_json(silent=True) or {};status=x.get("status");note=x.get("note","");url=x.get("source_url","")
+        if status not in ("pending","in_progress","complete","not_applicable") or not isinstance(note,str) or len(note)>1500 or not isinstance(url,str):return jsonify(error="Enter a valid checklist status, note, and source"),400
+        if url:
+            try:url=source_url(url)
+            except ValueError as exc:return jsonify(error=str(exc)),400
+        with db() as c:
+            review=c.execute("SELECT r.id FROM property_reviews r JOIN home_properties p ON p.id=r.property_id WHERE p.id=?",(property_id,)).fetchone()
+            if not review:return jsonify(error="Property review not found"),404
+            changed=c.execute("UPDATE property_review_checklist SET status=?,note=?,source_url=?,updated_by_name=?,updated_at=? WHERE review_id=? AND checklist_key=?",(status,note.strip(),url,session.get("display_name"),now(),review["id"],checklist_key)).rowcount
+            if not changed:return jsonify(error="Checklist item not found"),404
+            result=purchase_property_payload(c,property_id)
+        return jsonify(property=result)
+    @app.put("/api/home-properties/<property_id>/vote")
+    def vote_property_review(property_id):
+        x=request.get_json(silent=True) or {};score=x.get("score");rationale=x.get("rationale","")
+        if not isinstance(score,int) or isinstance(score,bool) or not 1<=score<=5 or not isinstance(rationale,str) or len(rationale)>1500:return jsonify(error="Choose a 1–5 score and a short rationale"),400
+        criteria=x.get("criteria",{})
+        if not isinstance(criteria,dict) or len(criteria)>20:return jsonify(error="Invalid vote criteria"),400
+        actor=session.get("display_name") or "Signed-in user"
+        with db() as c:
+            review=c.execute("SELECT id FROM property_reviews WHERE property_id=?",(property_id,)).fetchone()
+            if not review:return jsonify(error="Property review not found"),404
+            c.execute("INSERT INTO property_review_votes(review_id,voter_name,score,criteria_json,rationale,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(review_id,voter_name) DO UPDATE SET score=excluded.score,criteria_json=excluded.criteria_json,rationale=excluded.rationale,updated_at=excluded.updated_at",(review["id"],actor,score,json.dumps(criteria),rationale.strip(),now()))
+            avg=c.execute("SELECT AVG(score) FROM property_review_votes WHERE review_id=?",(review["id"],)).fetchone()[0]
+            priority=max(0,min(5,round(avg or 0)))
+            c.execute("UPDATE property_reviews SET priority=?,updated_by_name=?,updated_at=? WHERE id=?",(priority,actor,now(),review["id"]))
+            result=purchase_property_payload(c,property_id)
+        return jsonify(property=result)
+    @app.post("/api/home-properties/<property_id>/model-links")
+    def create_property_model_link(property_id):
+        x=request.get_json(silent=True) or {};model_id=x.get("model_id");status=x.get("status","suggested");note=x.get("note","");url=x.get("source_url","")
+        if status not in ("suggested","confirmed") or not isinstance(model_id,str) or not model_id or not isinstance(note,str) or len(note)>1000 or not isinstance(url,str):return jsonify(error="Enter a model and valid match details"),400
+        if status=="confirmed" and not url:return jsonify(error="A confirmed model match needs a source URL"),400
+        if url:
+            try:url=source_url(url)
+            except ValueError as exc:return jsonify(error=str(exc)),400
+        with db() as c:
+            prop=c.execute("SELECT id FROM home_properties WHERE id=?",(property_id,)).fetchone()
+            if not prop:return jsonify(error="Property not found"),404
+            sha,catalogue=state(c);model=next((m for m in catalogue["models"] if m.get("model_id")==model_id),None)
+            if not model:return jsonify(error="Model not found"),404
+            c.execute("INSERT OR IGNORE INTO home_property_model_links(id,property_id,model_id,builder_id,status,confidence,source_url,note,created_by_name,created_at) VALUES(?,?,?,?,?,NULL,?,?,?,?)",(secrets.token_urlsafe(15),property_id,model_id,model.get("builder_id"),status,url,note.strip(),session.get("display_name"),now()))
+            result=purchase_property_payload(c,property_id)
+        return jsonify(property=result),201
+    @app.post("/api/home-properties/<property_id>/listings")
+    def add_property_listing(property_id):
+        x=request.get_json(silent=True) or {};system=x.get("mls_system","");number=x.get("mls_number","");url=x.get("listing_url","");status=x.get("market_status","unknown")
+        if not all(isinstance(v,str) for v in (system,number,url)) or bool(system.strip())!=bool(number.strip()) or status not in ("unknown","listed","pending","sold","withdrawn","expired"):return jsonify(error="Enter a valid listing campaign"),400
+        try:url=source_url(url) if url else "";price=configurator.amount(x.get("asking_price"))
+        except ValueError as exc:return jsonify(error=str(exc)),400
+        stamp=now();actor=session.get("display_name");campaign_id=secrets.token_urlsafe(15);normalized=normalize_mls(number)
+        if number and not normalized:return jsonify(error="Enter a valid MLS number"),400
+        try:
+            with db() as c:
+                if not c.execute("SELECT 1 FROM home_properties WHERE id=?",(property_id,)).fetchone():return jsonify(error="Property not found"),404
+                snapshot={"entry_method":"manual","asking_price_cents":price,"listing_url":url}
+                c.execute("INSERT INTO listing_campaigns(id,property_id,mls_system,mls_number,mls_number_normalized,listing_url,market_status,asking_price_cents,first_seen_at,last_seen_at,source_kind,source_snapshot_json,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'manual',?,?,?,?,?)",(campaign_id,property_id,normalize_system(system),number.strip(),normalized,url,status,price,stamp,stamp,dump(snapshot),actor,stamp,actor,stamp))
+                c.execute("INSERT INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,price_cents,payload_json,content_hash,event_kind) VALUES(?,?,?,?,?,?,?,?, 'manual_entry')",(secrets.token_urlsafe(15),campaign_id,stamp,url,status,price,dump(snapshot),hashlib.sha256(dump(snapshot).encode()).hexdigest()))
+                event_id=secrets.token_urlsafe(15)
+                c.execute("INSERT INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,'listing_added',?,?)",(event_id,campaign_id,"listing-created:"+campaign_id,stamp,dump({"source":"manual"})))
+                notify_manual_listing_event(c,campaign_id,event_id)
+                result=purchase_property_payload(c,property_id)
+            return jsonify(property=result),201
+        except sqlite3.IntegrityError:return jsonify(error="That MLS system and number is already saved"),409
+    @app.put("/api/listings/<campaign_id>")
+    def update_listing_campaign(campaign_id):
+        x=request.get_json(silent=True) or {};status=x.get("market_status");price_value=x.get("asking_price");url=x.get("listing_url");note=x.get("note","")
+        if status not in ("unknown","listed","pending","sold","withdrawn","expired") or not isinstance(note,str) or len(note)>500:return jsonify(error="Choose a valid market status and note"),400
+        try:price=configurator.amount(price_value)
+        except ValueError as exc:return jsonify(error=str(exc)),400
+        if url is not None:
+            if not isinstance(url,str):return jsonify(error="Enter a valid source URL"),400
+            try:url=source_url(url) if url else ""
+            except ValueError as exc:return jsonify(error=str(exc)),400
+        stamp=now();actor=session.get("display_name")
+        with db() as c:
+            old=c.execute("SELECT * FROM listing_campaigns WHERE id=?",(campaign_id,)).fetchone()
+            if not old:return jsonify(error="Listing campaign not found"),404
+            next_url=old["listing_url"] if url is None else url
+            snapshot={"entry_method":"manual_update","asking_price_cents":price,"listing_url":next_url,"note":note.strip()}
+            material=(status!=old["market_status"] or price!=old["asking_price_cents"] or next_url!=old["listing_url"])
+            c.execute("UPDATE listing_campaigns SET market_status=?,asking_price_cents=?,listing_url=?,last_seen_at=?,source_snapshot_json=?,updated_by_name=?,updated_at=? WHERE id=?",(status,price,next_url,stamp,dump(snapshot),actor,stamp,campaign_id))
+            if material:
+                digest=hashlib.sha256(dump(snapshot).encode()).hexdigest();payload={"previous_status":old["market_status"],"previous_price_cents":old["asking_price_cents"],"market_status":status,"asking_price_cents":price,"listing_url":next_url,"note":note.strip()}
+                c.execute("INSERT OR IGNORE INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,price_cents,payload_json,content_hash,event_kind) VALUES(?,?,?,?,?,?,?,?, 'manual_update')",(secrets.token_urlsafe(15),campaign_id,stamp,next_url,status,price,dump(payload),digest))
+                event_id=secrets.token_urlsafe(15);event_kind="listing_changed"
+                c.execute("INSERT OR IGNORE INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,?,?,?)",(event_id,campaign_id,"manual-update:"+campaign_id+":"+digest,event_kind,stamp,dump(payload)))
+                notify_manual_listing_event(c,campaign_id,event_id)
+            prop_id=old["property_id"];result=purchase_property_payload(c,prop_id)
+        return jsonify(property=result)
+    @app.route("/api/home-properties/<property_id>/offers",methods=["GET","POST"])
+    def property_offers(property_id):
+        if request.method=="GET":
+            with db() as c:
+                if not c.execute("SELECT 1 FROM home_properties WHERE id=?",(property_id,)).fetchone():return jsonify(error="Property not found"),404
+                return jsonify(offers=[dict(r,history=[dict(h) for h in c.execute("SELECT from_status,to_status,changed_by_name,changed_at,note FROM purchase_offer_history WHERE offer_id=? ORDER BY changed_at",(r["id"],))]) for r in c.execute("SELECT * FROM purchase_offers WHERE property_id=? ORDER BY created_at DESC",(property_id,))])
+        x=request.get_json(silent=True) or {};status=x.get("status","draft");notes=x.get("notes","");due=x.get("response_due_at");conditions=x.get("conditions",[])
+        if status not in ("draft","submitted") or not isinstance(notes,str) or len(notes)>2000:return jsonify(error="A new offer must be draft or submitted with valid notes"),400
+        if due is not None and (not isinstance(due,str) or (due and not re.fullmatch(r"\d{4}-\d{2}-\d{2}",due))):return jsonify(error="Enter the response deadline as YYYY-MM-DD"),400
+        if not isinstance(conditions,list) or len(conditions)>30 or any(not isinstance(item,str) or len(item)>250 for item in conditions):return jsonify(error="Enter up to 30 offer conditions"),400
+        try:amount=configurator.amount(x.get("amount"))
+        except ValueError as exc:return jsonify(error=str(exc)),400
+        oid=secrets.token_urlsafe(15);stamp=now();actor=session.get("display_name")
+        with db() as c:
+            if not c.execute("SELECT 1 FROM home_properties WHERE id=?",(property_id,)).fetchone():return jsonify(error="Property not found"),404
+            campaign=x.get("campaign_id")
+            if campaign and not c.execute("SELECT 1 FROM listing_campaigns WHERE id=? AND property_id=?",(campaign,property_id)).fetchone():return jsonify(error="Listing campaign does not belong to this property"),400
+            submitted=stamp if status=="submitted" else None
+            c.execute("INSERT INTO purchase_offers(id,property_id,campaign_id,status,amount_cents,submitted_at,response_due_at,conditions_json,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",(oid,property_id,campaign,status,amount,submitted,due or None,json.dumps(conditions),notes.strip(),actor,stamp,actor,stamp))
+            c.execute("INSERT INTO purchase_offer_history(id,offer_id,from_status,to_status,changed_by_name,changed_at,note) VALUES(?, ?,NULL,?,?,?,?)",(secrets.token_urlsafe(12),oid,status,actor,stamp,"Offer created"))
+        return jsonify(offer={"id":oid,"status":status,"amount_cents":amount}),201
+    @app.put("/api/offers/<offer_id>")
+    def update_offer(offer_id):
+        x=request.get_json(silent=True) or {};allowed={"draft":{"submitted","withdrawn"},"submitted":{"countered","accepted","declined","withdrawn","expired"},"countered":{"submitted","accepted","declined","withdrawn","expired"},"accepted":{"closed","withdrawn"},"declined":set(),"withdrawn":set(),"expired":set(),"closed":set()}
+        with db() as c:
+            old=c.execute("SELECT * FROM purchase_offers WHERE id=?",(offer_id,)).fetchone()
+            if not old:return jsonify(error="Offer not found"),404
+            status=x.get("status",old["status"])
+            if status!=old["status"] and status not in allowed.get(old["status"],set()):return jsonify(error=f"Cannot move offer from {old['status']} to {status}"),409
+            notes=x.get("notes",old["notes"]);due=x.get("response_due_at",old["response_due_at"]);conditions=x.get("conditions",json.loads(old["conditions_json"]))
+            if not isinstance(notes,str) or len(notes)>2000:return jsonify(error="Offer notes are too long"),400
+            if due is not None and (not isinstance(due,str) or (due and not re.fullmatch(r"\d{4}-\d{2}-\d{2}",due))):return jsonify(error="Enter the response deadline as YYYY-MM-DD"),400
+            if not isinstance(conditions,list) or len(conditions)>30 or any(not isinstance(item,str) or len(item)>250 for item in conditions):return jsonify(error="Enter up to 30 offer conditions"),400
+            amount=old["amount_cents"]
+            if "amount" in x:
+                try:amount=configurator.amount(x.get("amount"))
+                except ValueError as exc:return jsonify(error=str(exc)),400
+            stamp=now();actor=session.get("display_name")
+            c.execute("UPDATE purchase_offers SET status=?,amount_cents=?,response_due_at=?,conditions_json=?,notes=?,updated_by_name=?,updated_at=? WHERE id=?",(status,amount,due,json.dumps(conditions),notes.strip(),actor,stamp,offer_id))
+            if status!=old["status"]:c.execute("INSERT INTO purchase_offer_history(id,offer_id,from_status,to_status,changed_by_name,changed_at,note) VALUES(?,?,?,?,?,?,?)",(secrets.token_urlsafe(12),offer_id,old["status"],status,actor,stamp,str(x.get("note",""))[:500]))
+            return jsonify(offer=dict(c.execute("SELECT * FROM purchase_offers WHERE id=?",(offer_id,)).fetchone()))
+    def build_project_payload(c,project_id):
+        row=c.execute("SELECT * FROM build_projects WHERE id=?",(project_id,)).fetchone()
+        if not row:return None
+        result=dict(row)
+        result["configurations"]=[configurator.load(c,x[0]) for x in c.execute("SELECT config_id FROM build_project_configurations WHERE project_id=? ORDER BY created_at",(project_id,))]
+        result["contacts"]=contacts_payload(c,"build_project",project_id)
+        result["comments"]=list_comment_payloads(c,"build_project",project_id)
+        result["evidence"]=[dict(x) for x in c.execute("SELECT * FROM home_purchase_evidence WHERE entity_type='build_project' AND entity_id=? ORDER BY created_at DESC",(project_id,))]
+        result["costs"]=[dict(x) for x in c.execute("SELECT * FROM purchase_cost_items WHERE build_project_id=? ORDER BY category,label",(project_id,))]
+        result["known_subtotal_cents"]=sum(x["amount_cents"] or 0 for x in result["costs"] if x["status"]=="known")
+        result["estimated_subtotal_cents"]=sum(x["amount_cents"] or 0 for x in result["costs"] if x["status"]=="estimated")
+        result["unresolved_cost_count"]=sum(x["status"]=="unknown" for x in result["costs"])
+        return result
+    @app.route("/api/build-projects",methods=["GET","POST"])
+    def build_projects_api():
+        if request.method=="GET":
+            with db() as c:
+                projects=[]
+                for row in c.execute("SELECT * FROM build_projects ORDER BY updated_at DESC,id"):
+                    item=dict(row);item["configuration_count"]=c.execute("SELECT COUNT(*) FROM build_project_configurations WHERE project_id=?",(item["id"],)).fetchone()[0];projects.append(item)
+            return jsonify(projects=projects)
+        x=request.get_json(silent=True) or {};model_id=x.get("model_id");name=x.get("name","")
+        if not isinstance(model_id,str) or not model_id:return jsonify(error="Choose a home model"),400
+        if not isinstance(name,str) or len(name)>160:return jsonify(error="Enter a project name up to 160 characters"),400
+        with db() as c:
+            _,catalogue=state(c);model=next((m for m in catalogue["models"] if m.get("model_id")==model_id),None)
+            if not model:return jsonify(error="That model is no longer in the active catalogue"),404
+            actor=session.get("display_name");stamp=now();project_id=secrets.token_urlsafe(15);label=name.strip() or (model.get("name","New build")+" project")
+            c.execute("INSERT INTO build_projects(id,name,model_id,builder_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?)",(project_id,label,model_id,model.get("builder_id",""),actor,stamp,actor,stamp))
+            result=dict(c.execute("SELECT * FROM build_projects WHERE id=?",(project_id,)).fetchone())
+        return jsonify(project=result),201
+    @app.get("/api/build-projects/<project_id>")
+    def get_build_project(project_id):
+        with db() as c:result=build_project_payload(c,project_id)
+        return jsonify(project=result) if result else (jsonify(error="Build project not found"),404)
+    @app.put("/api/build-projects/<project_id>")
+    def update_build_project(project_id):
+        x=request.get_json(silent=True) or {};allowed=("researching","quoting","design","contract","construction","possession","complete","paused","declined")
+        stage=x.get("stage");name=x.get("name");notes=x.get("notes");target=x.get("target_move_date")
+        if stage is not None and stage not in allowed:return jsonify(error="Choose a valid build stage"),400
+        if name is not None and (not isinstance(name,str) or not name.strip() or len(name)>160):return jsonify(error="Enter a project name up to 160 characters"),400
+        if notes is not None and (not isinstance(notes,str) or len(notes)>4000):return jsonify(error="Project notes are too long"),400
+        if target is not None and (not isinstance(target,str) or len(target)>10 or (target and not re.fullmatch(r"\d{4}-\d{2}-\d{2}",target))):return jsonify(error="Enter a target date as YYYY-MM-DD"),400
+        actor=session.get("display_name");stamp=now()
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE");old=c.execute("SELECT * FROM build_projects WHERE id=?",(project_id,)).fetchone()
+            if not old:return jsonify(error="Build project not found"),404
+            next_stage=stage or old["stage"]
+            if next_stage!=old["stage"]:
+                c.execute("INSERT INTO build_project_stage_history(id,project_id,from_stage,to_stage,changed_by_name,changed_at,note) VALUES(?,?,?,?,?,?,?)",(secrets.token_urlsafe(15),project_id,old["stage"],next_stage,actor,stamp,str(x.get("stage_note",""))[:500]))
+            c.execute("UPDATE build_projects SET name=?,stage=?,target_move_date=?,notes=?,updated_by_name=?,updated_at=? WHERE id=?",(name.strip() if name is not None else old["name"],next_stage,target if target is not None else old["target_move_date"],notes if notes is not None else old["notes"],actor,stamp,project_id))
+            result=build_project_payload(c,project_id)
+        return jsonify(project=result)
+    @app.post("/api/build-projects/<project_id>/configurations")
+    def attach_build_configuration(project_id):
+        x=request.get_json(silent=True) or {};config_id=x.get("config_id")
+        if not isinstance(config_id,str) or not config_id:return jsonify(error="Choose a saved configuration"),400
+        with db() as c:
+            project=c.execute("SELECT * FROM build_projects WHERE id=?",(project_id,)).fetchone()
+            if not project:return jsonify(error="Build project not found"),404
+            config=c.execute("SELECT * FROM c_config WHERE id=?",(config_id,)).fetchone()
+            if not config:return jsonify(error="Saved configuration not found"),404
+            snap=json.loads(config["snapshot"])
+            if snap.get("record_id")!="model:"+project["model_id"]:return jsonify(error="A build project can only include configurations for its selected model"),409
+            c.execute("INSERT OR IGNORE INTO build_project_configurations(project_id,config_id,created_by_name,created_at) VALUES(?,?,?,?)",(project_id,config_id,session.get("display_name"),now()))
+            result=build_project_payload(c,project_id)
+        return jsonify(project=result)
+    def save_purchase_cost(c,entity_type,entity_id,x):
+        if entity_type=="build_project":
+            entity=c.execute("SELECT 1 FROM build_projects WHERE id=?",(entity_id,)).fetchone();prop_id=None;project_id=entity_id
+        else:
+            entity=c.execute("SELECT 1 FROM home_properties WHERE id=?",(entity_id,)).fetchone();prop_id=entity_id;project_id=None
+        if not entity:return None
+        category=x.get("category","Other");label=x.get("label");basis=x.get("basis","user_entered");status=x.get("status","unknown");note=x.get("note","");url=x.get("source_url","")
+        if not isinstance(category,str) or not category.strip() or len(category)>100 or not isinstance(label,str) or not label.strip() or len(label)>200:return False
+        if basis not in ("asking","quoted","sold","estimated","user_entered") or status not in ("known","estimated","unknown","not_applicable"):return False
+        if not isinstance(note,str) or len(note)>2000 or not isinstance(url,str):return False
+        if url:
+            try:url=source_url(url)
+            except ValueError:return False
+        try:amount_cents=configurator.amount(x.get("amount"))
+        except ValueError:return False
+        if status in ("unknown","not_applicable"):amount_cents=None
+        cost_id=secrets.token_urlsafe(15)
+        c.execute("INSERT INTO purchase_cost_items(id,property_id,build_project_id,category,label,amount_cents,basis,status,source_url,note,created_by_name,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(cost_id,prop_id,project_id,category.strip(),label.strip(),amount_cents,basis,status,url,note,session.get("display_name"),now()))
+        return cost_id
+    @app.post("/api/build-projects/<project_id>/costs")
+    def add_build_cost(project_id):
+        x=request.get_json(silent=True) or {}
+        with db() as c:
+            cost_id=save_purchase_cost(c,"build_project",project_id,x)
+            if cost_id is None:return jsonify(error="Build project not found"),404
+            if not cost_id:return jsonify(error="Enter a valid cost label, basis, status, amount, and source"),400
+            result=build_project_payload(c,project_id)
+        return jsonify(project=result,cost_id=cost_id),201
+    @app.post("/api/home-properties/<property_id>/costs")
+    def add_property_cost(property_id):
+        x=request.get_json(silent=True) or {}
+        with db() as c:
+            cost_id=save_purchase_cost(c,"home_property",property_id,x)
+            if cost_id is None:return jsonify(error="Property not found"),404
+            if not cost_id:return jsonify(error="Enter a valid cost label, basis, status, amount, and source"),400
+            result=purchase_property_payload(c,property_id)
+        return jsonify(property=result,cost_id=cost_id),201
     def save_contact_entities(c,contact_id,entities,sha,d):
         for kind,eid in entities:
             if not valid_comment_target(c,sha,d,kind,eid):raise ValueError("A linked builder, model, or property could not be found")
         c.execute("DELETE FROM contact_entities WHERE contact_id=?",(contact_id,))
-        c.executemany("INSERT INTO contact_entities(contact_id,entity_type,entity_id) VALUES(?,?,?)",[(contact_id,kind,eid) for kind,eid in entities])
+        c.execute("DELETE FROM purchase_contact_links WHERE contact_id=?",(contact_id,))
+        legacy=[(contact_id,kind,eid) for kind,eid in entities if kind in ("builder","model","property")]
+        purchase=[(contact_id,kind,eid,now()) for kind,eid in entities if kind in ("home_property","listing","build_project","offer")]
+        c.executemany("INSERT INTO contact_entities(contact_id,entity_type,entity_id) VALUES(?,?,?)",legacy)
+        c.executemany("INSERT INTO purchase_contact_links(contact_id,entity_type,entity_id,created_at) VALUES(?,?,?,?)",purchase)
     def save_contact_links(c,contact_id,links):
         c.execute("DELETE FROM contact_links WHERE contact_id=?",(contact_id,))
         c.executemany("INSERT INTO contact_links(contact_id,category,label,url) VALUES(?,?,?,?)",[(contact_id,category,label,url) for category,label,url in links])
@@ -597,7 +1196,7 @@ def create_app(config=None):
     def get_contacts():
         entity_type=request.args.get("entity_type");entity_id=request.args.get("entity_id")
         if bool(entity_type)!=bool(entity_id):return jsonify(error="Choose both a link type and id"),400
-        if entity_type and entity_type not in ("builder","model","property"):return jsonify(error="Contacts can be linked to builders, models, or properties"),400
+        if entity_type and entity_type not in ("builder","model","property","home_property","listing","build_project","offer"):return jsonify(error="Choose a valid contact link type"),400
         with db() as c:
             if entity_type:
                 sha,d=state(c)
@@ -927,7 +1526,7 @@ def create_app(config=None):
     @app.get("/api/comments")
     def get_comments():
         entity_type=request.args.get("entity_type","");entity_id=request.args.get("entity_id","")
-        if entity_type not in ("model","builder","record","property","community","contact") or not entity_id:return jsonify(error="Choose a valid comment location"),400
+        if entity_type not in ("model","builder","record","property","community","contact","home_property","listing","property_review","build_project","offer") or not entity_id:return jsonify(error="Choose a valid comment location"),400
         with db() as c:
             sha,d=state(c)
             if not valid_comment_target(c,sha,d,entity_type,entity_id):return jsonify(error="Comment location not found"),404
@@ -939,7 +1538,7 @@ def create_app(config=None):
         contact_id=request.form.get("contact_id","").strip()
         if entity_type=="contact":contact_id=entity_id
         files=[f for f in request.files.getlist("files") if f and f.filename]
-        if entity_type not in ("model","builder","record","property","community","contact") or not entity_id:return jsonify(error="Choose a valid comment location"),400
+        if entity_type not in ("model","builder","record","property","community","contact","home_property","listing","property_review","build_project","offer") or not entity_id:return jsonify(error="Choose a valid comment location"),400
         if len(body)>5000:return jsonify(error="Comments must be 5,000 characters or less"),400
         if not body and not files:return jsonify(error="Write a comment or attach a file"),400
         if len(contact_id)>500:return jsonify(error="Invalid contact link"),400

@@ -5,3 +5,4 @@ __pycache__/
 .harness/design-evidence/
 .harness/design-review.json
 .harness/production-sync/
+.harness/product-plan/

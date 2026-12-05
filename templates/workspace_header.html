@@ -1,5 +1,5 @@
 {% set active_view = initial_view|default("planner") %}
-{% set section = {"builder-detail": "builders", "model-detail": "models", "property-detail": "lots"}.get(active_view, active_view) %}
+{% set section = {"builder-detail": "builders", "model-detail": "models", "property-detail": "lots", "home-property-detail": "homes-for-sale", "build-project-detail": "build-new"}.get(active_view, active_view) %}
 {% macro icon(name) -%}
 <svg class="workspace-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
   {% if name == "home" %}<path d="m3 10 9-7 9 7M5.5 9v12h13V9M10 21v-7h4v7"/>
@@ -21,15 +21,15 @@
       <span class="workspace-tagline">A private home research platform<br>for your family</span>
     </a>
     <nav class="workspace-nav" aria-label="Workspace">
-      {% for key, href, label in [("explore", "/", "Explore"), ("builders", "/builders", "Builders"), ("models", "/models", "Models"), ("favorites", "/favorites", "Favorites"), ("compare", "/compare", "Compare")] %}
+      {% for key, href, label in [("explore", "/", "Overview"), ("build-new", "/build-new", "Build new"), ("homes-for-sale", "/homes-for-sale", "Homes for sale"), ("compare", "/compare", "Compare")] %}
       <a href="{{ href }}"{% if section == key %} aria-current="{% if section == active_view %}page{% else %}location{% endif %}"{% endif %}>
         {{ icon(key) }}<span>{{ label }}</span>{% if key == "compare" and active_view != "planner" %}<span id="compare-count">0</span>{% endif %}
       </a>
       {% endfor %}
       <details class="workspace-more">
-        <summary{% if section in ["community", "lots", "research", "records", "planner", "contacts"] %} class="workspace-current"{% endif %}>{{ icon("more") }}<span class="visually-hidden">More pages</span></summary>
+        <summary{% if section in ["community", "lots", "research", "records", "planner", "contacts", "builders", "models", "favorites"] %} class="workspace-current"{% endif %}>{{ icon("more") }}<span>More</span></summary>
         <div class="workspace-more-links">
-          {% for key, href, label in [("contacts", "/contacts", "Contacts"), ("planner", "/configure", "Move-in planner"), ("community", "/community", "Community"), ("lots", "/lots", "Lots and addresses"), ("records", "/records", "Catalogue records"), ("research", "/research", "Research and imports")] %}
+          {% for key, href, label in [("builders", "/builders", "Builders"), ("models", "/models", "Models"), ("favorites", "/favorites", "Favorites"), ("contacts", "/contacts", "Contacts"), ("planner", "/configure", "Move-in planner"), ("community", "/community", "Community"), ("lots", "/lots", "Lots and addresses"), ("records", "/records", "Catalogue records"), ("research", "/research", "Research and imports")] %}
           <a href="{{ href }}"{% if section == key %} aria-current="{% if section == active_view %}page{% else %}location{% endif %}"{% endif %}>{{ label }}</a>
           {% endfor %}
         </div>

@@ -1,0 +1,47 @@
+{
+  "plan_id": "harmony-dual-home-paths",
+  "phase_id": "P1",
+  "completed_at": "2026-12-05T21:34:44Z",
+  "migration": "Additive schema v1 created during app initialization. No existing tables were renamed or dropped.",
+  "tables": [
+    "home_properties",
+    "home_property_model_links",
+    "listing_campaigns",
+    "listing_observations",
+    "property_reviews",
+    "property_review_stage_history",
+    "build_projects",
+    "build_project_configurations",
+    "purchase_offers",
+    "purchase_cost_items",
+    "listing_watch_rules",
+    "listing_events",
+    "listing_notifications",
+    "listing_source_health",
+    "home_purchase_evidence",
+    "purchase_contact_links",
+    "app_schema_migrations"
+  ],
+  "preservation_test": "Legacy contact/comment/config rows persisted after the new tables were removed and the additive schema booted again. Household property, listing campaign, review, and build project persisted across two different catalogue imports.",
+  "relationships_test": "Property comments and linked contacts worked through existing APIs; contact and comment links resolve against stable app-owned property ids.",
+  "identity_and_idempotency": "MLS number uniqueness is scoped by MLS system; same-system campaign collisions and duplicate source event/observation hashes are rejected; similar addresses remain separate records.",
+  "test_command": "PYTHONPATH=/tmp/harmony-plan-deps python -m unittest discover -q",
+  "tests_passed": 34,
+  "checks": [
+    "python -m py_compile app.py configurator.py listing_identity.py harness/run.py harness/plan_gate.py harness/plan_reviewer.py",
+    "node --check static/app.js",
+    "node --check static/configurator.js",
+    "git diff --check",
+    "node --check static/home_purchase.js",
+    "node --check static/app.js",
+    "python -m py_compile app.py harness/plan_gate.py harness/uat_home_purchase.py",
+    "PYTHONPATH=/tmp/harmony-plan-deps python harness/uat_home_purchase.py"
+  ],
+  "checks_passed": true,
+  "production_mutations": false,
+  "data_references": [
+    "harness/HOME-PURCHASE-DATA-MIGRATION.md",
+    "harness/LISTING-SOURCE-DECISION.md",
+    "harness/reports/product-plan-P0-verification.json"
+  ]
+}

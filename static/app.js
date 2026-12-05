@@ -86,7 +86,7 @@ function commentPanel(entityType,entityId){
  const list=el("div",undefined,"comment-list");list.setAttribute("aria-live","polite");
  const status=el("p","Loading comments…","comment-status muted");status.setAttribute("role","status");
  const form=el("form",undefined,"comment-compose"),body=el("textarea",undefined,"form-control"),contactPicker=contactSelect(entityType==="contact"?entityId:""),files=el("input",undefined,"form-control comment-files"),fileLabel=el("label","Attach files or pictures (PDF, PNG, JPEG, WebP; up to five, 20 MB each)","form-label"),fileSummary=el("span","No attachments selected","muted"),submit=el("button","Post comment","btn btn-primary");
- if(entityType==="contact")contactPicker.wrap.hidden=true;const targetLabel=entityType==="contact"?"contact":entityType==="builder"?"builder":entityType==="property"?"property":entityType==="community"?"community":"home model";body.rows=3;body.maxLength=5000;body.placeholder="Add a note about this "+targetLabel+"…";body.setAttribute("aria-label","Write a shared comment about this "+targetLabel);
+ if(entityType==="contact")contactPicker.wrap.hidden=true;const targetLabel=entityType==="contact"?"contact":entityType==="builder"?"builder":entityType==="property"||entityType==="home_property"?"property":entityType==="build_project"?"build project":entityType==="listing"?"listing":entityType==="offer"?"offer":entityType==="community"?"community":"home model";body.rows=3;body.maxLength=5000;body.placeholder="Add a note about this "+targetLabel+"…";body.setAttribute("aria-label","Write a shared comment about this "+targetLabel);
  files.type="file";files.multiple=true;files.accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp";files.setAttribute("aria-label","Choose files or pictures to attach");
  fileLabel.htmlFor="comment-files-"+entityType+"-"+entityId;files.id=fileLabel.htmlFor;fileLabel.append(files);
  files.addEventListener("change",()=>{const picked=[...files.files];const tooLarge=picked.find(file=>file.size>20*1024*1024);if(picked.length>5||tooLarge){files.value="";fileSummary.textContent=picked.length>5?"Choose no more than five files.":"Each file must be 20 MB or smaller.";return}fileSummary.textContent=picked.length?picked.map(file=>file.name).join(", "):"No attachments selected"});
@@ -97,22 +97,29 @@ function commentPanel(entityType,entityId){
  form.append(body,contactPicker.wrap,fileLabel,fileSummary,submit);form.onsubmit=async event=>{event.preventDefault();const selectedFiles=[...files.files];if(selectedFiles.length>5){status.textContent="Choose no more than five files.";return}submit.disabled=true;status.textContent="Posting comment…";try{const payload=new FormData();payload.set("entity_type",entityType);payload.set("entity_id",entityId);payload.set("body",body.value);payload.set("contact_id",contactPicker.select.value);for(const file of selectedFiles)payload.append("files",file);const result=await api("/api/comments",{method:"POST",body:payload});rememberComment(result.comment);render();form.reset();fileSummary.textContent="No attachments selected";status.textContent="Comment posted."}catch(error){status.textContent=error.message}finally{submit.disabled=false}};
  panel.append(heading,list,status,form);render();status.textContent=(data.comments||[]).some(c=>c.entity_type===entityType&&c.entity_id===entityId)?"Comments are up to date.":"No comments yet.";const timer=setInterval(()=>{if(!panel.isConnected){clearInterval(timer);if(commentTimers.get(targetKey)===timer)commentTimers.delete(targetKey);return}if(!document.hidden)refresh(true)},8000);commentTimers.set(targetKey,timer);return panel
 }
+function buildProjectActions(modelId){const box=el("section",undefined,"panel model-build-actions"),head=el("div",undefined,"contact-panel-head");head.append(el("h3","Build this model"),el("span","Private family planning","muted"));box.append(head);const projectList=el("div",undefined,"model-project-links muted");projectList.textContent="Checking saved build projects…";api("/api/build-projects").then(({projects})=>{const matches=projects.filter(p=>p.model_id===modelId);projectList.replaceChildren();for(const project of matches)projectList.append(homeLink("/builds/"+encodeURIComponent(project.id),project.name+" · "+project.stage));if(!matches.length)projectList.append(el("span","No saved project for this model yet."))}).catch(()=>{projectList.textContent="Saved build projects could not be loaded."});box.append(projectList);const status=el("span",undefined,"muted");const start=button("Start a build project",async()=>{start.disabled=true;status.textContent="Creating project…";try{const result=await api("/api/build-projects",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model_id:modelId})});location.href="/builds/"+encodeURIComponent(result.project.id)}catch(error){status.textContent=error.message;start.disabled=false}},"btn btn-primary");box.append(start,status);return box}
 function changeView(view) {
- const modelWorkspace = view === "explore" || view === "models";
- const activeSection = modelWorkspace ? "home" : view === "records" ? "explore" : view;
- document.body.classList.toggle("home-active", modelWorkspace);
+ const overview = view === "explore";
+ const modelWorkspace = view === "models";
+ const activeSection = overview || modelWorkspace ? "home" : view === "records" ? "explore" : view;
+ document.body.classList.toggle("home-active", overview || modelWorkspace);
+ document.body.classList.toggle("overview-active", overview);
  document.querySelectorAll("main > section").forEach(section => section.hidden = section.id !== activeSection);
+ if ($("overview-intro")) $("overview-intro").hidden = !overview;
+ if ($("model-explorer")) $("model-explorer").hidden = !modelWorkspace;
  if (modelWorkspace) renderHome();
  if (view === "compare") renderCompare();
+ if (view === "compare" && window.renderPurchaseView) window.renderPurchaseView("compare");
  if (view === "favorites") renderFavorites();
  if (view === "contacts") renderContacts();
  if (view === "records" && table) requestAnimationFrame(() => table.redraw(true));
  if (view === "builder-detail") renderBuilderDetail(entityId);
  if (view === "model-detail") {
   renderModelDetail(entityId);
-  $("model-detail-content").append(preferenceEditor(entityId),contactEntityPanel("model",entityId),commentPanel("model",entityId));
+  $("model-detail-content").append(preferenceEditor(entityId),buildProjectActions(entityId),contactEntityPanel("model",entityId),commentPanel("model",entityId));
  }
  if (view === "property-detail") {renderPropertyDetail(entityId);$("property-detail-content").append(contactEntityPanel("property",entityId),commentPanel("property",entityId));}
+ if (["build-new","homes-for-sale","home-property-detail","build-project-detail"].includes(view) && window.renderPurchaseView) window.renderPurchaseView(view,entityId);
 }
 function modelImageCandidates(modelId){const related=(data?.rows||[]).filter(r=>r.model_id===modelId).flatMap(r=>r.documents||[]),docs=[...docsFor("model",modelId),...related],candidates=[],seen=new Set(),exterior=/\b(exterior|elevation|fa[cç]ade|outside|front)\b/i;for(const d of docs){if(!["photo","showhome_photo","rendering","image"].includes(d.kind))continue;const priority=exterior.test(d.title||"")?2:d.kind==="rendering"?1:0;for(const src of [d.asset_sha?"/media/"+d.asset_sha:null,d.url]){if(!src||seen.has(src))continue;seen.add(src);candidates.push({src,title:d.title||"",kind:d.kind,priority})}}candidates.sort((a,b)=>b.priority-a.priority);return candidates}
 function thumb(r,cls){const candidates=r.model_id?modelImageCandidates(r.model_id):[];if(r.photo&&!candidates.some(item=>item.src===r.photo))candidates.push({src:r.photo,title:r.model||"",kind:"photo",priority:0});if(!candidates.length)return el("div",r.category==="Model"?"Exterior image not linked yet":"No verified photo link","empty-photo");const img=el("img");let current=0;const useCandidate=index=>{current=index;const item=candidates[index];img.alt=r.model+": "+(item.title||"representative home image");img.title=item.title||"Representative model image";img.src=item.src};img.loading="lazy";img.referrerPolicy="strict-origin";img.className=cls||"";img.onerror=()=>{if(current+1<candidates.length)useCandidate(current+1);else img.replaceWith(el("div",r.category==="Model"?"No available model image — use source links":"Image unavailable — use source links","empty-photo"))};useCandidate(0);return img}

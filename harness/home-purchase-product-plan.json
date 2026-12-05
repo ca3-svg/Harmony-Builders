@@ -1,0 +1,1026 @@
+{
+  "plan_id": "harmony-dual-home-paths",
+  "title": "Harmony build-new and existing-home purchase workflows",
+  "schema_version": 1,
+  "created_at": "2026-12-05",
+  "baseline_commit": "150d37b",
+  "implementation_status": "in_progress_external_source_blocker",
+  "work_mode": "local-first; preserve current production data; no deployment until separately requested",
+  "product_goal": "Support two complete, clearly separated family home journeys: plan and price a new build from a reusable model, or discover and investigate a specific existing property through purchase. Keep shared research, contacts, comments, evidence, and comparison connected without turning the homepage into a data wall.",
+  "external_reference_sources": [
+    {
+      "url": "https://www.realtor.ca/mls/",
+      "purpose": "Consumer lookup by city, neighbourhood, address, or MLS® number; use a direct listing URL when available."
+    },
+    {
+      "url": "https://ddfapi-docs.realtor.ca/",
+      "purpose": "Official REALTOR.ca DDF API documentation; use in Phase 0 to verify eligibility, listing fields, link behavior, and use/retention permissions before feed integration."
+    },
+    {
+      "url": "https://www.creb.com/Consumer_Hub/Listings/",
+      "purpose": "Local consumer context for Calgary area listing discovery; verify whether the consumer page links active searches to REALTOR.ca."
+    }
+  ],
+  "repo_baseline": {
+    "current_catalogue": "Versioned imported JSON is projected into relational SQLite tables. r_builder, r_model, r_property, r_record, r_fact, and r_document are keyed by catalogue version.",
+    "current_property_caveat": "r_property is a catalogue projection derived from available records; it is not yet a durable property identity suitable for a family purchase history across catalogue imports or multiple listing campaigns.",
+    "current_mls_caveat": "The relational field registry already contains an optional text field named mls. Treat this as legacy/source data to migrate or map; do not create a competing generic mls field. Add listing-specific normalized MLS identity and URL fields in app-owned tables.",
+    "current_build_costs": "configurator.py persists c_config/c_line/c_revision configurations against catalogue record snapshots. Preserve existing Move-in Planner behavior and migrate by extension, not by replacing or invalidating saved configurations.",
+    "current_shared_features": "contacts, contact_entities, comment_contacts, comments, comment_attachments, model_preferences, and research documents already exist. Extend their target relationships carefully and retain existing records.",
+    "current_navigation": "Explore, Builders, Models, Favorites, and Compare are prominent; Contacts, Move-in Planner, Community, Lots and addresses, Catalogue records, and Research are grouped in More.",
+    "current_uncommitted_work": "Do not overwrite or include unrelated contact-card changes already present in the worktree when this plan is executed. Inspect git status before implementation."
+  },
+  "product_principles": [
+    "A model is a reusable plan; a property is one physical home at an address; a listing is one time-bounded sale campaign for a property; a build project is this family's specific plan to build a model.",
+    "A physical property may have zero, one, or an uncertain model match. Model/build information must never be presented as confirmed property fact without property-level evidence.",
+    "A property's identity and investigation survive listing expiry, relisting, status changes, and catalogue imports.",
+    "A build project's choices never modify the shared model definition.",
+    "Every material price, specification, status, photo, and model match retains its source, observed time, and confidence or verification state.",
+    "Unknown information remains visibly unknown. It is not silently scored as zero, confirmed absent, or complete.",
+    "Keep overview screens summary-first. Put detailed evidence, costs, history, and configuration behind a focused detail view or disclosure."
+  ],
+  "architecture_decisions": [
+    {
+      "id": "ADR-001",
+      "decision": "Keep separate Build New and Homes for Sale workflows over shared reference entities.",
+      "rationale": "The two paths share builders, models, community, contacts, evidence, comments, and comparison but have different lifecycle stages and cost logic.",
+      "rejected": [
+        "One universal form with all fields for both paths",
+        "Separate databases with duplicated contacts and comments"
+      ],
+      "validation": "Users can start either path from the overview without seeing irrelevant fields from the other path."
+    },
+    {
+      "id": "ADR-002",
+      "decision": "Add durable app-owned property, listing, review, build-project, and alert records; do not store lifecycle state only in imported catalogue JSON or versioned r_property rows.",
+      "rationale": "Imported catalogues are replaceable snapshots; household decisions and listing history are durable user data.",
+      "rejected": [
+        "Mutate imported catalogue payloads to track offers",
+        "Use MLS number or address as the only internal primary key"
+      ],
+      "validation": "Re-importing a catalogue preserves active reviews, comments, contacts, cost records, and property-to-catalogue crosswalks."
+    },
+    {
+      "id": "ADR-003",
+      "decision": "Treat MLS® number as a listing identifier scoped by its MLS system/board and retain a direct public listing URL.",
+      "rationale": "MLS number is highly useful for lookup, but is not a permanent physical-property identifier and may change on relisting or differ by source context.",
+      "validation": "A source-specific listing ID plus MLS system prevents accidental merges; address and MLS number remain searchable."
+    },
+    {
+      "id": "ADR-004",
+      "decision": "Use authorized feeds or user-provided source links for automated discovery. Do not scrape public sites unless written permissions and applicable terms explicitly allow it.",
+      "rationale": "Listing facts, photos, agent details, refresh frequency, and redistribution rights vary by source. The official REALTOR.ca DDF API access and permitted consumer use must be confirmed in Phase 0.",
+      "fallback": "If an authorized feed is unavailable, ship manual listing capture and link-out first; evaluate user-configured REALTOR saved-search email ingestion only as an explicit, opt-in integration with consent and robust parsing review.",
+      "validation": "Source adapter has a recorded authorization decision, allowed fields, allowed retention, photo rules, rate limits, and attribution rules before production polling."
+    },
+    {
+      "id": "ADR-005",
+      "decision": "Separate external market status, household review stage, and offer/transaction status.",
+      "rationale": "A listing can be active while the family has not reviewed it; a property review may remain useful after a listing expires; an offer can fail while the listing remains active.",
+      "validation": "No UI or API derives household stage solely from a feed's listing status."
+    },
+    {
+      "id": "ADR-006",
+      "decision": "Use separate scoring contexts for model/build fit and existing-property purchase fit, with explainable criteria and a visible data-coverage measure.",
+      "rationale": "New-build options and existing-home condition/location/cost are not interchangeable; missing fields can otherwise distort rankings.",
+      "validation": "A score shows its inputs, family votes/weights, missing-data coverage, and last update; unknown values do not silently improve or penalize a candidate."
+    }
+  ],
+  "entity_model": {
+    "entities": [
+      {
+        "name": "community",
+        "identity": "stable app/catalogue community ID",
+        "purpose": "Shared location context, services, and search scope."
+      },
+      {
+        "name": "builder",
+        "identity": "stable builder ID",
+        "purpose": "Builder profile, models, contacts, and source documents."
+      },
+      {
+        "name": "model",
+        "identity": "stable builder model ID",
+        "purpose": "Reusable plan specifications, gallery, source-backed description, and builder relationship."
+      },
+      {
+        "name": "build_project",
+        "identity": "app-generated immutable ID",
+        "purpose": "Family-specific decision to pursue a model, with selected lot when applicable, configuration, quotes, contacts, comments, stage history, and cost summary."
+      },
+      {
+        "name": "property",
+        "identity": "app-generated durable ID; address/parcel is a match key, not the sole primary key",
+        "purpose": "Physical home/address, canonicalized address, community, optional builder/model match, and property-level evidence."
+      },
+      {
+        "name": "listing",
+        "identity": "app-generated ID plus source-system/source-listing ID; MLS system + MLS number is a secondary external key",
+        "purpose": "A dated sale campaign, its current asking price/status/photos/source URLs, and observed change history. Multiple listings can refer to one property."
+      },
+      {
+        "name": "property_review",
+        "identity": "app-generated ID",
+        "purpose": "Family investigation and decision pipeline for a physical property, linked to one or more listings over time."
+      },
+      {
+        "name": "offer",
+        "identity": "app-generated ID",
+        "purpose": "A specific proposed purchase and its conditions, dates, counteroffers, and outcome, separate from listing market status."
+      },
+      {
+        "name": "cost_item",
+        "identity": "app-generated ID within a build project, property review, or offer",
+        "purpose": "Itemized known, estimated, quoted, or unknown cost with amount, currency, source, confidence, and inclusion/exclusion basis."
+      },
+      {
+        "name": "watch_rule",
+        "identity": "app-generated ID",
+        "purpose": "User-approved search criteria, source, monitoring status, last successful check, and notification settings."
+      },
+      {
+        "name": "listing_event",
+        "identity": "idempotency key per source event",
+        "purpose": "New listing, price/status change, relisting, or source availability event; retained for audit and notification deduplication."
+      },
+      {
+        "name": "notification",
+        "identity": "app-generated ID; unique on rule/event/recipient/channel",
+        "purpose": "In-app alert state, read/dismissed time, destination, and optional delivery state."
+      },
+      {
+        "name": "evidence_item",
+        "identity": "app-generated ID or existing document ID",
+        "purpose": "Source URL/document/photo reference with source type, observed date, claim/entity scope, confidence, and rights/availability state."
+      }
+    ],
+    "relationships": [
+      {
+        "from": "community",
+        "to": "builder",
+        "cardinality": "one-to-many"
+      },
+      {
+        "from": "builder",
+        "to": "model",
+        "cardinality": "one-to-many"
+      },
+      {
+        "from": "model",
+        "to": "build_project",
+        "cardinality": "one-to-many"
+      },
+      {
+        "from": "property",
+        "to": "listing",
+        "cardinality": "one-to-many over time"
+      },
+      {
+        "from": "property",
+        "to": "property_review",
+        "cardinality": "one-to-many; normally one active family review per property"
+      },
+      {
+        "from": "property_review",
+        "to": "listing",
+        "cardinality": "many-to-many through reviewed listing references; preserve previous campaigns"
+      },
+      {
+        "from": "property",
+        "to": "model",
+        "cardinality": "zero-or-one preferred match with match status, source, and reviewer; allow unresolved"
+      },
+      {
+        "from": "property",
+        "to": "builder",
+        "cardinality": "zero-or-one; direct or inherited from confirmed model match"
+      },
+      {
+        "from": "property_review",
+        "to": "offer",
+        "cardinality": "one-to-many"
+      },
+      {
+        "from": "build_project",
+        "to": "existing configurator",
+        "cardinality": "one-to-one or one-to-many saved scenarios"
+      },
+      {
+        "from": "build_project|property|listing|property_review|offer",
+        "to": "contact|comment|evidence_item|cost_item",
+        "cardinality": "many-to-many or entity-scoped as appropriate"
+      },
+      {
+        "from": "watch_rule",
+        "to": "listing_event",
+        "cardinality": "one-to-many"
+      },
+      {
+        "from": "listing_event",
+        "to": "notification",
+        "cardinality": "one-to-many by recipient/channel"
+      }
+    ],
+    "catalogue_crosswalk": {
+      "requirement": "Map versioned catalogue property IDs to durable app property IDs without relying on changing catalogue row positions.",
+      "match_order": [
+        "trusted parcel or civic identifier when available",
+        "normalized full address plus community",
+        "address plus builder with manual resolution on collision"
+      ],
+      "ambiguity_behavior": "Create a reviewable unresolved crosswalk; never merge two homes automatically on a fuzzy address match."
+    }
+  },
+  "state_models": {
+    "listing_market_status": [
+      "active",
+      "pending",
+      "sold",
+      "withdrawn",
+      "expired",
+      "suspended",
+      "unknown",
+      "stale"
+    ],
+    "property_review_stage": [
+      "saved",
+      "investigating",
+      "viewing",
+      "offer_preparing",
+      "offer_submitted",
+      "conditional",
+      "under_contract",
+      "purchased",
+      "declined",
+      "paused"
+    ],
+    "offer_status": [
+      "draft",
+      "submitted",
+      "countered",
+      "accepted",
+      "rejected",
+      "withdrawn",
+      "expired",
+      "completed"
+    ],
+    "build_project_stage": [
+      "shortlisted",
+      "configuring",
+      "quote_requested",
+      "quote_received",
+      "lot_selection",
+      "contract_review",
+      "contracted",
+      "construction",
+      "walkthrough",
+      "complete",
+      "paused",
+      "declined"
+    ],
+    "data_state": [
+      "confirmed",
+      "reported",
+      "estimated",
+      "conflict",
+      "unknown",
+      "stale",
+      "unavailable"
+    ],
+    "transition_rules": [
+      "Every user-driven stage transition records actor and timestamp.",
+      "External feed updates market status only; it cannot advance a family's review, offer, or build stage.",
+      "Mark source data stale after the configured freshness window; do not infer sold/withdrawn from a missing feed result alone.",
+      "A new MLS campaign for the same address adds a listing history entry and does not erase the prior review or comments."
+    ]
+  },
+  "data_contract": {
+    "storage_strategy": "Use app-owned durable SQLite tables for household workflow state. Keep imported catalogue JSON immutable and versioned. Extend the current normalized relational projection only for searchable reference data, not to own transaction lifecycle.",
+    "money": {
+      "currency": "CAD",
+      "storage": "integer cents",
+      "display": "localized CAD",
+      "source_basis_required": true
+    },
+    "listing_fields": [
+      {
+        "key": "id",
+        "type": "internal string",
+        "required": true
+      },
+      {
+        "key": "source_system",
+        "type": "enum/string",
+        "required": true
+      },
+      {
+        "key": "source_listing_id",
+        "type": "string",
+        "required_when_feed_provided": true
+      },
+      {
+        "key": "mls_system",
+        "type": "string",
+        "required_when_mls_present": true
+      },
+      {
+        "key": "mls_number",
+        "type": "string",
+        "required": false,
+        "normalization": "trim whitespace and preserve original display value; compare case-insensitively within MLS system"
+      },
+      {
+        "key": "property_id",
+        "type": "internal property ID",
+        "required": false,
+        "null_reason": "Unmatched or ambiguous property"
+      },
+      {
+        "key": "address_snapshot",
+        "type": "text",
+        "required": false
+      },
+      {
+        "key": "market_status",
+        "type": "enum",
+        "required": true,
+        "default": "unknown"
+      },
+      {
+        "key": "asking_price_cents",
+        "type": "integer",
+        "required": false
+      },
+      {
+        "key": "listed_at",
+        "type": "timestamp",
+        "required": false
+      },
+      {
+        "key": "last_seen_at",
+        "type": "timestamp",
+        "required": true
+      },
+      {
+        "key": "listing_url",
+        "type": "validated HTTPS URL",
+        "required": false
+      },
+      {
+        "key": "brokerage_url",
+        "type": "validated HTTPS URL",
+        "required": false
+      },
+      {
+        "key": "photo_references",
+        "type": "rights-aware source references",
+        "required": false
+      },
+      {
+        "key": "source_attribution",
+        "type": "source metadata",
+        "required": true
+      }
+    ],
+    "property_review_fields": [
+      "property_id",
+      "stage",
+      "family_rank_inputs",
+      "rank_explanation",
+      "data_coverage",
+      "notes_summary",
+      "created_at",
+      "updated_at",
+      "updated_by"
+    ],
+    "cost_item_fields": [
+      "scope_type",
+      "scope_id",
+      "category",
+      "label",
+      "amount_cents nullable",
+      "status",
+      "included_in_price boolean nullable",
+      "source_url nullable",
+      "observed_at nullable",
+      "note",
+      "created_by",
+      "updated_at"
+    ],
+    "existing_mls_field_migration": "Retain the current generic mls fact/source as historical evidence. When unambiguous, map it to listing.mls_number with provenance. Do not overwrite conflicting MLS values; stage a conflict for review.",
+    "compatibility": [
+      "Existing /lots, /properties/<property_id>, /models/<model_id>, /configure, comments, contacts, and c_config records continue to resolve.",
+      "Use additive migrations with backup and rollback instructions; preserve foreign-key integrity and existing contact/comment links.",
+      "Catalogue import and activation must not delete or rewrite user-owned build projects, property reviews, offers, watch rules, notifications, or listing history."
+    ]
+  },
+  "information_architecture": {
+    "primary_navigation": [
+      {
+        "label": "Overview",
+        "purpose": "Calm dashboard with the two paths and a small actionable activity summary."
+      },
+      {
+        "label": "Build New",
+        "purpose": "Builder/model discovery and family-specific build projects."
+      },
+      {
+        "label": "Homes for Sale",
+        "purpose": "Saved search, listing results, and active property investigations."
+      },
+      {
+        "label": "Compare",
+        "purpose": "Compare selected models, build scenarios, or resale reviews in separate comparison modes."
+      },
+      {
+        "label": "More",
+        "purpose": "Reference/administrative areas: Builders, Models, Favorites, Contacts, Community, Property records, Research."
+      }
+    ],
+    "routes": [
+      {
+        "path": "/",
+        "view": "overview",
+        "status": "extend current Explore landing"
+      },
+      {
+        "path": "/builds",
+        "view": "build project list and model discovery"
+      },
+      {
+        "path": "/builds/<build_id>",
+        "view": "build project summary/configuration/quotes"
+      },
+      {
+        "path": "/homes-for-sale",
+        "view": "saved search, filters, listing collection/detail workspace"
+      },
+      {
+        "path": "/listings/<listing_id>",
+        "view": "listing event detail and external link"
+      },
+      {
+        "path": "/properties/<property_id>",
+        "view": "durable property summary, model match, listing history, investigation"
+      },
+      {
+        "path": "/property-reviews/<review_id>",
+        "view": "family investigation, due diligence, costs, contacts, comments"
+      },
+      {
+        "path": "/lots",
+        "view": "backward-compatible redirect or alias to Property records"
+      }
+    ],
+    "overview": {
+      "primary_actions": [
+        "Plan a new build",
+        "Find a home for sale"
+      ],
+      "summary_modules": [
+        "models/build projects in progress",
+        "new or changed matching listings count",
+        "property reviews needing next action"
+      ],
+      "avoid": [
+        "full listing feed on homepage",
+        "large evidence tables",
+        "duplicated model/property cards",
+        "multiple competing primary buttons per card"
+      ]
+    },
+    "desktop": "Use adaptive collection/detail panes for model and listing discovery. Keep filters collapsible, result cards concise, and full evidence/cost history in the selected detail view.",
+    "mobile": "Use route-based drill-down: search/filter list, select listing/property, then summary and expandable investigation sections. Preserve browser back and direct links.",
+    "detail_order": [
+      "identity and status",
+      "primary photo and core facts",
+      "one next action",
+      "family score with explanation",
+      "cost summary",
+      "contacts/comments",
+      "listing or build history",
+      "expandable evidence/source detail"
+    ],
+    "visual_constraints": [
+      "Preserve Harmony evergreen/paper/sage/gold tokens, line-icon style, visible focus, and responsive 200% zoom support.",
+      "Keep the main list to identity, address, MLS number, price, bed/bath/area, freshness/status, and family score; move source detail and secondary fields into inspector/disclosures.",
+      "Use explicit badges and text for new, changed, stale, conflicting, unknown, and unavailable data.",
+      "Do not use a giant tree/file-browser metaphor; property, listing, model, build project, and evidence have different relationships."
+    ]
+  },
+  "workflows": [
+    {
+      "id": "build_new",
+      "entry_points": [
+        "overview Plan a new build",
+        "builder page",
+        "model page Start a build plan"
+      ],
+      "steps": [
+        "select builder/model",
+        "create family build project",
+        "choose or record lot",
+        "configure model-specific options in a saved scenario",
+        "request and attach builder quotes",
+        "record contacts/conversations",
+        "compare scenarios",
+        "advance through contract, construction, walkthrough, completion"
+      ],
+      "completion_rule": "No build project is marked contracted/complete from a catalogue fact or quote alone; the family explicitly advances the stage.",
+      "cost_sections": [
+        "base model price",
+        "lot premium",
+        "builder options/upgrades",
+        "GST basis",
+        "separate purchases",
+        "closing/legal",
+        "moving/installation",
+        "known subtotal and unresolved items"
+      ]
+    },
+    {
+      "id": "buy_existing",
+      "entry_points": [
+        "overview Find a home for sale",
+        "new-listing notification",
+        "manual Add listing",
+        "model page related properties"
+      ],
+      "steps": [
+        "find or capture listing",
+        "resolve MLS/address/property identity",
+        "link a likely/confirmed model when supported",
+        "save to watchlist or start property review",
+        "record viewing/inspection/condition evidence",
+        "add contacts and linked conversations",
+        "estimate all-in costs",
+        "rank and compare",
+        "record offer(s) and conditions",
+        "advance through conditional, purchase, closing, or decline"
+      ],
+      "completion_rule": "A listing marked sold by a feed does not mark the family purchase complete; completion requires a user-confirmed accepted/closed transaction state.",
+      "cost_sections": [
+        "asking price",
+        "offer price",
+        "tax/fees",
+        "inspection/appraisal",
+        "legal/closing",
+        "condo/HOA costs where applicable",
+        "repairs/upgrades",
+        "moving",
+        "contingency",
+        "known subtotal and unresolved items"
+      ]
+    },
+    {
+      "id": "listing_discovery",
+      "steps": [
+        "validate source authorization and criteria",
+        "poll or receive an authorized source update",
+        "normalize listing and attach source provenance",
+        "deduplicate by source identity",
+        "match property conservatively",
+        "record listing_event idempotently",
+        "match active watch_rules",
+        "create an in-app notification",
+        "allow user to open listing and start a property_review"
+      ],
+      "notification_policy": [
+        "notify for first match and configured material changes only",
+        "deduplicate retries and duplicate syndication events",
+        "include source, observed time, MLS number, address, change summary, and direct listing link",
+        "mark data stale on missed refresh; never infer a sale solely because a listing disappeared"
+      ],
+      "channels": {
+        "mvp": [
+          "in-app inbox/badge"
+        ],
+        "later_opt_in": [
+          "email digest or immediate email, only after explicit user preference"
+        ]
+      }
+    }
+  ],
+  "phases": [
+    {
+      "id": "P0",
+      "name": "Confirm source rights, discovery feasibility, and identity rules",
+      "status": "complete",
+      "priority": "blocking",
+      "deliverables": [
+        "document DDF/API eligibility and permitted fields/retention/photo use",
+        "choose authorized listing source or define manual-only MVP",
+        "capture example listing payload and status transitions",
+        "document MLS system/number normalization and address/parcel crosswalk rules",
+        "confirm local catalogue contains existing MLS facts and identify duplicates/conflicts"
+      ],
+      "acceptance": [
+        "No production scraper/API polling is planned without an explicit authorization decision",
+        "Manual listing/link workflow remains a viable fallback",
+        "Identity strategy distinguishes property, listing campaign, and source copy"
+      ],
+      "tests": [
+        "source permission review checklist",
+        "sample import fixture and duplicate-match review"
+      ],
+      "red_team": [
+        "Feed is not available to this user",
+        "Listing/photo redistribution is restricted",
+        "Source listing lacks MLS number or canonical address",
+        "Same MLS number appears under multiple systems or a relisted home receives a new number"
+      ]
+    },
+    {
+      "id": "P1",
+      "name": "Build additive durable property/listing/build-project schema and migrations",
+      "status": "complete",
+      "priority": "critical",
+      "depends_on": [
+        "P0"
+      ],
+      "deliverables": [
+        "stable app-owned property registry and catalogue crosswalk",
+        "listing and listing_observation/history tables",
+        "property_review and stage history",
+        "build_project and saved scenario association",
+        "offer and cost_item records",
+        "watch_rule, listing_event, notification, and source-health records",
+        "extend contact/comment/evidence associations to new entities"
+      ],
+      "acceptance": [
+        "Existing contacts/comments/c_config records survive migration",
+        "Repeated catalogue imports preserve all new household state",
+        "Foreign keys, uniqueness, audit timestamps, source references, and rollback behavior are documented",
+        "Existing mls field maps only when unambiguous and source provenance is retained"
+      ],
+      "tests": [
+        "migration from current schema fixture",
+        "catalogue re-import persistence test",
+        "unique MLS scope and duplicate source event tests",
+        "ambiguous address crosswalk test",
+        "foreign-key/contact/comment preservation tests"
+      ]
+    },
+    {
+      "id": "P2",
+      "name": "Restructure top-level navigation and calm overview",
+      "status": "complete",
+      "priority": "high",
+      "depends_on": [
+        "P1"
+      ],
+      "deliverables": [
+        "Overview, Build New, Homes for Sale, Compare, and More navigation model",
+        "overview two-path entry and only actionable counts",
+        "backward-compatible routes and selected-item deep links"
+      ],
+      "acceptance": [
+        "A first-time user can identify both journeys without reading a long explanation",
+        "Homepage does not become a full listings table or dense dashboard",
+        "Existing direct URLs and More destinations continue working",
+        "Desktop and mobile navigation remain predictable and keyboard accessible"
+      ],
+      "tests": [
+        "route smoke tests",
+        "desktop/390px/200%-zoom captures",
+        "keyboard tab and browser-back checks",
+        "visual review against Harmony tokens and clutter rubric"
+      ],
+      "red_team": [
+        "Top nav becomes crowded",
+        "New workflows hide existing Builders/Models/Contacts tools",
+        "Mobile users are forced into desktop split-view behavior"
+      ]
+    },
+    {
+      "id": "P3",
+      "name": "Build the model-first Build New workflow",
+      "status": "complete",
+      "priority": "high",
+      "depends_on": [
+        "P1",
+        "P2"
+      ],
+      "deliverables": [
+        "create/resume a build project from a model",
+        "family-specific options and multiple configurations",
+        "quote/contact/comment/evidence association",
+        "build stage summary and known/unknown cost breakdown"
+      ],
+      "acceptance": [
+        "Family configuration never mutates shared model data",
+        "Existing configurator records still load/edit and have a migration path",
+        "Unknown quote inclusions prevent a falsely complete all-in total",
+        "A project remains linked to its model and builder after catalogue version change"
+      ],
+      "tests": [
+        "build project CRUD and stage transition tests",
+        "Saved configurations remain tied to the project model and mismatched models are rejected",
+        "quote provenance and total calculation tests",
+        "model page to build project UAT"
+      ]
+    },
+    {
+      "id": "P4",
+      "name": "Build Homes for Sale listing capture and property review MVP",
+      "status": "complete",
+      "priority": "high",
+      "depends_on": [
+        "P1",
+        "P2",
+        "P0"
+      ],
+      "deliverables": [
+        "dedicated Homes for Sale collection and detail inspector",
+        "manual listing add/edit with MLS system, MLS number, direct listing URL, source date, price/status/photos where authorized",
+        "durable property page and listing campaign history",
+        "start/resume property review with stage, family ranking, costs, contacts, comments, and evidence",
+        "property-to-model match with status and support source"
+      ],
+      "acceptance": [
+        "Listing, property, model, and builder display as distinct but linked identities",
+        "MLS URL opens external listing; if unavailable, listing record remains searchable by MLS/address",
+        "User can investigate a property even when model/builder are unknown",
+        "Conflicting or guessed model match is labeled and reviewable",
+        "Full detail remains out of the result-card summary"
+      ],
+      "tests": [
+        "CRUD/API validation and URL safety",
+        "multiple listings for one property",
+        "duplicate MLS across source systems",
+        "stale/expired listing with active property review",
+        "comment/contact/evidence cross-link UAT",
+        "desktop/mobile collection-detail UAT"
+      ]
+    },
+    {
+      "id": "P5",
+      "name": "Manual listing watch rules and in-app notifications",
+      "status": "complete",
+      "priority": "high",
+      "depends_on": [
+        "P0",
+        "P1",
+        "P4"
+      ],
+      "deliverables": [
+        "Manual user-created watch rules with city/keyword matching",
+        "In-app notifications for manual listing additions and material status/price updates",
+        "Read/dismiss behavior and links to durable property review"
+      ],
+      "acceptance": [
+        "No external listing feed, scraper, polling, or image mirroring is active without authorization",
+        "Signed-in users can create, filter, pause, and resume manual watch rules",
+        "Manual listing additions and material updates create idempotent observations, events, and in-app alerts",
+        "Alerts open the durable property review and can be marked read or dismissed",
+        "Email delivery remains off and source mode is clearly identified as manual"
+      ],
+      "tests": [
+        "manual rule city/keyword matching and pause/resume",
+        "manual new-listing event creates one notification per rule",
+        "price/status update retains prior observation and creates one alert",
+        "replaying an unchanged update creates no duplicate event or alert",
+        "notification read/dismiss and property navigation",
+        "source URL validation and no external network polling"
+      ],
+      "red_team": [
+        "Feed is not available to this user; manual mode remains explicit",
+        "Listing/photo redistribution is restricted; no third-party media is copied",
+        "Status is unknown until a user provides a source-reported status"
+      ]
+    },
+    {
+      "id": "P5A",
+      "name": "Authorized online listing discovery (external dependency)",
+      "status": "blocked_external_authorization",
+      "priority": "P0 external blocker",
+      "depends_on": [
+        "P0",
+        "P5"
+      ],
+      "deliverables": [
+        "Account-level written source authorization",
+        "Provider field, photo, retention, attribution, and rate-limit policy",
+        "Authorized adapter, polling schedule, and source-health reporting only after authorization"
+      ],
+      "acceptance": [
+        "An authorized provider and account permission are documented",
+        "Allowed fields, observation cadence, photo handling, retention, and attribution are documented",
+        "Outage and stale-state handling is tested against a permitted source"
+      ],
+      "tests": [
+        "authorized provider test account and contract confirmation",
+        "replay/out-of-order/price/status change fixture from authorized feed",
+        "timeout/auth/rate-limit/empty response behavior"
+      ],
+      "red_team": [
+        "Do not bypass access controls or source terms",
+        "Do not mirror photos or personal agent data unless the authorization expressly permits it"
+      ],
+      "blocking_reason": "No user/account-level listing feed authorization or provider credentials are available in this workspace; the manual-only workflow is live."
+    },
+    {
+      "id": "P6",
+      "name": "Complete purchase cost, offer, comparison, and transition workflows",
+      "status": "complete",
+      "priority": "medium",
+      "depends_on": [
+        "P3",
+        "P4"
+      ],
+      "deliverables": [
+        "property due-diligence checklist and sourced cost items",
+        "offer lifecycle and condition/deadline tracking",
+        "separate build and resale comparison modes",
+        "family ranking explanation with criteria, vote provenance, and data coverage",
+        "closed/declined archive that preserves review history"
+      ],
+      "acceptance": [
+        "Asking, offered, sold, quoted, estimate, and family-entered values are distinguished",
+        "Incomplete cost inputs show known subtotal and unresolved items instead of a misleading final total",
+        "A property listing feed cannot silently mark an offer accepted or purchase closed",
+        "Model/build score is never presented as directly equivalent to resale score",
+        "Property family priority is the mean signed-in household rating; core record coverage is reported separately and unknown details are not treated as a low rating"
+      ],
+      "tests": [
+        "cost arithmetic and uncertainty tests",
+        "offer transition and date tests",
+        "family ranking with missing fields and separate core-record coverage explanation",
+        "compare mode UAT",
+        "property archive stage and explicit offer lifecycle transition tests"
+      ]
+    },
+    {
+      "id": "P7",
+      "name": "Independent red-team, accessibility, migration, and release verification",
+      "status": "blocked_external_authorization",
+      "priority": "release_gate",
+      "depends_on": [
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P5A"
+      ],
+      "deliverables": [
+        "independent review of entity hierarchy, source permissions, data loss risk, state model, and UI density",
+        "all migrations backed up and reversible",
+        "desktop/mobile/200%-zoom UAT evidence",
+        "export/restore coverage for family-owned records",
+        "operator runbook for source monitoring and reauthorization"
+      ],
+      "acceptance": [
+        "All hard tests pass",
+        "Every phase acceptance criterion has evidence",
+        "No user-owned record disappears after repeated catalogue imports",
+        "At 390px and 200% zoom, core actions and focus are visible with no horizontal page overflow",
+        "No unauthorized listing scrape or photo redistribution is enabled",
+        "Independent reviewer returns KEEP against this plan and design rubric"
+      ],
+      "tests": [
+        "full Python suite",
+        "JS syntax and API tests",
+        "migration and repeated import preservation tests",
+        "end-to-end build and purchase UAT",
+        "manual-only source mode, notification behavior, and no automatic market-status changes",
+        "independent code and visual review"
+      ]
+    }
+  ],
+  "red_team_scenarios": [
+    {
+      "id": "RT-01",
+      "threat": "Property and listing collapsed into one record",
+      "failure": "Relisting overwrites historical price/photos and loses earlier diligence.",
+      "mitigation": "Separate durable property, listing campaign, and observed listing history; require multi-listing tests."
+    },
+    {
+      "id": "RT-02",
+      "threat": "False property/model match",
+      "failure": "A comparable photo or realtor remark incorrectly imports model specifications into a specific address.",
+      "mitigation": "Match state is confirmed/likely/unresolved with source and reviewer; model facts never auto-confirm property facts."
+    },
+    {
+      "id": "RT-03",
+      "threat": "Feed outage interpreted as sale",
+      "failure": "Missing listing is labeled sold and triggers a misleading decision.",
+      "mitigation": "Use stale/unavailable state, retain last seen time, require explicit source status or human confirmation."
+    },
+    {
+      "id": "RT-04",
+      "threat": "Duplicate or replayed alert",
+      "failure": "Repeated polling or syndication creates duplicate listings, comments, or notifications.",
+      "mitigation": "Source-scoped stable IDs, event idempotency keys, dedupe window, replay tests."
+    },
+    {
+      "id": "RT-05",
+      "threat": "MLS number collision or relist",
+      "failure": "Different listings merge or new campaign loses property history.",
+      "mitigation": "Namespace MLS number by system/board and source; keep internal IDs; relisting becomes new listing linked to same property only after match review."
+    },
+    {
+      "id": "RT-06",
+      "threat": "Licensing or photo-rights violation",
+      "failure": "Unauthorized scraping, storage, display, or redistribution of MLS photos/details.",
+      "mitigation": "Phase 0 permission decision; only retain allowed fields/media; prefer direct link when storage rights are unclear; record attribution and takedown state."
+    },
+    {
+      "id": "RT-07",
+      "threat": "Misleading all-in cost or ranking",
+      "failure": "Unknown GST, repair, fee, or conflicting price is silently treated as zero/confirmed.",
+      "mitigation": "Known subtotal separate from complete total; explicit included/excluded/unknown; score coverage and source quality shown."
+    },
+    {
+      "id": "RT-08",
+      "threat": "Catalogue re-import destroys household work",
+      "failure": "Build configurations, property reviews, alerts, or comments disappear or point at new IDs.",
+      "mitigation": "Separate durable user tables, stable crosswalk, before/after import snapshots, rollback and restore test."
+    },
+    {
+      "id": "RT-09",
+      "threat": "Alert fatigue or unwanted email",
+      "failure": "Every feed refresh sends a message or notification for unchanged data.",
+      "mitigation": "Material-change detection, per-rule dedupe, quiet/digest settings, in-app default, email opt-in only."
+    },
+    {
+      "id": "RT-10",
+      "threat": "Untrusted feed payload or URL",
+      "failure": "Stored HTML/script executes, hostile URL is fetched server-side, or attached file compromises app.",
+      "mitigation": "Escape rendered text, validate HTTPS source URLs, block SSRF/private networks, allowlist media types, size limits, no inline SVG/script."
+    },
+    {
+      "id": "RT-11",
+      "threat": "Overbuilt dashboard",
+      "failure": "New listings, build options, evidence, contacts, and costs all compete on the homepage.",
+      "mitigation": "Two pathway entry cards plus three concise activity modules; full tools stay in path-specific pages; apply progressive disclosure and independent visual score."
+    },
+    {
+      "id": "RT-12",
+      "threat": "Lifecycle statuses conflated",
+      "failure": "External listing status advances family's viewing, offer, or purchase state.",
+      "mitigation": "Separate market_status, review_stage, offer_status, and build_stage columns and transition tests."
+    }
+  ],
+  "quality_gates": {
+    "data_integrity": [
+      "additive migration",
+      "pre/post row counts and checksums for existing user-owned records",
+      "foreign-key checks",
+      "import idempotency",
+      "export/restore round trip"
+    ],
+    "security_and_privacy": [
+      "CSRF on mutations",
+      "server-side entity validation",
+      "URL/SSRF protection",
+      "feed credentials outside source control",
+      "no personal contact data in URLs or logs",
+      "authorized data-use policy recorded"
+    ],
+    "visual_and_accessibility": [
+      "desktop 1280px screenshot",
+      "mobile 390px screenshot",
+      "200% zoom check",
+      "keyboard-only path completion",
+      "visible focus and status text",
+      "WCAG 2.2 AA color contrast",
+      "reduced motion respected"
+    ],
+    "functional_uat": [
+      "new build from model through saved configuration and quote",
+      "listing discovery/manual capture through property review and offer status",
+      "listing external URL and MLS search",
+      "model/property/contact/comment/evidence relationships",
+      "new/change/stale notification lifecycle"
+    ]
+  },
+  "harness_execution": {
+    "rule": "Execute phases in dependency order. A phase can be marked complete only after every acceptance criterion has a test or review artifact recorded in evidence.",
+    "continue_policy": "Retry transient command/source failures with bounded backoff and continue independent work. Record permanent authorization, credential, or data-loss blockers explicitly; do not claim completion or loop indefinitely.",
+    "independent_review": "At P2 and P7, run a reviewer that did not author the implementation. Require source evidence, UI captures, red-team results, and a no-clutter score.",
+    "local_first": "Use an isolated local database copy for migrations and test fixtures. Never mutate Railway/production data during implementation or acceptance testing.",
+    "required_evidence_fields": [
+      "phase_id",
+      "criterion_id",
+      "result",
+      "command_or_capture",
+      "timestamp",
+      "reviewer_or_test_name",
+      "notes"
+    ],
+    "completion_rule": "P7 is the only release-ready state. A passing unit suite or visual mock alone is insufficient."
+  },
+  "out_of_scope_for_initial_release": [
+    "Automatic offer submission, e-signature, or legal contract generation.",
+    "Autonomous negotiation or advice on whether to bid.",
+    "Unlicensed scraping or copying of REALTOR.ca/MLS photos and listing data.",
+    "Automated financing approval, mortgage advice, tax/legal conclusions, or inspection diagnosis.",
+    "Public multi-user marketplace or seller-facing features."
+  ],
+  "external_execution_blockers": [
+    {
+      "phase_id": "P5A",
+      "reason": "Automated discovery requires an authorized provider/account, documented rights, and credentials. Existing manual search-link/listing capture plus in-app alerts are available; no scraping or external polling is active."
+    }
+  ]
+}

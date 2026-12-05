@@ -1,0 +1,31 @@
+{
+  "plan_id": "harmony-dual-home-paths",
+  "verified_at": "2026-12-05T21:34:44Z",
+  "worktree": "local /workspace/Harmony-Builders; branch main; no commit or push",
+  "test_command": "PYTHONPATH=/tmp/harmony-plan-deps python -m unittest discover -q",
+  "python_tests": 34,
+  "python_tests_passed": 34,
+  "syntax_checks": [
+    "node --check static/home_purchase.js",
+    "node --check static/app.js",
+    "python -m py_compile app.py harness/plan_gate.py harness/uat_home_purchase.py"
+  ],
+  "syntax_checks_passed": true,
+  "browser_uat": "harness/uat_home_purchase.py",
+  "browser_uat_status": "pass",
+  "isolated_temp_data_directory": true,
+  "page_errors": [],
+  "screenshots": [
+    ".harness/product-plan/uat/overview-desktop.png",
+    ".harness/product-plan/uat/overview-mobile-390.png",
+    ".harness/product-plan/uat/build-project-desktop.png",
+    ".harness/product-plan/uat/property-detail-desktop.png",
+    ".harness/product-plan/uat/property-mobile-390.png",
+    ".harness/product-plan/uat/homes-mobile-390.png",
+    ".harness/product-plan/uat/resale-comparison-desktop.png"
+  ],
+  "responsive_note": "The 195px viewport is an effective-width proxy for 200% zoom; actual browser zoom was not independently captured.",
+  "production_data_mutated": false,
+  "authorized_listing_feed_enabled": false,
+  "remaining_blocker": "P5A requires account-level provider access, written authorization, credentials, and permitted fields/photo/retention rules."
+}

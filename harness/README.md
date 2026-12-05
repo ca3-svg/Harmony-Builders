@@ -1,5 +1,42 @@
 # Harmony Property implementation harness
 
+## Build-new and resale purchase plan
+
+The existing bounded implementation loop can run the product plan directly; it
+does not use `bug-fix-schedule.json` in this mode. The plan-specific rubric and
+reviewer prevent the older IA rubric from certifying this much broader work.
+
+```bash
+python harness/run.py --plan harness/home-purchase-product-plan.json --dry-run
+python harness/run.py --plan harness/home-purchase-product-plan.json --verify-only
+```
+
+To let a configured coding agent work on the next incomplete phase, set
+`HARMONY_AGENT_COMMAND` as described below and omit `--verify-only`. Execution
+must stay local and use an isolated `DATA_DIR`. The harness only accepts
+criterion-level evidence at `.harness/product-plan/evidence.json`; a phase is
+not complete merely because code, a test, or a score exists. The evidence
+template is `home-purchase-evidence.template.json`, the score dimensions and
+hard gates are in `home-purchase-rubric.json`, and `plan_gate.py` enforces phase
+dependencies, file-backed criterion evidence, phase statuses, and independent
+P2/P7 `KEEP` reviews. P7 must score at least 85. The private run ledger is
+git-ignored.
+
+The home-purchase plan separates the manual alert MVP (P5) from authorized
+external listing discovery (P5A). P5A remains blocked until account-level
+source access, provider terms, permitted fields, photo rules, and credentials
+are documented. A blocked source phase must remain visible in the plan gate;
+manual listing entry is not evidence that external discovery works.
+
+Review evidence includes a source fingerprint. `plan_gate.py` rejects stale
+P2/P7 reviews and a ledger tied to an older plan file. After code or plan
+changes, rerun the relevant review and evidence capture before using its score.
+
+The evidence reviewer is read-only and returns `MODIFY` until all required
+evidence is present. It does not manufacture UAT, source permission, or visual
+review evidence. Real user acceptance remains explicitly marked as human UAT;
+automated browser walkthroughs alone are not represented as user sign-off.
+
 This harness drives the hybrid information-architecture redesign as a controlled loop instead of a single autonomous prompt.
 
 The target experience is:

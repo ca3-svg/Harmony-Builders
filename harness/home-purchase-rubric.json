@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "acceptance_threshold": 85,
+  "dimensions": [
+    {"id": "requirements", "weight": 20, "description": "Every plan acceptance criterion is implemented and supported by direct evidence."},
+    {"id": "data_integrity", "weight": 20, "description": "Household records, catalog snapshots, migrations, imports, exports, and restore behavior are safe."},
+    {"id": "workflow_correctness", "weight": 15, "description": "Build and resale paths work end to end with distinct entity identities and lifecycle states."},
+    {"id": "clean_information_design", "weight": 15, "description": "Overview stays calm; summaries are compact; details are progressive; no dashboard clutter."},
+    {"id": "security_and_sources", "weight": 10, "description": "Source permissions, URL validation, upload handling, credentials, and personal data are protected."},
+    {"id": "accessibility_and_responsive", "weight": 10, "description": "Keyboard, focus, contrast, reduced motion, mobile and 200% zoom checks pass."},
+    {"id": "operability", "weight": 10, "description": "Outages, stale feeds, retries, notifications, logs, backup and manual fallback are understandable."}
+  ],
+  "hard_gates": [
+    "No unapproved source polling, scraping, or photo redistribution is enabled.",
+    "Existing contact, comment, saved configuration, catalogue, and user-owned records survive additive migration and repeated imports.",
+    "Build and resale lifecycle states cannot be silently conflated or advanced by feed data.",
+    "Required API and browser acceptance tests pass against an isolated local database.",
+    "Keyboard and 200% zoom paths remain usable at 390px without horizontal page overflow.",
+    "P2 and P7 have independent KEEP reviews with evidence tied to the reviewed source fingerprint."
+  ],
+  "decision_rule": "KEEP requires score >= 85 and every hard gate pass. Any hard-gate failure is MODIFY regardless of score."
+}

@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Repeatable local browser UAT for the initial build and resale journeys."""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / ".harness" / "product-plan" / "uat"
+
+
+def main() -> int:
+    OUT.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="harmony-product-uat-") as data_dir:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        env = os.environ.copy()
+        env.update({"HARMONY_TEST": "1", "DATA_DIR": data_dir, "APP_PASSWORD": "uat-long-password", "SECRET_KEY": "uat-test-secret", "SESSION_SECURE": "0"})
+        code = "import app; app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret','SESSION_COOKIE_SECURE':False}).run(host='127.0.0.1',port=" + str(port) + ",debug=False)"
+        server = subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        errors = []
+        results = []
+        try:
+            base = f"http://127.0.0.1:{port}"
+            for _ in range(100):
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=.2):
+                        break
+                except OSError:
+                    if server.poll() is not None:
+                        raise RuntimeError("Isolated local web server stopped before readiness")
+                    time.sleep(.1)
+            else:
+                raise RuntimeError("Isolated local web server did not become ready")
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True, executable_path="/usr/bin/chromium")
+                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                page.on("pageerror", lambda exc: errors.append(str(exc)))
+                page.goto(base + "/login", wait_until="networkidle")
+                page.locator("#display_name").select_option("Shaun")
+                page.locator("#password").fill("uat-long-password")
+                page.locator("button[type=submit]").click()
+                page.wait_for_url(base + "/")
+                page.wait_for_selector(".journey-cards a")
+                assert page.locator(".journey-cards a").count() == 2
+                page.screenshot(path=str(OUT / "overview-desktop.png"), full_page=True)
+                results.append("overview exposes exactly the two buying paths")
+                page.locator(".workspace-brand").focus()
+                focus_path=[]
+                focus_visible=False
+                for _ in range(18):
+                    page.keyboard.press("Tab")
+                    active=page.evaluate("() => ({text:(document.activeElement.innerText||document.activeElement.getAttribute('aria-label')||document.activeElement.getAttribute('placeholder')||'').trim(),outline:getComputedStyle(document.activeElement).outlineStyle,visible:!!(document.activeElement.offsetWidth||document.activeElement.offsetHeight)})")
+                    focus_path.append(active["text"])
+                    focus_visible=focus_visible or (active["visible"] and active["outline"]!="none")
+                assert any("Build a new home" in value for value in focus_path),focus_path
+                assert any("Review homes for sale" in value for value in focus_path),focus_path
+                assert focus_visible,focus_path
+                more=page.locator(".workspace-more summary");more.focus();page.keyboard.press("Enter")
+                assert page.locator(".workspace-more").evaluate("e=>e.open")
+                page.locator(".workspace-more-links").get_by_role("link",name="Builders",exact=True).wait_for()
+                results.append("keyboard reaches both journey cards and More; visible focus and expandable nav verified")
+                page.set_viewport_size({"width":390,"height":844})
+                page.goto(base+"/",wait_until="networkidle");page.wait_for_selector(".journey-cards a")
+                mobile_overview=page.evaluate("({viewport:innerWidth,scroll:document.documentElement.scrollWidth})")
+                assert mobile_overview["scroll"]<=mobile_overview["viewport"],mobile_overview
+                page.screenshot(path=str(OUT/"overview-mobile-390.png"),full_page=True)
+                page.set_viewport_size({"width":1280,"height":800})
+                for route,expected in [("/build-new","build-new"),("/homes-for-sale","homes-for-sale"),("/compare","compare"),("/builders","builders"),("/models","models"),("/favorites","favorites"),("/contacts","contacts"),("/configure",None),("/community","community"),("/lots","lots"),("/records","records"),("/research","research")]:
+                    page.goto(base+route,wait_until="domcontentloaded")
+                    actual=page.locator("body").get_attribute("data-initial-view")
+                    assert actual==expected,(route,actual)
+                page.goto(base+"/build-new",wait_until="domcontentloaded")
+                page.goto(base+"/homes-for-sale",wait_until="domcontentloaded")
+                page.go_back(wait_until="domcontentloaded");assert page.url.endswith("/build-new")
+                page.go_forward(wait_until="domcontentloaded");assert page.url.endswith("/homes-for-sale")
+                results.append("direct routes remain addressable and browser back/forward works")
+                page.goto(base+"/models/st-capone",wait_until="networkidle")
+                page.get_by_role("button",name="Start a build project").click()
+                page.wait_for_url("**/builds/**")
+                page.locator("#build-project-detail-content h1").wait_for()
+                assert "Capone" in page.locator("#build-project-detail-content").inner_text(),page.locator("#build-project-detail-content").inner_text()
+                results.append("model detail starts a build project that retains its model relationship")
+                page.goto(base+"/",wait_until="networkidle")
+                page.locator("#home-search").fill("Capone")
+                page.locator("#home-search-form button").click()
+                try:
+                    page.locator("#home-search-results .global-search-result").filter(has_text="Capone").first.wait_for(timeout=5000)
+                except Exception:
+                    print("overview search debug:", page.locator("#home-search-results").inner_text(), page.locator("#home-search-results").get_attribute("hidden"), page.evaluate("({handler:document.querySelector('#home-search-form').onsubmit?.toString(),purchase:typeof window.renderPurchaseView,html:document.querySelector('#home-search-form').outerHTML})"))
+                    raise
+                page.locator("#home-search").fill("")
+                page.locator("#home-search-form button").click()
+                results.append("global search returns model records from the overview")
+
+                page.get_by_role("link", name="Build new").click()
+                page.wait_for_url("**/build-new")
+                page.locator("#build-model-select").select_option("st-capone")
+                page.locator("#start-build-project").click()
+                page.get_by_role("link", name="Project details").wait_for()
+                page.get_by_role("link", name="Project details").click()
+                page.wait_for_url("**/builds/**")
+                project_url = page.url
+                page.locator("#build-project-detail-content h1").wait_for()
+                page.locator("#build-project-detail-content details.evidence-details summary").click()
+                page.get_by_label("Evidence title").fill("Builder base price and options")
+                page.get_by_label("Evidence source name").fill("Daytona Homes")
+                page.get_by_label("Evidence source URL").fill("https://daytonahomes.ca/harmony/fixture")
+                page.get_by_label("Source observation date").fill("2026-12-01")
+                page.get_by_role("button",name="Add evidence").click()
+                page.locator("#build-project-detail-content details.evidence-details summary").click()
+                page.get_by_text("Builder base price and options").wait_for()
+                page.get_by_label("Cost item label").fill("Lot premium")
+                page.get_by_label("Amount in CAD").fill("12000")
+                page.get_by_label("Cost or quote source URL").fill("https://daytonahomes.ca/harmony/quote")
+                page.get_by_label("Quote scope and inclusions").fill("Includes lot premium; excludes GST and landscaping.")
+                page.get_by_role("button",name="Add cost").click()
+                page.get_by_text("Known costs $12,000").wait_for()
+                page.screenshot(path=str(OUT / "build-project-desktop.png"), full_page=True)
+                page.get_by_role("link", name="Create a configuration").click()
+                page.wait_for_url("**/configure?**")
+                page.locator("#create").click()
+                page.wait_for_selector("#configuration:not([hidden])")
+                project = page.evaluate("async id => (await (await fetch('/api/build-projects/'+id)).json()).project", project_url.rstrip("/").split("/")[-1])
+                assert len(project["configurations"]) == 1
+                results.append("model to build project to saved model configuration")
+
+                page.goto(base + "/homes-for-sale", wait_until="networkidle")
+                page.locator("#listing-alerts summary").click()
+                page.get_by_label("Alert name").fill("Calgary test homes")
+                page.get_by_label("City (optional)").fill("Calgary")
+                page.locator("#listing-watch-form button").click()
+                page.get_by_text("Alert saved. It checks listings you add here; no outside service is monitored.").wait_for()
+                page.get_by_role("button", name="Add a home").click()
+                dialog = page.locator("#home-property-dialog")
+                dialog.locator("[name=address_line]").fill("55 Harness Avenue")
+                dialog.locator("[name=city]").fill("Calgary")
+                dialog.locator("[name=region]").fill("AB")
+                dialog.locator("[name=listing_url]").fill("https://www.realtor.ca/real-estate/harness-fixture")
+                dialog.locator("[name=mls_system]").fill("CREB")
+                dialog.locator("[name=mls_number]").fill("UT-55001")
+                dialog.locator("[name=asking_price]").fill("625000")
+                dialog.locator("#save-home-property").click()
+                page.wait_for_url("**/homes/**")
+                property_id = page.url.rstrip("/").split("/")[-1]
+                page.get_by_role("heading", name="55 Harness Avenue").wait_for()
+                page.get_by_label("Write a shared comment about this property").fill("Confirm the possession date and roof age.")
+                page.locator(".comment-compose:visible button").click()
+                page.get_by_text("Confirm the possession date and roof age.").wait_for()
+                page.locator("#home-property-detail-content details.evidence-details summary").first.click()
+                page.get_by_label("Evidence title").fill("Original listing facts")
+                page.get_by_label("Evidence source name").fill("Realtor listing")
+                page.get_by_label("Evidence source URL").fill("https://www.realtor.ca/real-estate/harness-fixture")
+                page.get_by_label("Source observation date").fill("2026-12-05")
+                page.get_by_role("button",name="Add evidence").click()
+                page.locator("#home-property-detail-content details.evidence-details summary").first.click()
+                page.get_by_text("Original listing facts").wait_for()
+                page.locator("details.evidence-details").filter(has_text="Due diligence checklist").locator("summary").click()
+                page.get_by_label("Title / ownership status").select_option("in_progress")
+                page.get_by_label("Title / ownership note").fill("Request the title search")
+                page.get_by_role("button",name="Save checklist item").first.click()
+                page.locator("details.evidence-details").filter(has_text="Possible model matches").locator("summary").click()
+                page.get_by_label("Related model").select_option("st-capone")
+                page.get_by_label("Model match note").fill("Possible match; confirm from listing evidence.")
+                page.get_by_role("button",name="Add model match").click()
+                page.locator("details.evidence-details").filter(has_text="Possible model matches").locator("summary").click()
+                page.get_by_text("Capone · suggested · Possible match; confirm from listing evidence.").wait_for()
+                page.get_by_label("Purchase cost label").fill("Home inspection")
+                page.get_by_label("Cost amount in CAD").fill("650")
+                page.get_by_label("Cost source URL").fill("https://www.realtor.ca/real-estate/inspection-reference")
+                page.get_by_role("button",name="Add cost item").click()
+                page.get_by_text("Known subtotal $650").wait_for()
+                page.locator("details.evidence-details").filter(has_text="Listing history").locator("summary").click()
+                detail=page.locator("#home-property-detail-content")
+                detail.get_by_label("MLS system",exact=True).fill("CREB")
+                detail.get_by_label("MLS number",exact=True).fill("UT-55002")
+                detail.get_by_label("Original listing URL").fill("https://www.realtor.ca/real-estate/harness-relist")
+                page.get_by_role("button",name="Add listing campaign").click()
+                page.locator("details.evidence-details").filter(has_text="Listing history").locator("summary").click()
+                page.get_by_text("Listing history (2)").wait_for()
+                listing_status=detail.get_by_label("Market status for MLS UT-55001")
+                listing_status.select_option("listed")
+                listing_status.locator("xpath=ancestor::form").get_by_role("button",name="Record manual update").click()
+                page.locator("#home-property-detail-content > details.evidence-details").nth(3).locator("summary").click()
+                page.get_by_text("manual_update").wait_for()
+                page.locator("#home-property-detail-content > details.evidence-details").nth(4).locator("summary").first.click()
+                page.get_by_label("Offer amount in CAD").fill("610000")
+                page.get_by_label("Offer response deadline").fill("2027-01-15")
+                page.get_by_label("Offer conditions").fill("Financing; Inspection")
+                page.get_by_role("button",name="Record draft offer").click()
+                page.locator("#home-property-detail-content > details.evidence-details").nth(4).locator("summary").first.click()
+                page.get_by_text("Offers (1)").wait_for()
+                page.get_by_text("Conditions: Financing · Inspection").wait_for()
+                page.get_by_text("Response due 2027-01-15").wait_for()
+                page.get_by_text("Edit offer details",exact=True).click()
+                page.get_by_label("Edit offer conditions").fill("Financing; Inspection; Insurance")
+                page.get_by_role("button",name="Save offer details").click()
+                page.locator("#home-property-detail-content > details.evidence-details").nth(4).locator("summary").first.click()
+                page.get_by_text("Conditions: Financing · Inspection · Insurance").wait_for()
+                page.get_by_label("Offer status for $610,000").select_option("submitted")
+                page.get_by_role("button",name="Update offer status").click()
+                page.locator("#home-property-detail-content > details.evidence-details").nth(4).locator("summary").first.click()
+                page.get_by_text("Status history (2)").wait_for()
+                page.screenshot(path=str(OUT / "property-detail-desktop.png"), full_page=True)
+                page.locator("#global-search").fill("UT-55001")
+                page.locator(".workspace-search button").click()
+                page.get_by_role("link", name="Home for sale", exact=False).wait_for(timeout=5000)
+                page.goto(base+"/homes-for-sale",wait_until="networkidle")
+                page.locator("#listing-alerts summary").click()
+                assert page.get_by_role("button",name="Dismiss").count()==3
+                page.get_by_role("link",name="Open property review").first.click()
+                page.wait_for_url(f"**/homes/{property_id}")
+                page.goto(base+"/homes-for-sale",wait_until="networkidle")
+                page.locator("#listing-alerts summary").click()
+                assert page.get_by_role("link",name="Open property review").count()==3
+                page.get_by_role("button",name="Add a home").click()
+                page.locator("#home-property-dialog [name=address_line]").fill("77 Comparison Way")
+                page.locator("#home-property-dialog [name=city]").fill("Calgary")
+                page.locator("#home-property-dialog #save-home-property").click()
+                page.wait_for_url("**/homes/**")
+                second_property_id=page.url.rstrip("/").split("/")[-1]
+                page.goto(base+"/compare",wait_until="networkidle")
+                page.locator("#home-compare-select option").nth(1).wait_for()
+                page.locator("#home-compare-select").select_option([property_id,second_property_id])
+                page.get_by_role("button",name="Compare selected homes").click()
+                page.locator("#home-comparison table").wait_for()
+                assert page.locator("#home-comparison table th").count()>=3
+                page.get_by_text("Core research coverage",exact=True).wait_for()
+                page.screenshot(path=str(OUT/"resale-comparison-desktop.png"),full_page=True)
+                results.append("manual watch alerts, property comment, editable due diligence, model match, costs, listing observations, and offer transitions")
+                results.append("separate resale comparison compares property facts without using model rankings")
+
+                page.set_viewport_size({"width": 390, "height": 844})
+                page.goto(base + "/homes-for-sale", wait_until="networkidle")
+                page.locator(".property-result").first.wait_for()
+                page.screenshot(path=str(OUT / "homes-mobile-390.png"), full_page=True)
+                page.get_by_role("button",name="Open 55 Harness Avenue property review").click()
+                page.wait_for_url("**/homes/**")
+                assert page.url.endswith(property_id)
+                page.wait_for_selector(".property-detail-heading h1")
+                width_check = page.evaluate("({viewport: innerWidth, scroll: document.documentElement.scrollWidth})")
+                assert width_check["scroll"] <= width_check["viewport"], width_check
+                page.screenshot(path=str(OUT / "property-mobile-390.png"), full_page=True)
+                results.append("mobile list drills into property; 390px has no horizontal page overflow")
+
+                page.set_viewport_size({"width": 195, "height": 844})
+                zoom_check = page.evaluate("({viewport: innerWidth, scroll: document.documentElement.scrollWidth})")
+                assert zoom_check["scroll"] <= zoom_check["viewport"], zoom_check
+                page.keyboard.press("Tab")
+                focused = page.evaluate("!!document.activeElement && document.activeElement !== document.body")
+                assert focused
+                results.append("195px effective width (200% zoom proxy) and keyboard focus remain operable")
+                browser.close()
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+        report = {"status": "pass" if not errors and results else "fail", "run_at": datetime.now(timezone.utc).isoformat(), "isolated_data_dir": True, "steps": results, "page_errors": errors, "screenshots": [p.name for p in OUT.glob("*.png")]}
+        (OUT / "uat-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        return 0 if report["status"] == "pass" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

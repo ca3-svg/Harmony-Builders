@@ -1,0 +1,10 @@
+{
+  "synthetic": true,
+  "cases": [
+    {"name": "same_campaign_replay", "left": {"system": "CREB", "mls": "001-234"}, "right": {"system": "creb", "mls": "001 234"}, "expected": "same_campaign"},
+    {"name": "same_number_different_system", "left": {"system": "CREB", "mls": "12345"}, "right": {"system": "REBGV", "mls": "12345"}, "expected": "different_campaigns"},
+    {"name": "relisting_new_number_same_address", "left": {"system": "CREB", "mls": "12345", "address": "1 Example Way"}, "right": {"system": "CREB", "mls": "67890", "address": "1 Example Way"}, "expected": "possible_relisting_review"},
+    {"name": "similar_address_not_auto_merged", "left": {"system": "CREB", "mls": "12345", "address": "101 Example Way"}, "right": {"system": "CREB", "mls": "67890", "address": "101A Example Way"}, "expected": "different_campaigns"},
+    {"name": "leading_zero_retained", "left": {"system": "CREB", "mls": "00123"}, "right": {"system": "CREB", "mls": "123"}, "expected": "different_campaigns"}
+  ]
+}

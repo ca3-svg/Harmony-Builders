@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "plan_id": "harmony-dual-home-paths",
+  "plan_fingerprint": null,
+  "phases": {},
+  "reviews": [],
+  "uat": {
+    "build_new": {"status": "not_run", "steps": []},
+    "homes_for_sale": {"status": "not_run", "steps": []},
+    "visual_mobile_accessibility": {"status": "not_run", "steps": []}
+  }
+}

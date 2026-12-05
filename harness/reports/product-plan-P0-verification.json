@@ -1,0 +1,25 @@
+{
+  "plan_id": "harmony-dual-home-paths",
+  "phase_id": "P0",
+  "completed_at": "2026-12-05T20:15:00Z",
+  "source_policy_decision": "Manual-only initial release. DDF eligibility, fields, display/retention, and image rights are unverified; no scraper, API client, scheduled polling, or third-party image rehosting is permitted until account-level authorization and terms are confirmed.",
+  "identity_decision": "App-owned stable property ID; listing campaign keyed by MLS system plus punctuation-insensitive MLS comparison key preserving leading zeroes; source observations retain URL and observed time; address/model matches remain manual review unless exact and user-confirmed.",
+  "local_catalogue_readonly_audit": {
+    "database": "data/harmony.sqlite",
+    "mls_registry_field_present": true,
+    "mls_facts_found": 0,
+    "user_data_mutated": false
+  },
+  "synthetic_identity_fixture_cases": 5,
+  "identity_unit_tests": {
+    "command": "PYTHONPATH=/tmp/harmony-plan-deps python -m unittest test_listing_identity -v",
+    "passed": true,
+    "tests_run": 2
+  },
+  "files": [
+    "harness/LISTING-SOURCE-DECISION.md",
+    "harness/fixtures/listing-identity-cases.json",
+    "listing_identity.py",
+    "test_listing_identity.py"
+  ]
+}

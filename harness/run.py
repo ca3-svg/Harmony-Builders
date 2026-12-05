@@ -161,6 +161,31 @@ Previous independent review:
 Implement the smallest safe improvement, run relevant tests, and summarize changed files and remaining risks."""
 
 
+def build_product_plan_prompt(iteration, checks, previous_review, plan_path):
+    plan = load_json(plan_path)
+    incomplete = [phase for phase in plan.get("phases", []) if phase.get("status") != "complete"]
+    next_phase = incomplete[0] if incomplete else None
+    failed = [c for c in checks if not c.get("passed")]
+    return f"""You are implementing the Harmony home-purchase product plan. This is bounded iteration {iteration}.
+
+Source of truth: {plan_path.relative_to(ROOT)}. Do not switch back to the legacy bug-fix schedule.
+Next phase in dependency order:
+{json.dumps(next_phase, ensure_ascii=False, indent=2)}
+
+Read the complete plan and implement the next coherent increment. Preserve unrelated working-tree edits. Use an isolated local DATA_DIR for all migrations and UAT. Never modify production data, deploy, send email, or enable an unapproved feed. Do not mark a phase complete until criterion-level evidence exists in .harness/product-plan/evidence.json and harness/plan_gate.py accepts it. A score cannot override a hard-gate failure. If a source authorization decision is unknown, choose the documented manual-only path.
+
+Full plan:
+{json.dumps(plan, ensure_ascii=False, indent=2)}
+
+Failed deterministic checks:
+{json.dumps(failed, ensure_ascii=False, indent=2)}
+
+Previous independent review:
+{json.dumps(previous_review or {}, ensure_ascii=False, indent=2)}
+
+Make the smallest safe increment toward all acceptance criteria, add and run the tests needed for this change, preserve user data, and report remaining risks. Do not claim completion without evidence."""
+
+
 def review_prompt(iteration, checks, score):
     return f"""Review the current Harmony Property repository as an independent evaluator.
 Score the target experience against harness/rubric.json. Do not edit files.
@@ -178,8 +203,10 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--verify-only", action="store_true")
     parser.add_argument("--max-iterations", type=int, default=None)
+    parser.add_argument("--plan", type=Path, default=None, help="Run the product plan rather than the legacy audit schedule")
     args = parser.parse_args()
-    config = load_json(CONFIG_PATH)
+    plan_path = (ROOT / args.plan).resolve() if args.plan and not args.plan.is_absolute() else args.plan
+    config = load_json(ROOT / "harness" / "home-purchase-config.json") if plan_path else load_json(CONFIG_PATH)
     agent_command = os.environ.get(config["agent_command_env"])
     max_iterations = args.max_iterations or (config["max_iterations"] if agent_command else 1)
     run_id = now().replace(":", "") + "-" + uuid.uuid4().hex[:8]
@@ -206,7 +233,7 @@ def main():
             trace["status"] = "accepted"
             break
 
-        prompt = build_prompt(iteration, checks, previous_review)
+        prompt = build_product_plan_prompt(iteration, checks, previous_review, plan_path) if plan_path else build_prompt(iteration, checks, previous_review)
         if agent_command:
             record["agent"] = invoke_agent(agent_command, prompt)
             if record["agent"].get("status") == "blocked_auth":

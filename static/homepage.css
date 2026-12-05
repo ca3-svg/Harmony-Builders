@@ -384,3 +384,23 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
 @media (prefers-reduced-motion: reduce) {
   .home-shortcuts > a { transition: none; }
 }
+
+/* Two-path overview: deliberate, balanced width with no catalogue wall below it. */
+.journey-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,1080px);max-width:1080px;margin:0 auto 18px}
+.journey-cards>a{min-height:104px;padding:16px 20px}
+.journey-cards strong{font-size:1.15rem}
+.journey-cards small{font-size:.88rem}
+.home-support-links{justify-content:center;margin:0 0 12px}
+.overview-active main{max-width:1440px;margin-inline:auto}
+.overview-active #overview-intro{padding:0 8px}
+.overview-active .home-hero{margin-bottom:18px}
+@media(max-width:700px){.journey-cards{grid-template-columns:1fr;width:100%;max-width:560px}.journey-cards>a{min-height:74px;padding:12px}.journey-cards strong{font-size:.96rem}.journey-cards small{font-size:.76rem}}
+.global-search-results{position:relative;z-index:2;max-width:880px;margin:12px auto;padding:16px;background:#fffdf7;border:1px solid #d8d3c5;border-radius:14px;box-shadow:0 8px 28px #16382718;text-align:left}
+.global-search-title{margin:0 0 10px;font:700 1.2rem Georgia,serif;color:var(--home-evergreen)}
+.global-search-list{display:grid;gap:6px;max-height:min(60vh,520px);overflow:auto}
+.global-search-result{display:grid;grid-template-columns:130px minmax(150px,.8fr) minmax(140px,1.2fr);gap:12px;align-items:center;padding:10px 12px;border-radius:9px;color:var(--home-ink);text-decoration:none}
+.global-search-result:hover,.global-search-result:focus-visible{background:#edf1e6;outline:2px solid var(--home-gold-dark);outline-offset:1px}
+.search-result-type{font-size:.78rem;font-weight:700;color:#365a46}
+.global-search-result .muted{overflow-wrap:anywhere}
+.workspace-search+.global-search-results{margin:4px 12px 16px;max-width:none}
+@media(max-width:650px){.global-search-result{grid-template-columns:1fr;gap:2px;padding:12px}.global-search-results{margin:8px 0;padding:10px}.global-search-list{max-height:50vh}}
