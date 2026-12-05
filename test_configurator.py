@@ -9,7 +9,7 @@ class ConfigTests(unittest.TestCase):
         self.app=create_app(self.cfg);self.client=self.app.test_client()
     def tearDown(self):self.tmp.cleanup()
     def login(self):
-        self.client.post("/login",data={"password":"test-password"})
+        self.client.post("/login",data={"password":"test-password","display_name":"Shaun"})
         with self.client.session_transaction() as s:self.h={"X-CSRF-Token":s["csrf"]}
     def create(self,rid="quote:st-capone-level",preset="blank",**kw):
         a=self.client.post("/api/configurations",json=dict(record_id=rid,name="Test home",preset=preset,**kw),headers=self.h)
@@ -44,7 +44,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/configurations/"+c["id"],json=p,headers=self.h).status_code,409)
         self.assertEqual(self.client.get("/api/configurations").json["configurations"][0]["summary"],s)
         with create_app(self.cfg).test_client() as client:
-            client.post("/login",data={"password":"test-password"})
+            client.post("/login",data={"password":"test-password","display_name":"Shaun"})
             self.assertEqual(client.get("/api/configurations").json["configurations"][0]["summary"],s)
     def test_unknown_and_unavailable_and_package_cycle(self):
         self.login();c=self.create();p=self.payload(c);p["gst"]="unknown"
