@@ -342,7 +342,9 @@ function renderHomeInspector(m) {
   facts.append(fact);
  }
  overview.append(photo, facts);
- panel.append(overview, el('h3', 'Evidence at a glance'));
+ panel.append(overview);
+ appendModelDescription(panel, m);
+ panel.append(el('h3', 'Evidence at a glance'));
 
  const counts = homeEvidenceCounts(m);
  const evidence = el('div', undefined, 'home-evidence');
