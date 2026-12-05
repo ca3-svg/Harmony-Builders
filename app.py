@@ -192,6 +192,26 @@ def create_app(config=None):
         normalized=relational.read(c,sha,d,base_rows,local)
         current_records={r["id"]:r for r in normalized["rows"]}
         active_properties={r[0] for r in c.execute("SELECT id FROM r_property WHERE version=?",(sha,))}
+        # Restore public model-image links missing from the active version using
+        # the pre-merge production export. Keep current and newer links intact.
+        archive_path=ROOT/"model-image-recovery.json"
+        if archive_path.is_file():
+            try:
+                archived=json.loads(archive_path.read_text(encoding="utf-8")).get("images",[])
+            except (OSError,ValueError,TypeError):
+                archived=[]
+            model_ids={m.get("model_id") for m in d.get("models",[])}
+            existing={(x[0],x[1]) for x in c.execute("SELECT scope_id,url FROM r_document WHERE version=? AND scope='model' AND url IS NOT NULL",(sha,))}
+            for image in archived:
+                model_id=image.get("model_id");url=image.get("url");kind=image.get("kind");title=image.get("title")
+                if model_id not in model_ids or kind not in ("photo","showhome_photo","rendering","image") or not safe_url(url) or not url.startswith("https://") or (model_id,url) in existing:
+                    continue
+                source=image.get("source_url")
+                if not safe_url(source) or not source.startswith("https://"):source=""
+                image_id="restore-20261204-"+str(image.get("id") or hashlib.sha256((model_id+url).encode()).hexdigest()[:24]).replace(":","-")
+                state="model_media_recovered:2026-12-04:"+source if source else "Restored from the 2026-12-04 production catalogue export"
+                c.execute("INSERT OR IGNORE INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,NULL,?)",(sha,image_id,"model",model_id,title or model_id,kind,url,state))
+                existing.add((model_id,url))
         for media in [dict(x) for x in c.execute("SELECT * FROM research_candidates WHERE candidate_type='media' AND status='accepted'")]:
             record=current_records.get(media["record_id"])
             if record and record.get("property_id")==media["property_id"]:

@@ -1,0 +1,829 @@
+{
+  "recovered_from": "2026-12-04",
+  "images": [
+    {
+      "id": "model-image:503e28c7dcc2c4a3a46609b5",
+      "model_id": "avi-alexis",
+      "title": "Alexis · Harmony showhome exterior photo",
+      "kind": "showhome_photo",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/12/alexis-7981-2025-har-v2.webp",
+      "source_url": "https://www.homesbyavi.com/to-be-built/20-alexis-harmony-laned/"
+    },
+    {
+      "id": "model-image:eed07e74630f565b0123892e",
+      "model_id": "avi-alexis",
+      "title": "Alexis · builder gallery interior photo",
+      "kind": "photo",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/11/alexis-2025-har-06.webp",
+      "source_url": "https://www.homesbyavi.com/to-be-built/20-alexis-harmony-laned/"
+    },
+    {
+      "id": "model-image:fbc23087a243a12283f593bb",
+      "model_id": "avi-alexis",
+      "title": "Alexis · builder gallery kitchen photo",
+      "kind": "photo",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/11/alexis-2025-har-02.webp",
+      "source_url": "https://www.homesbyavi.com/to-be-built/20-alexis-harmony-laned/"
+    },
+    {
+      "id": "model-image:b55c3d650c659c75d4366e0a",
+      "model_id": "avi-douglas",
+      "title": "Douglas · builder exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/11/sta-20-rd-7977-clip-v4-1024x768.webp",
+      "source_url": "https://www.homesbyavi.com/to-be-built/20-douglas-harmony-laned/"
+    },
+    {
+      "id": "model-image:fd68c5b565d73a8376ba74af",
+      "model_id": "avi-douglas",
+      "title": "Douglas · builder gallery dining photo",
+      "kind": "photo",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/11/douglar-2025-sta-05-.webp",
+      "source_url": "https://www.homesbyavi.com/to-be-built/20-douglas-harmony-laned/"
+    },
+    {
+      "id": "model-image:200a0d54f00a966a02f5a244",
+      "model_id": "avi-douglas",
+      "title": "Douglas · builder gallery living room photo",
+      "kind": "photo",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/11/douglar-2025-sta-03-.webp",
+      "source_url": "https://www.homesbyavi.com/to-be-built/20-douglas-harmony-laned/"
+    },
+    {
+      "id": "model-image:81fd195df51b0b394c2a3e56",
+      "model_id": "avi-gregory",
+      "title": "Gregory · builder exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/11/ran-18-rd-jake-8110-flip-clip-v4-1024x768.webp",
+      "source_url": "https://www.homesbyavi.com/to-be-built/20-gregory-harmony-laned/"
+    },
+    {
+      "id": "model-image:16e9a820428f9b9843be04b6",
+      "model_id": "avi-gregory",
+      "title": "Gregory · builder gallery kitchen photo",
+      "kind": "photo",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/11/gregory-2025-ran-04.webp",
+      "source_url": "https://www.homesbyavi.com/to-be-built/20-gregory-harmony-laned/"
+    },
+    {
+      "id": "model-image:26ffa723f7796f41c9bd0051",
+      "model_id": "avi-gregory",
+      "title": "Gregory · builder gallery living room photo",
+      "kind": "photo",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/11/gregory-2025-ran-07.webp",
+      "source_url": "https://www.homesbyavi.com/to-be-built/20-gregory-harmony-laned/"
+    },
+    {
+      "id": "model-image:2a14fd11c9bea7d2e237c070",
+      "model_id": "avi-lawson",
+      "title": "Lawson · builder exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/11/mw-18-rd-3867-flip-clip-v4-1024x768.webp",
+      "source_url": "https://www.homesbyavi.com/home-models/?city=calgary"
+    },
+    {
+      "id": "model-image:a4d7363014f9557c73e5d715",
+      "model_id": "avi-lawson",
+      "title": "Lawson · builder gallery interior photo",
+      "kind": "photo",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/11/lawson-2026-lan-03-1024x576.webp",
+      "source_url": "https://www.homesbyavi.com/communities/harmony/"
+    },
+    {
+      "id": "model-image:945a0d875bcf5e075b160af1",
+      "model_id": "avi-lawson",
+      "title": "Lawson · builder gallery kitchen photo",
+      "kind": "photo",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/11/lawson-2026-lan-07-1024x576.webp",
+      "source_url": "https://www.homesbyavi.com/communities/harmony/"
+    },
+    {
+      "id": "model-image:db45bee9d758bc2563c8a437",
+      "model_id": "avi-leonard",
+      "title": "Leonard · builder exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.homesbyavi.com/wp-content/uploads/2026/11/lau-20-rd-3198-clip-v4-1024x768.webp",
+      "source_url": "https://www.homesbyavi.com/communities/harmony/floor-plans/the-leonard-laned/"
+    },
+    {
+      "id": "model-image:ac35e41c0ecc7ec5853717ed",
+      "model_id": "bv-bradford",
+      "title": "Bradford · Prairie exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.broadviewhomescalgary.com/wp-content/uploads/2024/09/1495-BRADFORD-PRAIRIE-600x400.png",
+      "source_url": "https://www.broadviewhomescalgary.com/home_model/bradford/"
+    },
+    {
+      "id": "model-image:ed3fa520b23a765a7e41bada",
+      "model_id": "bv-concord-ii",
+      "title": "Concord II · Craftsman exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.broadviewhomescalgary.com/wp-content/uploads/2021/03/1100-AZ-Concord-II-Craftsman-scaled.jpg",
+      "source_url": "https://www.broadviewhomescalgary.com/home_model/concord-ii-zll/"
+    },
+    {
+      "id": "model-image:b73626f9d4f5dfc46b14263e",
+      "model_id": "bv-elliot",
+      "title": "Elliot · Craftsman exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.broadviewhomescalgary.com/wp-content/uploads/2024/09/1150-ELLIOT-CRAFTSMAN-600x400.png",
+      "source_url": "https://www.broadviewhomescalgary.com/communities/harmony/"
+    },
+    {
+      "id": "model-image:f95733ad1b610484b0af0f73",
+      "model_id": "bv-newport-ii",
+      "title": "Newport II · Craftsman exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.broadviewhomescalgary.com/wp-content/uploads/2024/09/1105-NEWPORT-CRAFTSMAN-600x400.png",
+      "source_url": "https://www.broadviewhomescalgary.com/home_model/newport-ii/"
+    },
+    {
+      "id": "model-image:97f1a976035261ea3a805169",
+      "model_id": "bv-newport-iii",
+      "title": "Newport III · Craftsman exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.broadviewhomescalgary.com/wp-content/uploads/2024/09/1106-NEWPORT-III-CRAFTSMAN-600x400.png",
+      "source_url": "https://www.broadviewhomescalgary.com/home_model/newport-iii/"
+    },
+    {
+      "id": "model-image:98820dccd7fbe270471c02a0",
+      "model_id": "bw-dawson",
+      "title": "Dawson · Prairie exterior elevation",
+      "kind": "rendering",
+      "url": "https://bayweststorage.blob.core.windows.net/files/b595b8d8-a6e8-4b2f-b60c-9a3354c1bdae.png",
+      "source_url": "https://www.baywesthomes.com/new-home/dawson"
+    },
+    {
+      "id": "model-image:71baa7be7889ab88f04c4ed1",
+      "model_id": "bw-dawson",
+      "title": "Dawson · alternate loft Prairie exterior elevation",
+      "kind": "rendering",
+      "url": "https://bayweststorage.blob.core.windows.net/files/7a3ab4d7-62f9-414c-bd7f-8c461f3c5321.png",
+      "source_url": "https://www.baywesthomes.com/new-home/dawson"
+    },
+    {
+      "id": "asset-web-007",
+      "model_id": "bw-henry",
+      "title": "Henry rendering",
+      "kind": "rendering",
+      "url": "https://bayweststorage.blob.core.windows.net/files/8d3e0753-376e-444f-8487-111bf807f89e.png",
+      "source_url": null
+    },
+    {
+      "id": "model-image:8069725eba2a6b3cec72efe6",
+      "model_id": "bw-percy",
+      "title": "Percy Contemporary exterior elevation · official Baywest drawing",
+      "kind": "rendering",
+      "url": "https://bayweststorage.blob.core.windows.net/files/94e282ae-403b-4a0b-9231-1249dcbe6f52.svg",
+      "source_url": "https://www.baywesthomes.com/new-home/percy"
+    },
+    {
+      "id": "model-image:fb2b6b099992bbfc3e8f9811",
+      "model_id": "bw-percy",
+      "title": "Percy · Baywest builder gallery photo 1",
+      "kind": "photo",
+      "url": "https://bayweststorage.blob.core.windows.net/600x400/f62cdd4b-2949-4843-9fe8-6a809dae38f4.jpg",
+      "source_url": "https://www.baywesthomes.com/new-home/percy"
+    },
+    {
+      "id": "model-image:ed90dbcd59acb6e566969742",
+      "model_id": "bw-percy",
+      "title": "Percy · Baywest builder gallery photo 2",
+      "kind": "photo",
+      "url": "https://bayweststorage.blob.core.windows.net/600x400/16a86cc6-f0d8-44f8-a658-4e08ccee07ff.jpg",
+      "source_url": "https://www.baywesthomes.com/new-home/percy"
+    },
+    {
+      "id": "model-image:8885d12d6a8f775c9aa3620f",
+      "model_id": "bw-percy",
+      "title": "Percy · Baywest builder gallery photo 3",
+      "kind": "photo",
+      "url": "https://bayweststorage.blob.core.windows.net/600x400/4eb226d2-8b1c-4b59-81a6-1c7cc0ae02c6.jpg",
+      "source_url": "https://www.baywesthomes.com/new-home/percy"
+    },
+    {
+      "id": "model-image:514f62b3edc798a850e3cd22",
+      "model_id": "bw-percy",
+      "title": "Percy · Baywest builder gallery photo 4",
+      "kind": "photo",
+      "url": "https://bayweststorage.blob.core.windows.net/600x400/dfcf2d88-456e-4b3c-bc1a-36ed7910c42a.jpg",
+      "source_url": "https://www.baywesthomes.com/new-home/percy"
+    },
+    {
+      "id": "model-image:e4f94b35a61cf02c82a72459",
+      "model_id": "bw-reagan",
+      "title": "Reegan · official builder exterior rendering (catalogue name provisional)",
+      "kind": "rendering",
+      "url": "https://bayweststorage.blob.core.windows.net/files/1953ed05-f5b8-4d80-b342-0741f8b0313a.png",
+      "source_url": "https://www.baywesthomes.com/new-home/reegan"
+    },
+    {
+      "id": "asset-web-010",
+      "model_id": "bw-rosalie",
+      "title": "Rosalie rendering",
+      "kind": "rendering",
+      "url": "https://bayweststorage.blob.core.windows.net/files/6ba04194-08e2-46ea-9535-eeaee761e571.png",
+      "source_url": null
+    },
+    {
+      "id": "model-image:d7310d1d02a7d5224ee1b191",
+      "model_id": "dy-austyn-iv",
+      "title": "Austyn IV · Prairie exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.daytonahomes.ca/assets/harp-austyn-iv-p.jpg",
+      "source_url": "https://www.daytonahomes.ca/greater-calgary/models/the-austyn-iv"
+    },
+    {
+      "id": "model-image:09845377db0eb92b20639abf",
+      "model_id": "dy-austyn-iv",
+      "title": "Austyn IV · exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.daytonahomes.ca/glide-images/containers/assets/harp-austyn-iv-f.jpg/769caf4d754ece7ae27a0e269da644f8/harp-austyn-iv-f.webp",
+      "source_url": "https://www.daytonahomes.ca/greater-calgary/models/the-austyn-iv"
+    },
+    {
+      "id": "model-image:9de62c700b87df88a28cb145",
+      "model_id": "dy-charlotte",
+      "title": "Charlotte · exterior rendering",
+      "kind": "rendering",
+      "url": "https://daytonahomes.ca/glide-images/containers/assets/calgary/har-cgy-charlotte-f.jpg/ca1aaba7ebee877f5f99a8fc304d4b08/har-cgy-charlotte-f.webp",
+      "source_url": "https://daytonahomes.ca/greater-calgary/explore-our-models?community=harmony"
+    },
+    {
+      "id": "model-image:b5c1ffd901c0683c54caafd1",
+      "model_id": "dy-colorado",
+      "title": "Colorado · alternate elevation rendering",
+      "kind": "rendering",
+      "url": "https://www.daytonahomes.ca/glide-images/containers/assets/colorado-r-001.jpg/65d49fa8e42b6c671486d7bcbefde708/colorado-r-001.webp",
+      "source_url": "https://www.daytonahomes.ca/greater-calgary/models/the-colorado"
+    },
+    {
+      "id": "model-image:c769204466cd6875f8d3f3d0",
+      "model_id": "dy-colorado",
+      "title": "Colorado · prairie exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.daytonahomes.ca/glide-images/containers/assets/calgary/colorado-p.jpg/d822d96f253265214d2cd665568703d8/colorado-p.webp",
+      "source_url": "https://www.daytonahomes.ca/greater-calgary/models/the-colorado"
+    },
+    {
+      "id": "model-image:caa5bb7c13cbb0cf70720117",
+      "model_id": "dy-laguna-ii",
+      "title": "Laguna II · exterior rendering",
+      "kind": "rendering",
+      "url": "https://daytonahomes.ca/glide-images/containers/assets/calgary/har-laguna-2-f.jpg/9d7421edc4ff5a2044dc86ce88c8d2bf/har-laguna-2-f.webp",
+      "source_url": "https://daytonahomes.ca/greater-calgary/explore-our-models?community=harmony"
+    },
+    {
+      "id": "model-image:1cbb85623ca5072a79603bd1",
+      "model_id": "dy-lariat-iv",
+      "title": "Lariat IV · exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.daytonahomes.ca/glide-images/containers/assets/harp-lariat-iv-r.jpg/7029d9b9e402ff97d6c01166faa577e6/harp-lariat-iv-r.webp",
+      "source_url": "https://www.daytonahomes.ca/greater-calgary/models/the-lariat-iv"
+    },
+    {
+      "id": "model-image:2a980f1e65f27229132be63d",
+      "model_id": "dy-losail",
+      "title": "Losail · exterior rendering",
+      "kind": "rendering",
+      "url": "https://daytonahomes.ca/glide-images/containers/assets/losail-f.jpg/8ae0d4ab71e8dd9245bc92720f25c907/losail-f.webp",
+      "source_url": "https://daytonahomes.ca/greater-calgary/explore-our-models?community=harmony"
+    },
+    {
+      "id": "model-image:b4b96b13289deeaf130a449a",
+      "model_id": "dy-monaco-ii",
+      "title": "Monaco II · exterior rendering",
+      "kind": "rendering",
+      "url": "https://daytonahomes.ca/glide-images/containers/assets/calgary/har-monaco-2-b.jpg/e09824427e846eeaf6dbdc78457e808d/har-monaco-2-b.webp",
+      "source_url": "https://daytonahomes.ca/greater-calgary/explore-our-models?community=harmony"
+    },
+    {
+      "id": "model-image:c897778c9445a1b0dfea5434",
+      "model_id": "dy-ranger-iv",
+      "title": "Ranger IV · prairie exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.daytonahomes.ca/glide-images/containers/assets/calgary/har-ranger-4-p.jpg/c8343549c911a008f9f0b095fb840c9e/har-ranger-4-p.webp",
+      "source_url": "https://www.daytonahomes.ca/greater-calgary/models/the-ranger-iv"
+    },
+    {
+      "id": "model-image:7903b54e4c08fab5728c8544",
+      "model_id": "dy-sierra-ii",
+      "title": "Sierra II · alternate exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.daytonahomes.ca/glide-images/containers/assets/harp-sierra-ii-f.jpg/9080b344d01660cea317d1ba8f3971dd/harp-sierra-ii-f.webp",
+      "source_url": "https://www.daytonahomes.ca/greater-calgary/models/the-sierra-ii-harp"
+    },
+    {
+      "id": "model-image:cea107e072563aac1f31fe06",
+      "model_id": "dy-sierra-ii",
+      "title": "Sierra II · exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.daytonahomes.ca/glide-images/containers/assets/harp-sierra-ii-p.jpg/e488591715e47edb84d22dfdc88dc93f/harp-sierra-ii-p.webp",
+      "source_url": "https://www.daytonahomes.ca/greater-calgary/models/the-sierra-ii-harp"
+    },
+    {
+      "id": "model-image:97ebcf40f092276159efcd04",
+      "model_id": "dy-silverado",
+      "title": "Silverado · exterior rendering",
+      "kind": "rendering",
+      "url": "https://www.daytonahomes.ca/assets/harp-silverado-z-p.jpg",
+      "source_url": "https://www.daytonahomes.ca/greater-calgary/models/the-siverado-harp"
+    },
+    {
+      "id": "model-image:4aa56ed8e1d477e6b23cbd9f",
+      "model_id": "dy-silverado-ii",
+      "title": "Silverado II · Prairie exterior rendering",
+      "kind": "rendering",
+      "url": "https://daytonahomes.ca/assets/harp-silverado-ii-p-1713457905.jpg",
+      "source_url": "https://daytonahomes.ca/greater-calgary/models/the-silverado-ii-harp"
+    },
+    {
+      "id": "model-image:9c5873112c2616fda60c6e11",
+      "model_id": "dy-silverstone",
+      "title": "Silverstone · exterior rendering",
+      "kind": "rendering",
+      "url": "https://daytonahomes.ca/glide-images/containers/assets/silverstone-p.jpg/051f34a995e2e6d53ed871671c5d233e/silverstone-p.webp",
+      "source_url": "https://daytonahomes.ca/greater-calgary/explore-our-models?community=harmony"
+    },
+    {
+      "id": "asset-web-013",
+      "model_id": "dy-silverstone-ii",
+      "title": "Silverstone II P rendering",
+      "kind": "rendering",
+      "url": "https://daytonahomes.ca/assets/calgary/dhc_built_green_assets/renderings-w-built-green-snipe/dhc_harp_silverstone_p_built_platinum.png",
+      "source_url": null
+    },
+    {
+      "id": "model-image:97195bff3d0f5f9801c71a89",
+      "model_id": "dy-valencia",
+      "title": "Valencia R · Harmony exterior rendering",
+      "kind": "rendering",
+      "url": "https://daytonahomes.ca/glide-images/containers/assets/calgary/har-valencia-r.jpg/7f04b79544bd38a45873130aeade1a40/har-valencia-r.webp",
+      "source_url": "https://daytonahomes.ca/greater-calgary/models/the-valencia"
+    },
+    {
+      "id": "model-image:cdbedeb13378ca15c38b2d9d",
+      "model_id": "ge-biltmore",
+      "title": "Biltmore Prairie standard exterior elevation rendering",
+      "kind": "rendering",
+      "url": "https://www.genesisbuilds.com/wp-content/uploads/2024/03/biltmore_prairie_std_elevation-1-1024x772.png",
+      "source_url": "https://www.genesisbuilds.com/new-homes/biltmore-lewiston/"
+    },
+    {
+      "id": "model-image:4cae7389ef763779efe00364",
+      "model_id": "ge-biltmore",
+      "title": "Biltmore modern farmhouse exterior elevation rendering",
+      "kind": "rendering",
+      "url": "https://www.genesisbuilds.com/wp-content/uploads/2024/03/biltmore_modern_farmhouse_elevation-1-1024x772.png",
+      "source_url": "https://www.genesisbuilds.com/new-homes/biltmore-lewiston/"
+    },
+    {
+      "id": "model-image:61c86ba63b30329563b4e025",
+      "model_id": "ge-edward",
+      "title": "Edward exterior rendering · official Harmony model page",
+      "kind": "rendering",
+      "url": "https://www.genesisbuilds.com/wp-content/uploads/2025/02/Genesis-Harmony-Edward-Rendering.jpg",
+      "source_url": "https://www.genesisbuilds.com/new-homes/edward/"
+    },
+    {
+      "id": "model-image:bd3917299531e981bddd56d1",
+      "model_id": "ge-hazel-zll",
+      "title": "Hazel base-plan farmhouse rendering (ZLL variation not confirmed)",
+      "kind": "rendering",
+      "url": "https://www.genesisbuilds.com/wp-content/uploads/2024/11/GBG_hazel_elev_farmhouse_rendering.jpg",
+      "source_url": "https://www.genesisbuilds.com/new-homes/hazel-harmony/"
+    },
+    {
+      "id": "model-image:07f21108dc3b4b1618323af9",
+      "model_id": "ge-leo-ii-zll",
+      "title": "Leo II ZLL Prairie elevation rendering (Huxley)",
+      "kind": "rendering",
+      "url": "https://www.genesisbuilds.com/wp-content/uploads/2025/09/GBG_leo_II_zll_prairie_rendering_key.jpg",
+      "source_url": "https://www.genesisbuilds.com/new-homes/leo-ii-zll-huxley/"
+    },
+    {
+      "id": "model-image:3c96ae25698ac77bc846dd94",
+      "model_id": "ge-mateo-ii-zll",
+      "title": "Mateo II ZLL official rendering (Vermilion Hill)",
+      "kind": "rendering",
+      "url": "https://www.genesisbuilds.com/wp-content/uploads/2024/03/Genesis-VermilionHill-MateoII-ZLL-Rendering.png",
+      "source_url": "https://www.genesisbuilds.com/new-homes/mateo-ii-zll/"
+    },
+    {
+      "id": "model-image:a737ce471f6fabf2aa9dd6a1",
+      "model_id": "ge-melody",
+      "title": "Melody Prairie exterior rendering · official model page",
+      "kind": "rendering",
+      "url": "https://www.genesisbuilds.com/wp-content/uploads/2025/04/melody_elev_HY_prairie.jpg",
+      "source_url": "https://www.genesisbuilds.com/new-homes/melody-harmony/"
+    },
+    {
+      "id": "model-image:ff33657db0eb49a9083c1262",
+      "model_id": "nv-birchwood",
+      "title": "Birchwood Ensuite (NuVista model gallery)",
+      "kind": "photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/Homepage/Models/Birchwood/gallery/21-DSC_6104-HDR.jpg",
+      "source_url": "https://nuvistahomes.com/community/harmony/"
+    },
+    {
+      "id": "model-image:1fc5495c44c0226ce47847ce",
+      "model_id": "nv-birchwood",
+      "title": "Birchwood Flex Room (NuVista model gallery)",
+      "kind": "photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/Homepage/Models/Birchwood/gallery/04-DSC_6044-HDR.jpg",
+      "source_url": "https://nuvistahomes.com/community/harmony/"
+    },
+    {
+      "id": "model-image:e17c2083a750fcd4a12d4c1c",
+      "model_id": "nv-birchwood",
+      "title": "Birchwood Kitchen (NuVista model gallery)",
+      "kind": "photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/Homepage/Models/Birchwood/gallery/10-DSC_6056-HDR.jpg",
+      "source_url": "https://nuvistahomes.com/community/harmony/"
+    },
+    {
+      "id": "model-image:6d60aa661410c3592b937fb6",
+      "model_id": "nv-birchwood",
+      "title": "Birchwood Kitchen (NuVista model gallery)",
+      "kind": "photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/Homepage/Models/Birchwood/gallery/11-DSC_6059-HDR.jpg",
+      "source_url": "https://nuvistahomes.com/community/harmony/"
+    },
+    {
+      "id": "model-image:f0ba2ccb19fb5786a1ebb1bb",
+      "model_id": "nv-birchwood",
+      "title": "Birchwood Kitchen (NuVista model gallery)",
+      "kind": "photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/Homepage/Models/Birchwood/gallery/13-DSC_6068-HDR.jpg",
+      "source_url": "https://nuvistahomes.com/community/harmony/"
+    },
+    {
+      "id": "model-image:157c2ccbde493c44eb4165c6",
+      "model_id": "nv-birchwood",
+      "title": "Birchwood Laundry (NuVista model gallery)",
+      "kind": "photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/Homepage/Models/Birchwood/gallery/27-DSC_6143-HDR.jpg",
+      "source_url": "https://nuvistahomes.com/community/harmony/"
+    },
+    {
+      "id": "model-image:42ef8ac37ae5562dfd048188",
+      "model_id": "nv-birchwood",
+      "title": "Birchwood Master Bedroom (NuVista model gallery)",
+      "kind": "photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/Homepage/Models/Birchwood/gallery/20-DSC_6098-HDR.jpg",
+      "source_url": "https://nuvistahomes.com/community/harmony/"
+    },
+    {
+      "id": "model-image:a50e23b4c3bd9c1f8005c45d",
+      "model_id": "nv-birchwood",
+      "title": "Birchwood Mudroom (NuVista model gallery)",
+      "kind": "photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/Homepage/Models/Birchwood/gallery/17-DSC_6083-HDR.jpg",
+      "source_url": "https://nuvistahomes.com/community/harmony/"
+    },
+    {
+      "id": "model-image:d1bdaa58552ecf8868ff66ff",
+      "model_id": "nv-birchwood",
+      "title": "Birchwood Powder Room (NuVista model gallery)",
+      "kind": "photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/Homepage/Models/Birchwood/gallery/16-DSC_6080-HDR.jpg",
+      "source_url": "https://nuvistahomes.com/community/harmony/"
+    },
+    {
+      "id": "model-image:d4696a37d52ae78571089a81",
+      "model_id": "nv-birchwood",
+      "title": "Birchwood farmhouse exterior rendering (Qualico article)",
+      "kind": "rendering",
+      "url": "https://www.qualico.com/wp-content/uploads/2022/10/Birchwood-Farmhouse-news-image.png",
+      "source_url": "https://www.qualico.com/news/nuvista-homes-celebrates-launch-of-new-showhome-and-new-home-models"
+    },
+    {
+      "id": "model-image:ec87e7e4b337f0e17fddcac5",
+      "model_id": "nv-birchwood",
+      "title": "Birchwood main Bathroom (NuVista model gallery)",
+      "kind": "photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/Homepage/Models/Birchwood/gallery/26-DSC_6140-HDR.jpg",
+      "source_url": "https://nuvistahomes.com/community/harmony/"
+    },
+    {
+      "id": "asset-web-011",
+      "model_id": "nv-brentwood",
+      "title": "135 Perch Bend elevation",
+      "kind": "rendering",
+      "url": "https://nuvistahomes.com/wp-content/uploads/135-Perch-Bend-LTN-rev.jpg",
+      "source_url": null
+    },
+    {
+      "id": "model-image:5b76d776f2e7b7501d6945d7",
+      "model_id": "nv-bridgeland",
+      "title": "Bridgeland · builder exterior rendering",
+      "kind": "rendering",
+      "url": "https://nuvistahomes.com/wp-content/uploads/Bridgeland-show-home.jpg",
+      "source_url": "https://nuvistahomes.com/home_model/bridgeland-augusta-series/"
+    },
+    {
+      "id": "model-image:7deb15d9b9bbec55e1c8bd94",
+      "model_id": "nv-bridgeland",
+      "title": "Bridgeland · builder showhome interior photo",
+      "kind": "showhome_photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/01-DSC_6922-HDR-1.jpg",
+      "source_url": "https://nuvistahomes.com/home_model/bridgeland-augusta-series/"
+    },
+    {
+      "id": "model-image:6434992c4cfbfa9e04ac9898",
+      "model_id": "nv-bridgeland",
+      "title": "Bridgeland · builder showhome interior photo",
+      "kind": "showhome_photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/02-DSC_6853-HDR-1.jpg",
+      "source_url": "https://nuvistahomes.com/home_model/bridgeland-augusta-series/"
+    },
+    {
+      "id": "model-image:25cc49b54483f453a5565542",
+      "model_id": "nv-bridgeland",
+      "title": "Bridgeland · builder showhome interior photo",
+      "kind": "showhome_photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/04-DSC_6640-HDR-1.jpg",
+      "source_url": "https://nuvistahomes.com/home_model/bridgeland-augusta-series/"
+    },
+    {
+      "id": "model-image:aa64758551a7b7e391d29cf3",
+      "model_id": "nv-bridgeland",
+      "title": "Bridgeland · builder showhome interior photo",
+      "kind": "showhome_photo",
+      "url": "https://nuvistahomes.com/wp-content/uploads/55-DSC_6826-HDR-1.jpg",
+      "source_url": "https://nuvistahomes.com/home_model/bridgeland-augusta-series/"
+    },
+    {
+      "id": "model-image:a32d8d941f26c1c9f6924c1a",
+      "model_id": "nv-wilshire",
+      "title": "Wilshire II · exterior rendering (catalogue label provisional)",
+      "kind": "rendering",
+      "url": "https://nuvistahomes.com/wp-content/uploads/Homepage/Models/Display_Image/Wilshire-II-Farmhouse-LTN.jpg",
+      "source_url": "https://nuvistahomes.com/home_model/wilshire-ii/"
+    },
+    {
+      "id": "model-image:b4b82c0cba9612bd9684e4fc",
+      "model_id": "ss-d-5-1",
+      "title": "D-5.1 · 1414 Harmony Lake Way living room photo",
+      "kind": "photo",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/D-Living.jpg",
+      "source_url": "https://www.streetsidecalgary.com/lot/1414-harmony-lake-way/"
+    },
+    {
+      "id": "model-image:69aeff99d9cf00fd623bc77a",
+      "model_id": "ss-d-5-1",
+      "title": "Harmony Lakefront community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0000_Lakefront.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-lakefront/"
+    },
+    {
+      "id": "model-image:cdf891a5247f5bb8b3860992",
+      "model_id": "ss-d-7-1",
+      "title": "D-7.1 · 406 Harmony Lake Way kitchen photo",
+      "kind": "photo",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2026/06/Gallery-Image-2398x1252_0006_D_KITCHEN.jpg",
+      "source_url": "https://www.streetsidecalgary.com/lot/406-harmony-lake-way/"
+    },
+    {
+      "id": "model-image:787b6b5346450f6ee35ef36a",
+      "model_id": "ss-d-7-1",
+      "title": "Harmony Lakefront community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0000_Lakefront.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-lakefront/"
+    },
+    {
+      "id": "model-image:54152af8d5dd14ef22287be6",
+      "model_id": "ss-d-7-1-wm",
+      "title": "D-7.1 (WM) · representative builder kitchen photo · 410 Harmony Lake Way",
+      "kind": "showhome_photo",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2026/06/Gallery-Image-2398x1252_0006_D_KITCHEN.jpg",
+      "source_url": "https://www.streetsidecalgary.com/lot/410-harmony-lake-way/"
+    },
+    {
+      "id": "model-image:1198f3c742a4ad289b0bd823",
+      "model_id": "ss-d-7-1-wm",
+      "title": "Harmony Lakefront community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0000_Lakefront.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-lakefront/"
+    },
+    {
+      "id": "model-image:ce33f33c70dd4b38f28dfb18",
+      "model_id": "ss-d-8",
+      "title": "D-8 · 402 Harmony Lake Way living room photo",
+      "kind": "photo",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2026/06/Gallery-Image-2398x1252_0004_D_LIVING.jpg",
+      "source_url": "https://www.streetsidecalgary.com/lot/402-harmony-lake-way/"
+    },
+    {
+      "id": "model-image:cd0e38a5674e8ca68c3a8a3c",
+      "model_id": "ss-d-8",
+      "title": "Harmony Lakefront community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0000_Lakefront.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-lakefront/"
+    },
+    {
+      "id": "model-image:d2dd5f47558f668849de1002",
+      "model_id": "ss-fd-1",
+      "title": "Village Towns community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0003_Exterior-01.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-village-towns/"
+    },
+    {
+      "id": "model-image:279251d6f9eaf86b58be8168",
+      "model_id": "ss-fd-1-1",
+      "title": "FD-1.1 · 72 Harbour Way kitchen photo",
+      "kind": "photo",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/KITCHEN.jpg",
+      "source_url": "https://www.streetsidecalgary.com/lot/72-harbour-way/"
+    },
+    {
+      "id": "model-image:03d9de81506495696b9a9a42",
+      "model_id": "ss-fd-1-1",
+      "title": "Village Towns community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0003_Exterior-01.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-village-towns/"
+    },
+    {
+      "id": "model-image:800408384c638ab3fcc741d4",
+      "model_id": "ss-fd-4",
+      "title": "FD-4 · representative builder kitchen photo · 88 Harbour Way",
+      "kind": "showhome_photo",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/KITCHEN.jpg",
+      "source_url": "https://www.streetsidecalgary.com/lot/88-harbour-way/"
+    },
+    {
+      "id": "model-image:63485492b38f8037cf62b4ee",
+      "model_id": "ss-fd-4",
+      "title": "Village Towns community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0003_Exterior-01.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-village-towns/"
+    },
+    {
+      "id": "model-image:56949e49d170524f9a066895",
+      "model_id": "ss-fd-4-1",
+      "title": "FD-4.1 · representative builder kitchen photo · 60 Harbour Way",
+      "kind": "showhome_photo",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/KITCHEN.jpg",
+      "source_url": "https://www.streetsidecalgary.com/lot/60-harbour-way/"
+    },
+    {
+      "id": "model-image:4fa36bd5ff5dc89ae4b98593",
+      "model_id": "ss-fd-4-1",
+      "title": "Village Towns community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0003_Exterior-01.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-village-towns/"
+    },
+    {
+      "id": "model-image:69aa7e18ea67aebcfb734caa",
+      "model_id": "ss-fd-6",
+      "title": "Village Towns community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0003_Exterior-01.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-village-towns/"
+    },
+    {
+      "id": "model-image:8466c76d6b5b5d783904966b",
+      "model_id": "ss-h-3",
+      "title": "H-3 · 310 Harmony Lake Way kitchen photo",
+      "kind": "photo",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2026/07/HLF-Heritage-Kitchen-e1784053293739.jpg",
+      "source_url": "https://www.streetsidecalgary.com/lot/310-harmony-lake-way/"
+    },
+    {
+      "id": "model-image:3b7caace04c774cab47dd5cf",
+      "model_id": "ss-h-3",
+      "title": "Harmony Lakefront community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0000_Lakefront.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-lakefront/"
+    },
+    {
+      "id": "model-image:f9e01eb5cde46ebb83613922",
+      "model_id": "ss-h-3-wm",
+      "title": "H-3 (WM) · 314 Harmony Lake Way bedroom photo",
+      "kind": "photo",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2026/07/HLF-Heritage-Bedroom-e1784053325200.jpg",
+      "source_url": "https://www.streetsidecalgary.com/lot/314-harmony-lake-way/"
+    },
+    {
+      "id": "model-image:702d0dc7ae87710d1a1c9ae9",
+      "model_id": "ss-h-3-wm",
+      "title": "Harmony Lakefront community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0000_Lakefront.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-lakefront/"
+    },
+    {
+      "id": "model-image:5143aab2290e731a20255413",
+      "model_id": "ss-h-4",
+      "title": "H-4 · 322 Harmony Lake Way dining photo",
+      "kind": "photo",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2026/07/HLF-Heritage-Dining-e1784053344751.jpg",
+      "source_url": "https://www.streetsidecalgary.com/lot/322-harmony-lake-way/"
+    },
+    {
+      "id": "model-image:1887d6bdca832db7f0b1d1dd",
+      "model_id": "ss-h-4",
+      "title": "Harmony Lakefront community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0000_Lakefront.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-lakefront/"
+    },
+    {
+      "id": "model-image:6bcb752de551664cb7676000",
+      "model_id": "ss-h-5",
+      "title": "H-5 · representative builder bedroom photo · 306 Harmony Lake Way",
+      "kind": "showhome_photo",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2026/07/HLF-Heritage-Bedroom-e1784053325200.jpg",
+      "source_url": "https://www.streetsidecalgary.com/lot/306-harmony-lake-way/"
+    },
+    {
+      "id": "model-image:31351ea735a6dc0c3ab52769",
+      "model_id": "ss-h-5",
+      "title": "Harmony Lakefront community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0000_Lakefront.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-lakefront/"
+    },
+    {
+      "id": "model-image:36248ddbb17517933ad3080c",
+      "model_id": "ss-h-5-wm",
+      "title": "H-5 (WM) · representative builder kitchen photo · 114 Harmony Lake Way",
+      "kind": "showhome_photo",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2026/07/HLF-Heritage-Kitchen-e1784053293739.jpg",
+      "source_url": "https://www.streetsidecalgary.com/lot/114-harmony-lake-way/"
+    },
+    {
+      "id": "model-image:5309f26901cd41f730a4055e",
+      "model_id": "ss-h-5-wm",
+      "title": "Harmony Lakefront community exterior rendering (plan-specific facade not identified)",
+      "kind": "rendering",
+      "url": "https://www.streetsidecalgary.com/wp-content/uploads/2025/05/Harmony_0000_Lakefront.jpg",
+      "source_url": "https://www.streetsidecalgary.com/developments/harmony-lakefront/"
+    },
+    {
+      "id": "model-image:b293f300ed8dc814ba7c43ac",
+      "model_id": "st-bennett",
+      "title": "Bennett · Harmony showhome exterior photo · 9 Monarch Bend",
+      "kind": "showhome_photo",
+      "url": "https://sterlingcalgary.com/wp-content/uploads/IMG-11-AG.jpg",
+      "source_url": "https://sterlingcalgary.com/quick_possession/9-monarch-bend/"
+    },
+    {
+      "id": "model-image:e79631fd40b381d7ae794356",
+      "model_id": "st-birkley",
+      "title": "Birkley · exterior elevation rendering",
+      "kind": "rendering",
+      "url": "https://sterlingcalgary.com/wp-content/uploads/Birkley-WEBSITE-SIZE-1.jpg",
+      "source_url": "https://sterlingcalgary.com/home_model/birkley/"
+    },
+    {
+      "id": "model-image:728a6986c46948c43e793918",
+      "model_id": "st-birkley",
+      "title": "Birkley · showhome interior photo",
+      "kind": "showhome_photo",
+      "url": "https://sterlingcalgary.com/wp-content/uploads/EL2A0874_sm.jpg",
+      "source_url": "https://sterlingcalgary.com/home_model/birkley/"
+    },
+    {
+      "id": "model-image:83921b147a1705239899744c",
+      "model_id": "st-birkley",
+      "title": "Birkley · showhome interior photo",
+      "kind": "showhome_photo",
+      "url": "https://sterlingcalgary.com/wp-content/uploads/EL2A0879_sm.jpg",
+      "source_url": "https://sterlingcalgary.com/home_model/birkley/"
+    },
+    {
+      "id": "model-image:ff1915342471e37dc7dbd9c2",
+      "model_id": "st-capone",
+      "title": "Capone · Mid-Century Modern exterior rendering",
+      "kind": "rendering",
+      "url": "https://sterlingcalgary.com/wp-content/uploads/Capone-J-Mid-century-modern.jpg",
+      "source_url": "https://sterlingcalgary.com/home_model/capone/"
+    },
+    {
+      "id": "model-image:a062665f5f4ac79ee4da59f3",
+      "model_id": "st-denali-6",
+      "title": "Denali 6 · exterior elevation rendering",
+      "kind": "rendering",
+      "url": "https://sterlingcalgary.com/wp-content/uploads/Denali-6-J_Urban.jpg",
+      "source_url": "https://sterlingcalgary.com/home_model/denali-6/"
+    },
+    {
+      "id": "model-image:d6f9ec4534536ae402b79b3a",
+      "model_id": "st-legacy",
+      "title": "Legacy · exterior elevation rendering",
+      "kind": "rendering",
+      "url": "https://sterlingcalgary.com/wp-content/uploads/Legacy-Elev-C-scaled.jpg",
+      "source_url": "https://sterlingcalgary.com/home_model/legacy-model/"
+    }
+  ]
+}

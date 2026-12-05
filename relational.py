@@ -273,6 +273,11 @@ def read(c,sha,d,base_rows,local):
         a=dict(x);cached=cache.get(a["url"])
         if isinstance(a.get("state"),str) and a["state"].startswith("model_media_source:"):
             a["source_url"]=a["state"][len("model_media_source:"):]
+        elif isinstance(a.get("state"),str) and a["state"].startswith("model_media_recovered:"):
+            recovered=a["state"][len("model_media_recovered:"):]
+            date,separator,source_url=recovered.partition(":")
+            if separator and source_url:a["source_url"]=source_url
+            a["state"]="Restored from the "+date+" production catalogue export"
         if cached:a["state"]=cached["status"];a["asset_sha"]=cached["sha"] or a["asset_sha"]
         docs.append(a)
     for x in c.execute("SELECT * FROM r_user_document ORDER BY id"):
