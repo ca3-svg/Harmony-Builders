@@ -31,7 +31,11 @@ function homeModelChips(m) {
   ['bonus_room','Bonus room'],['main_floor_bedroom','Main-floor bedroom'],['office','Office / den'],
   ['deck','Deck'],['balcony','Balcony'],['side_entry','Separate entry'],['suite_possible','Suite option'],
   ['pantry','Walk-in pantry'],['walkout_available','Walkout option']
- ]) if(homeField(m.model,key)===true&&!chips.includes(label)) chips.push(label);
+ ]) if(homeField(m.model,key)===true&&!chips.includes(label)) {
+  const status=m.model.field_meta?.[key]?.status;
+  const qualified=status==='optional'?'Optional: ':status==='reported'||status==='best_guess'?'Reported: ':status==='builder_standard_unverified'?'Verify: ':'';
+  chips.push(qualified+label);
+ }
  return chips.slice(0,3);
 }
 async function toggleHomeFavorite(modelId) {
@@ -236,9 +240,15 @@ function renderHome(){
    ['bed',Number.isFinite(beds)?beds+' bd':null],['bath',Number.isFinite(baths)?baths+' ba':null]
   ]) if(text){const fact=el('span',undefined,'home-model-fact');fact.append(homeIcon(icon),document.createTextNode(text));facts.append(fact)}
   copy.append(facts);
+  const description=modelDescriptionData(m);
   const chips=el('div',undefined,'home-model-chips');
-  for(const label of homeModelChips(m)) chips.append(el('span',label,'home-model-chip'));
+  const cardHighlights=description.highlights.slice(0,3);
+  for(const label of cardHighlights) chips.append(el('span',label,'home-model-chip'));
   if(chips.childElementCount)copy.append(chips);
+  copy.append(el('p',description.summary,'home-model-description'));
+  const sourceRow=el('div',undefined,'home-model-sources');
+  sourceRow.append(el('span','Sources','muted'));
+  for(const source of description.sources)sourceRow.append(link(source.url,source.title||'Source'));
   if(sortDetails.has(m.id))copy.append(el('small',sortDetails.get(m.id),'home-sort-detail'));
   choose.append(picture,copy);
   const rail=el('div',undefined,'home-model-rail');
@@ -251,7 +261,9 @@ function renderHome(){
   if(favorite)favoriteButton.classList.add('is-favorite');
   const score=el('div',undefined,'home-score');
   score.append(el('small','Family priority'),el('strong',String(modelScore(m.id))),el('small',modelIsFavorite(m.id)?'Saved by family':'Not saved'));
-  rail.append(favoriteButton,score);row.append(choose,rail);list.append(row);
+  rail.append(favoriteButton,score);row.append(choose,rail);
+  if(description.sources.length)row.append(sourceRow);
+  list.append(row);
  }
  if(!models.length)list.append(el('p',price.invalid || area.invalid ? 'Check the highlighted filter ranges.' : 'No models match. Try clearing a filter.','home-empty'));
  renderHomeInspector(models.find(m=>m.id===homeSelection));
@@ -330,7 +342,9 @@ function renderHomeInspector(m) {
   facts.append(fact);
  }
  overview.append(photo, facts);
- panel.append(overview, el('h3', 'Evidence at a glance'));
+ panel.append(overview);
+ appendModelDescription(panel, m);
+ panel.append(el('h3', 'Evidence at a glance'));
 
  const counts = homeEvidenceCounts(m);
  const evidence = el('div', undefined, 'home-evidence');

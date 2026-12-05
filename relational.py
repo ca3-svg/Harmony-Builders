@@ -238,7 +238,7 @@ def build(c,sha,d,base_rows,local):
                 for k,v in s.get("features",{}).items():
                     fact(r["id"],k,v,"builder_standard_unverified",s.get("source_ids",[]),"Builder collection standard; exact plan, specification and contract must be checked.")
     for x in feature_facts():
-        fact(x["record_id"],x["field"],x["value"],x["status"],[x["source_id"]],x["note"],x["cost"],x["observed_at"])
+        fact(x["record_id"],x["field"],x["value"],x["status"],x.get("source_ids") or [x["source_id"]],x["note"],x["cost"],x["observed_at"])
     # Media belongs to the explicit model, builder, or community. No guessed property photo.
     for i,a in enumerate(d.get("web_asset_manifest",[])+d.get("web_asset_page_index",[])):
         scope,subject=("model",a["model_id"]) if a.get("model_id") else ("builder",a["builder_id"]) if a.get("builder_id") else ("community",COMMUNITY_ID)
