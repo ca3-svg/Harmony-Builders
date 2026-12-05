@@ -242,7 +242,7 @@ function renderHome(){
   copy.append(facts);
   const description=modelDescriptionData(m);
   const chips=el('div',undefined,'home-model-chips');
-  const cardHighlights=[...new Set([...description.highlights,...homeModelChips(m)])].slice(0,3);
+  const cardHighlights=description.highlights.slice(0,3);
   for(const label of cardHighlights) chips.append(el('span',label,'home-model-chip'));
   if(chips.childElementCount)copy.append(chips);
   copy.append(el('p',description.summary,'home-model-description'));

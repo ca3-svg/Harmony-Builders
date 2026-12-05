@@ -1,0 +1,1071 @@
+{
+  "st-capone": {
+    "status": "published",
+    "summary": "Capone is a front-attached plan with three bedrooms and 2.5 bathrooms in Sterling’s standard model listing. The builder publishes multiple kitchen arrangements and upper-floor choices, including a four-bedroom layout and balcony; basement suite options vary by community and regulation.",
+    "highlights": [
+      "Three-bedroom standard plan",
+      "Multiple kitchen layouts",
+      "Optional: fourth bedroom and balcony",
+      "Basement suite availability varies by community and regulations"
+    ],
+    "sources": [
+      {
+        "title": "Sterling Homes · Capone model",
+        "url": "https://sterlingcalgary.com/home_model/capone/"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "dy-ranger-iv": {
+    "status": "published",
+    "summary": "The Ranger IV is a front-attached, three-bedroom plan offered in two Harmony exterior styles. Daytona publishes floorplan and photo materials for the model; compare the selected elevation and plan sheet to confirm room arrangement and any option-specific features.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Front-attached garage",
+      "Two Harmony exterior styles",
+      "Plan details vary by elevation"
+    ],
+    "sources": [
+      {
+        "title": "Daytona Homes · The Ranger IV",
+        "url": "https://www.daytonahomes.ca/greater-calgary/models/the-ranger-iv"
+      }
+    ],
+    "research_note": "Paraphrased from builder plan and source notes; confirm the chosen configuration before purchase."
+  },
+  "dy-lariat-iv": {
+    "status": "needs_research",
+    "summary": "A model-specific description has not yet been verified. Use the linked builder source to review the plan and available options.",
+    "highlights": [],
+    "sources": [
+      {
+        "title": "Lariat IV official model source",
+        "url": "https://www.daytonahomes.ca/greater-calgary/models/the-lariat-iv"
+      }
+    ],
+    "research_note": "Reviewed the exact Daytona model page on 2026-12-05. It has model dimensions, Harmony elevations, and a photo gallery, but its only narrative is the same generic Daytona template used across models; no distinctive layout or lifestyle copy is published."
+  },
+  "dy-silverado": {
+    "status": "needs_research",
+    "summary": "A model-specific description has not yet been verified. Use the linked builder source to review the plan and available options.",
+    "highlights": [],
+    "sources": [
+      {
+        "title": "Silverado official model source",
+        "url": "https://www.daytonahomes.ca/greater-calgary/models/the-siverado-harp"
+      }
+    ],
+    "research_note": "Reviewed the exact Daytona Silverado page on 2026-12-05. It publishes 4 bedrooms, 2.5 baths, 2,356 sq ft, Harmony availability, and six photos, but its narrative is generic boilerplate shared by other models. A model-specific feature description is not available on this source."
+  },
+  "dy-silverado-ii": {
+    "status": "published",
+    "summary": "The Silverado II’s Harmony showhome uses a flexible family layout with three upstairs bedrooms, a bonus room and a primary suite. Its walk-through mudroom and pantry connect everyday arrival and kitchen storage.",
+    "highlights": [
+      "Showhome: third-storey loft shown",
+      "Optional: elevator",
+      "Optional: prep kitchen",
+      "Showhome: three bedrooms and bonus room upstairs"
+    ],
+    "sources": [
+      {
+        "title": "Daytona Homes · Silverado II model",
+        "url": "https://daytonahomes.ca/greater-calgary/models/the-silverado-ii-harp"
+      },
+      {
+        "title": "Daytona Homes · Silverado II Harmony showhome",
+        "url": "https://daytonahomes.ca/greater-calgary/homes/silverado-ii-p"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "dy-austyn-iv": {
+    "status": "needs_research",
+    "summary": "A model-specific description has not yet been verified. Use the linked builder source to review the plan and available options.",
+    "highlights": [],
+    "sources": [
+      {
+        "title": "Austyn IV official model source",
+        "url": "https://www.daytonahomes.ca/greater-calgary/models/the-austyn-iv"
+      }
+    ],
+    "research_note": "Reviewed the exact Daytona Austyn IV page on 2026-12-05. It confirms 3 bedrooms, 2.5 baths, 2,586 sq ft, two Harmony elevations, and a photo gallery, but publishes only generic boilerplate rather than model-specific plan features."
+  },
+  "dy-sierra-ii": {
+    "status": "needs_research",
+    "summary": "A model-specific description has not yet been verified. Use the linked builder source to review the plan and available options.",
+    "highlights": [],
+    "sources": [
+      {
+        "title": "Sierra II official model source",
+        "url": "https://www.daytonahomes.ca/greater-calgary/models/the-sierra-ii-harp"
+      }
+    ],
+    "research_note": "Reviewed the exact Daytona Sierra II page on 2026-12-05. It confirms 3 bedrooms, 2.5 baths, 2,694 sq ft, two Harmony elevations, and five photos, but publishes only generic boilerplate rather than model-specific plan features."
+  },
+  "dy-colorado": {
+    "status": "published",
+    "summary": "The Colorado is a bungalow model with a single-level main plan. Daytona’s Harmony page also shows a particular move-in-ready Colorado with a developed basement and other selected features; those address-level additions should not be read as standard model inclusions.",
+    "highlights": [
+      "Bungalow plan",
+      "Harmony elevations listed",
+      "Specific move-in-ready home includes developed basement; address configuration only"
+    ],
+    "sources": [
+      {
+        "title": "Daytona Homes · The Colorado",
+        "url": "https://daytonahomes.ca/greater-calgary/models/the-colorado"
+      }
+    ],
+    "research_note": "Paraphrased from builder plan and source notes; confirm the chosen configuration before purchase."
+  },
+  "bv-bradford": {
+    "status": "published",
+    "summary": "The Bradford links its kitchen, great room and dining nook in an open main-floor living area. Broadview shows a third-storey loft level with optional layouts above three bedrooms, plus second-floor laundry and a primary suite. The loft configuration is an option, not an assumed standard inclusion.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Open kitchen, great room and dining nook",
+      "Optional: third-storey loft layouts",
+      "Second-floor laundry"
+    ],
+    "sources": [
+      {
+        "title": "Broadview Homes · Bradford",
+        "url": "https://www.broadviewhomescalgary.com/home_model/bradford/"
+      }
+    ],
+    "research_note": "Paraphrased from the linked builder page. Confirm the selected plan and lot before purchase."
+  },
+  "bv-concord-ii": {
+    "status": "published",
+    "summary": "The Concord II places a flex room near the entry and connects its kitchen, dining nook and great room across the main floor. Upstairs, three bedrooms sit alongside a central loft and laundry. Broadview lists the flex room as convertible to an office or bedroom in alternate plans.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Main-floor flex room",
+      "Upper-floor loft and laundry",
+      "Optional: flex room as office or bedroom"
+    ],
+    "sources": [
+      {
+        "title": "Broadview Homes · Concord II",
+        "url": "https://www.broadviewhomescalgary.com/home_model/concord-ii-zll/"
+      }
+    ],
+    "research_note": "Paraphrased from the linked builder page. Confirm the selected plan and lot before purchase."
+  },
+  "nv-bridgeland": {
+    "status": "published",
+    "summary": "The Bridgeland – Augusta Series combines a large great room and kitchen with a main-floor office near the foyer. Its upper floor has four bedrooms, a bonus room and laundry; the published plan also identifies a triple garage.",
+    "highlights": [
+      "Four-bedroom plan",
+      "Office near the foyer",
+      "Bonus room upstairs",
+      "Triple garage"
+    ],
+    "sources": [
+      {
+        "title": "NuVista Homes · Bridgeland plan",
+        "url": "https://nuvistahomes.com/home_model/bridgeland-augusta-series"
+      },
+      {
+        "title": "NuVista Homes · Bridgeland floor plan PDF",
+        "url": "https://nuvistahomes.com/wp-content/uploads/Bridgeland-90-25_dblsd_2025-stock.pdf#page=2"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "nv-willow-provisional": {
+    "status": "needs_research",
+    "summary": "A model-specific description has not yet been verified. Use the linked builder source to review the plan and available options.",
+    "highlights": [],
+    "sources": [
+      {
+        "title": "Willow (full name unconfirmed) official model source",
+        "url": "https://nuvistahomes.com/quick_possession/191-harmony-circle/"
+      }
+    ],
+    "research_note": "The likely match is NuVista Willowglen at 191 Harmony Circle, but the catalogue calls it Willow and records about 1,700 sq ft while the builder page names Willowglen and lists 1,683 sq ft. Keep unpublished until the catalogue identity and variant are reconciled; quick-possession finishes are address-specific."
+  },
+  "nv-semi-model-unresolved": {
+    "status": "needs_research",
+    "summary": "A model-specific description has not yet been verified. Use the linked builder source to review the plan and available options.",
+    "highlights": [],
+    "sources": [
+      {
+        "title": "Semi-estate showhome (model unidentified) official model source",
+        "url": "https://nuvistahomes.com/homes/home-models/"
+      }
+    ],
+    "research_note": "The catalogue record identifies only a semi-estate showhome, not a named floorplan. NuVista publishes a model catalogue, but no evidence yet links this record to a particular model; a model-specific description would risk assigning another plan’s features."
+  },
+  "nv-wilshire": {
+    "status": "needs_research",
+    "summary": "A model-specific description has not yet been verified. Use the linked builder source to review the plan and available options.",
+    "highlights": [],
+    "sources": [
+      {
+        "title": "Wilshire (provisional spelling) official model source",
+        "url": "https://nuvistahomes.com/homes/home-models/"
+      }
+    ],
+    "research_note": "NuVista’s legacy page labels a Wilshire plan at 1,410 sq ft with one bedroom, while this catalogue record is provisional and records two bedrooms. Wilshire II is a separate current 1,458-sq-ft plan; do not merge either description until the catalogue identity and variant are confirmed."
+  },
+  "bw-dawson": {
+    "status": "published",
+    "summary": "The Dawson is Baywest’s estate bungalow plan. Its published floorplan pairs the main level with an optional upper loft, and also presents lower-level development choices for added bedrooms and recreation space.",
+    "highlights": [
+      "Bungalow plan",
+      "Optional: upper-floor loft",
+      "Optional: lower-level bedroom and recreation layouts"
+    ],
+    "sources": [
+      {
+        "title": "Baywest Homes · Dawson",
+        "url": "https://www.baywesthomes.com/new-home/dawson"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "bw-henry": {
+    "status": "published",
+    "summary": "The Henry is a three-bedroom, two-storey semi-estate plan with an open main living area and a dedicated upper floor. Baywest publishes alternate kitchen and upper-floor layouts, including expanded and bedroom configurations.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Main-floor kitchen and living options",
+      "Upper-floor layout options",
+      "Optional: lower-level development"
+    ],
+    "sources": [
+      {
+        "title": "Baywest Homes · Henry in Harmony",
+        "url": "https://www.baywesthomes.com/new-home/henry/harmony"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "bw-percy": {
+    "status": "published",
+    "summary": "The Percy brings the kitchen, dining area and great room together on its main floor, with a walk-through pantry connection to the mudroom. Upstairs, the plan includes a bonus room, tech space, laundry and the primary suite; buyers can ask about a fourth bedroom option.",
+    "highlights": [
+      "Main-floor office option",
+      "Bonus room and tech space upstairs",
+      "Optional: fourth bedroom",
+      "Optional: spice kitchen and lower-level development"
+    ],
+    "sources": [
+      {
+        "title": "Baywest Homes · Percy",
+        "url": "https://www.baywesthomes.com/new-home/percy"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "bw-rosalie": {
+    "status": "published",
+    "summary": "The Rosalie Poplar is a four-bedroom family plan with open great-room and dining spaces, an island kitchen and a main-floor office. Upstairs, the primary suite sits alongside a bonus room, laundry and secondary bedrooms.",
+    "highlights": [
+      "Four bedrooms · 2.5 bathrooms",
+      "Main-floor office",
+      "Bonus room and laundry upstairs",
+      "Optional: butler’s pantry, spice kitchen, mudroom and lower-level development"
+    ],
+    "sources": [
+      {
+        "title": "Baywest Homes · Rosalie Poplar",
+        "url": "https://www.baywesthomes.com/new-home/rosalie-poplar"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "bw-reagan": {
+    "status": "published",
+    "summary": "Baywest’s matching Harmony model is named Reegan. The published plan describes a three-bedroom, two-storey home with an open great room and dining area, a kitchen island, walk-through pantry, main-floor office and an upper bonus room. The catalogue label remains provisional until identity is normalized.",
+    "highlights": [
+      "Identity note: source spells the model Reegan",
+      "Three-bedroom plan",
+      "Main-floor office and walk-through pantry",
+      "Bonus room upstairs"
+    ],
+    "sources": [
+      {
+        "title": "Baywest Homes · Reegan",
+        "url": "https://www.baywesthomes.com/new-home/reegan"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "st-bennett": {
+    "status": "published",
+    "summary": "The Bennett is a front-attached plan with three bedrooms in Sterling’s standard layout. Its published design offers different main-floor kitchen and bedroom configurations; a fourth bedroom and legal-suite basement layouts are separate options whose availability depends on community and local rules.",
+    "highlights": [
+      "Three-bedroom standard plan",
+      "Optional: fourth bedroom",
+      "Optional: legal-suite basement layouts; availability varies"
+    ],
+    "sources": [
+      {
+        "title": "Sterling Homes · Bennett",
+        "url": "https://sterlingcalgary.com/home_model/bennett/"
+      }
+    ],
+    "research_note": "Paraphrased from builder plan and source notes; confirm the chosen configuration before purchase."
+  },
+  "st-legacy": {
+    "status": "published",
+    "summary": "The Legacy is a four-bedroom front-attached home whose main floor combines the great room, kitchen and dining area with a separate flex room. Sterling publishes several upper-floor bedroom layouts and legal-suite basement plans; suite availability depends on community and municipal rules.",
+    "highlights": [
+      "Four-bedroom standard plan",
+      "Separate main-floor flex room",
+      "Optional: upper-floor open-to-below variants",
+      "Optional: legal-suite basement layouts; availability varies"
+    ],
+    "sources": [
+      {
+        "title": "Sterling Homes · Legacy",
+        "url": "https://sterlingcalgary.com/home_model/legacy-model/"
+      }
+    ],
+    "research_note": "Original paraphrase of the linked official plan; optional and location-specific configurations are identified."
+  },
+  "st-denali-6": {
+    "status": "published",
+    "summary": "Denali 6 pairs a main-floor flex room with a kitchen, pantry and great room; upstairs are a bonus room, laundry and three bedrooms. Sterling also publishes a four-bedroom upper-floor choice, a main-floor bedroom and bath layout, and basement suite plans as options.",
+    "highlights": [
+      "Main-floor flex room",
+      "Bonus room and laundry upstairs",
+      "Optional: fourth upper bedroom",
+      "Optional: main-floor bedroom and full bath",
+      "Optional: legal-suite basement layouts"
+    ],
+    "sources": [
+      {
+        "title": "Sterling Homes · Denali 6 floorplan",
+        "url": "https://sterlingcalgary.com/wp-content/uploads/DENALI-6-2026-V2.pdf#page=1"
+      },
+      {
+        "title": "Sterling Homes · Denali 6 options",
+        "url": "https://sterlingcalgary.com/wp-content/uploads/DENALI-6-2026-V2.pdf#page=2"
+      }
+    ],
+    "research_note": "Original paraphrase of the linked official plan; optional and location-specific configurations are identified."
+  },
+  "st-birkley": {
+    "status": "published",
+    "summary": "The Birkley is a front-attached, three-bedroom plan with several main-floor kitchen layouts to choose from. Sterling also lists an optional fourth bedroom and ensuite variation upstairs; basement suite options are distinct configurations, not standard inclusions.",
+    "highlights": [
+      "Three-bedroom standard plan",
+      "Multiple kitchen layouts",
+      "Optional: fourth bedroom and ensuite variants",
+      "Basement suite availability varies by community and regulations"
+    ],
+    "sources": [
+      {
+        "title": "Sterling Homes · Birkley",
+        "url": "https://sterlingcalgary.com/home_model/birkley/"
+      }
+    ],
+    "research_note": "Paraphrased from builder plan and source notes; confirm the chosen configuration before purchase."
+  },
+  "dy-silverstone": {
+    "status": "published",
+    "summary": "The Silverstone arranges a front den, kitchen, dining area and great room around a main-floor living space, with a family room upstairs beside the bedrooms. Daytona lists a walk-through pantry and identifies the spice kitchen, side entry and basement development as options.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Main-floor den and upper family room",
+      "Walk-through pantry",
+      "Optional: spice kitchen, side entry and basement development"
+    ],
+    "sources": [
+      {
+        "title": "Daytona Homes · The Silverstone",
+        "url": "https://daytonahomes.ca/greater-calgary/models/the-silverstone"
+      }
+    ],
+    "research_note": "Paraphrased from the linked builder page. Confirm the selected plan and lot before purchase."
+  },
+  "dy-silverstone-ii": {
+    "status": "published",
+    "summary": "The Silverstone II puts a den and powder room near the entry, with the kitchen, dining area and fireplace-centered great room at the back. Upstairs are the primary suite, two bedrooms and a family room. Daytona lists a spice kitchen, side entry and basement development as options.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Main-floor den and separate laundry",
+      "Upper-floor family room",
+      "Optional: spice kitchen, side entry and basement development"
+    ],
+    "sources": [
+      {
+        "title": "Daytona Homes · The Silverstone II",
+        "url": "https://daytonahomes.ca/greater-calgary/models/the-silverstone-ii"
+      }
+    ],
+    "research_note": "Paraphrased from the linked builder page. Confirm the selected plan and lot before purchase."
+  },
+  "dy-losail": {
+    "status": "published",
+    "summary": "The Losail is a compact bungalow plan with a 9-foot main-floor ceiling. Daytona identifies basement development as an option, allowing buyers to consider additional finished space below the main level.",
+    "highlights": [
+      "Bungalow plan",
+      "9-foot main-floor ceiling",
+      "Optional: basement development"
+    ],
+    "sources": [
+      {
+        "title": "Daytona Homes · The Losail",
+        "url": "https://daytonahomes.ca/greater-calgary/models/the-losail"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "dy-charlotte": {
+    "status": "published",
+    "summary": "The Charlotte is a detached-garage, two-storey plan with three bedrooms and a 2.5-bath layout. Daytona lists basement development, a basement suite and a side entry as options; specific availability depends on the selected plan and lot.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Optional: basement development",
+      "Optional: basement suite",
+      "Optional: side entry"
+    ],
+    "sources": [
+      {
+        "title": "Daytona Homes · The Charlotte",
+        "url": "https://daytonahomes.ca/greater-calgary/models/the-charlotte"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "dy-monaco-ii": {
+    "status": "published",
+    "summary": "The Monaco II is a three-bedroom detached-garage plan with a main-floor den appearing in Daytona’s Harmony inventory. Builder listings show more than one garage and outdoor-space configuration, including a triple detached garage with a larger yard or a rear-attached garage with a deck. Confirm the exact plan for the lot.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Main-floor den appears in Harmony examples",
+      "Published examples vary: triple detached or rear-attached garage",
+      "Fireplace and deck are shown on selected homes"
+    ],
+    "sources": [
+      {
+        "title": "Daytona Homes · The Monaco II",
+        "url": "https://daytonahomes.ca/greater-calgary/models/the-monaco-ii"
+      },
+      {
+        "title": "Daytona Homes · Harmony inventory",
+        "url": "https://daytonahomes.ca/greater-calgary/move-in-ready"
+      }
+    ],
+    "research_note": "Description combines the builder model page and Harmony inventory examples; garage configuration and selected features are address-specific."
+  },
+  "dy-valencia": {
+    "status": "published",
+    "summary": "The Valencia is a three-bedroom Harmony plan with an open-to-below feature appearing in Daytona’s published Valencia configurations. Current Harmony examples show a main-floor den and detached triple garage on one build, while another pairs the plan with a developed basement. These are address-specific selections.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Open-to-below feature in published configurations",
+      "Harmony examples: main-floor den and detached triple garage",
+      "Specific basement and side-entry choices vary by home"
+    ],
+    "sources": [
+      {
+        "title": "Daytona Homes · The Valencia",
+        "url": "https://daytonahomes.ca/greater-calgary/models/the-valencia"
+      },
+      {
+        "title": "Daytona Homes · Harmony Valencia inventory",
+        "url": "https://daytonahomes.ca/greater-calgary/move-in-ready"
+      }
+    ],
+    "research_note": "Description combines Daytona’s model page with Harmony inventory examples. Garage, den, basement and certification details are configuration-specific."
+  },
+  "dy-laguna-ii": {
+    "status": "published",
+    "summary": "The Laguna II is a three-bedroom detached-garage plan in Daytona’s Harmony lineup. Its published Harmony move-in-ready examples show a main-floor den, rear deck and triple-car detached garage; those features describe the cited builds and should be confirmed for the chosen elevation and lot.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Detached-garage plan",
+      "Harmony examples: main-floor den, rear deck and triple-car garage",
+      "Confirm lot-specific features"
+    ],
+    "sources": [
+      {
+        "title": "Daytona Homes · The Laguna II",
+        "url": "https://daytonahomes.ca/greater-calgary/models/the-laguna-ii"
+      },
+      {
+        "title": "Daytona Homes · Harmony move-in-ready homes",
+        "url": "https://daytonahomes.ca/greater-calgary/move-in-ready"
+      }
+    ],
+    "research_note": "Description combines the model page and Harmony address-specific inventory; selected garage and finish details are not represented as standard."
+  },
+  "bw-ernest": {
+    "status": "needs_research",
+    "summary": "A model-specific description has not yet been verified. Use the linked builder source to review the plan and available options.",
+    "highlights": [],
+    "sources": [
+      {
+        "title": "Ernest official model source",
+        "url": "https://www.baywesthomes.com/new-homes/"
+      }
+    ],
+    "research_note": "No exact Baywest model page or Harmony showhome record for a model named Ernest was located in the current research. The linked Baywest landing page is not model-specific; keep pending until a direct builder plan or attributable listing can be matched."
+  },
+  "bv-newport-ii": {
+    "status": "published",
+    "summary": "The Newport II is a compact three-bedroom plan arranged across main and upper floors. Broadview publishes a 1,491-square-foot layout with 2.5 bathrooms; review the builder plan for room arrangement and elevation-specific details.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Main- and upper-floor plan"
+    ],
+    "sources": [
+      {
+        "title": "Broadview Homes · Newport II",
+        "url": "https://www.broadviewhomescalgary.com/home_model/newport-ii/"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "bv-newport-iii": {
+    "status": "published",
+    "summary": "The Newport III is a three-bedroom plan with a dedicated upper-floor loft, offering a separate shared space beyond the bedrooms. Broadview publishes main- and upper-floor plans; confirm the exact layout and dimensions for the selected elevation.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Upper-floor loft"
+    ],
+    "sources": [
+      {
+        "title": "Broadview Homes · Newport III",
+        "url": "https://www.broadviewhomescalgary.com/home_model/newport-iii/"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "bv-elliot": {
+    "status": "published",
+    "summary": "The Elliot divides its published 1,815 square feet almost evenly between the main and upper floors. Broadview’s plan lists three bedrooms and 2.5 bathrooms; the page provides floorplan drawings to inspect the room arrangement.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Main floor · 910 sq ft",
+      "Upper floor · 905 sq ft"
+    ],
+    "sources": [
+      {
+        "title": "Broadview Homes · Elliot",
+        "url": "https://www.broadviewhomescalgary.com/home_model/elliot/"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "ge-melody": {
+    "status": "published",
+    "summary": "Genesis presents the Melody as a Harmony showhome with three bedrooms and 2.5 bathrooms. A loft and balcony are described for the displayed showhome configuration; treat those as showhome-specific until the builder confirms they are available in the standard plan or as an option.",
+    "highlights": [
+      "Harmony showhome: three bedrooms",
+      "Showhome configuration: loft and balcony reported",
+      "Confirm whether loft is standard or optional"
+    ],
+    "sources": [
+      {
+        "title": "Genesis Builders · Harmony showhomes",
+        "url": "https://www.genesisbuilds.com/homesbygenesis/harmony/"
+      }
+    ],
+    "research_note": "Paraphrased from builder plan and source notes; confirm the chosen configuration before purchase."
+  },
+  "ge-biltmore": {
+    "status": "published",
+    "summary": "The Biltmore is shown in Genesis’s Harmony collection as a four-bedroom showhome plan. Genesis also describes Biltmore configurations that can accommodate a main-floor bedroom with a full bath or an additional primary suite; confirm which configuration is offered in Harmony and whether those layouts are options.",
+    "highlights": [
+      "Harmony showhome listing: four bedrooms",
+      "Main-floor bedroom and full-bath configuration described by Genesis",
+      "Additional primary-suite configuration described by Genesis",
+      "Confirm options against Harmony plan"
+    ],
+    "sources": [
+      {
+        "title": "Genesis Builders · Harmony showhomes",
+        "url": "https://www.genesisbuilds.com/homesbygenesis/harmony/"
+      },
+      {
+        "title": "Genesis Builders · Biltmore plan options",
+        "url": "https://www.genesisbuilds.com/new-homes/biltmore-homestead/"
+      }
+    ],
+    "research_note": "Paraphrased from builder plan and source notes; confirm the chosen configuration before purchase."
+  },
+  "ge-edward": {
+    "status": "published",
+    "summary": "The Edward is Genesis’s three-bedroom, 2.5-bathroom Harmony duplex plan. Genesis lists it at 1,709 square feet; the builder identifies the home as part of its Harmony side-by-side collection.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Harmony duplex / side-by-side plan"
+    ],
+    "sources": [
+      {
+        "title": "Genesis Builders · Harmony homes",
+        "url": "https://www.genesisbuilds.com/homesbygenesis/harmony/"
+      },
+      {
+        "title": "Genesis Builders · Side-by-side homes",
+        "url": "https://www.genesisbuilds.com/homes/side-by-side/"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "ge-mateo-ii-zll": {
+    "status": "published",
+    "summary": "Genesis lists the Mateo II ZLL in its Harmony lineup. The builder’s Mateo II plan centers on a four-bedroom, two-storey family layout with main- and upper-floor plans; a flex room, spice kitchen and mudroom are among the listed options. Verify that the ZLL Harmony configuration matches the current plan.",
+    "highlights": [
+      "Four-bedroom Mateo II plan",
+      "Optional: flex room",
+      "Optional: spice kitchen and mudroom",
+      "ZLL Harmony variant requires plan confirmation"
+    ],
+    "sources": [
+      {
+        "title": "Genesis Builders · Mateo II",
+        "url": "https://www.genesisbuilds.com/new-homes/mateo-ii/"
+      },
+      {
+        "title": "Genesis Builders · Harmony lineup",
+        "url": "https://www.genesisbuilds.com/homesbygenesis/harmony/"
+      }
+    ],
+    "research_note": "Paraphrased from builder plan and source notes; confirm the chosen configuration before purchase."
+  },
+  "ge-leo-ii-zll": {
+    "status": "published",
+    "summary": "The Leo II is a three-bedroom plan with main-, upper- and basement-level drawings. Genesis lists choices such as a wood deck, electric fireplace, spice kitchen and mudroom doors; the builder notes some window options depend on the lot. Check the Harmony ZLL version against the selected plan.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Main, upper and basement plans",
+      "Optional: deck, fireplace, spice kitchen and mudroom doors",
+      "Some window options depend on lot"
+    ],
+    "sources": [
+      {
+        "title": "Genesis Builders · Leo II",
+        "url": "https://www.genesisbuilds.com/new-homes/leo-ii/"
+      },
+      {
+        "title": "Genesis Builders · Harmony lineup",
+        "url": "https://www.genesisbuilds.com/homesbygenesis/harmony/"
+      }
+    ],
+    "research_note": "Paraphrased from builder plan and source notes; confirm the chosen configuration before purchase."
+  },
+  "ge-hazel-zll": {
+    "status": "published",
+    "summary": "The Hazel’s published plan centers on an open living and dining space, with laundry and a linen closet upstairs. The Genesis Harmony plan offers a loft configuration; confirm whether the loft is included in the specific plan or chosen as an option.",
+    "highlights": [
+      "Open living and dining area",
+      "Upper-floor laundry and linen closet",
+      "Optional: loft configuration"
+    ],
+    "sources": [
+      {
+        "title": "Genesis Builders · Hazel",
+        "url": "https://www.genesisbuilds.com/new-homes/hazel-fireside-2/"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "avi-lawson": {
+    "status": "published",
+    "summary": "The Lawson is a Harmony laned plan with a separate bonus room on the upper level and three bedrooms. Homes by Avi’s community materials describe optional bonus-room and side-entry choices; check the selected plan for the exact configuration.",
+    "highlights": [
+      "Three-bedroom plan",
+      "Optional: bonus room",
+      "Optional: side entry",
+      "Plan options vary by elevation"
+    ],
+    "sources": [
+      {
+        "title": "Homes by Avi · Harmony laned homes",
+        "url": "https://www.homesbyavi.com/calgary/search-by-community/harmony/harmony-floor-plans/harmony-laned-homes/"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "avi-leonard": {
+    "status": "published",
+    "summary": "The Leonard is a three-bedroom laned home in Homes by Avi’s Harmony collection. The builder presents multiple plan choices and interior views; compare the selected elevation’s floorplan to confirm how rooms and options are arranged.",
+    "highlights": [
+      "Three-bedroom laned home",
+      "Plan options vary by elevation"
+    ],
+    "sources": [
+      {
+        "title": "Homes by Avi · Harmony floorplans",
+        "url": "https://www.homesbyavi.com/floor-plan/?city=calgary&neighbourhood=harmony"
+      },
+      {
+        "title": "Homes by Avi · Leonard",
+        "url": "https://www.homesbyavi.com/communities/harmony/floor-plans/the-leonard-laned/"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "avi-alexis": {
+    "status": "published",
+    "summary": "The Alexis is a three-bedroom laned home for Harmony with an open kitchen, dining and living area. Homes by Avi describes flexible floorplan choices and highlights a fireplace and kitchen island in its published interior imagery.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Laned home",
+      "Open kitchen and living area",
+      "Plan options vary by elevation"
+    ],
+    "sources": [
+      {
+        "title": "Homes by Avi · Harmony floorplans",
+        "url": "https://www.homesbyavi.com/floor-plan/?city=calgary&neighbourhood=harmony"
+      },
+      {
+        "title": "Homes by Avi · Alexis in Harmony",
+        "url": "https://www.homesbyavi.com/communities/harmony/floor-plans/the-alexis/"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "avi-gregory": {
+    "status": "published",
+    "summary": "The Gregory is a three-bedroom laned plan with a kitchen island and open shared living space. Homes by Avi lists a 1,705-square-foot Harmony version; its published options and finishes should be checked against the selected elevation.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Laned home",
+      "1,705 sq ft published plan",
+      "Plan options vary by elevation"
+    ],
+    "sources": [
+      {
+        "title": "Homes by Avi · Harmony floorplans",
+        "url": "https://www.homesbyavi.com/floor-plan/?city=calgary&neighbourhood=harmony"
+      },
+      {
+        "title": "Homes by Avi · Gregory",
+        "url": "https://www.homesbyavi.com/communities/harmony/floor-plans/the-gregory/"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "avi-douglas": {
+    "status": "published",
+    "summary": "The Douglas is a three-bedroom laned plan with a kitchen and dining area designed as the center of the main living space. Homes by Avi’s Harmony catalogue lists a 1,948-square-foot, 2.5-bath version; layouts and finishes vary by selection.",
+    "highlights": [
+      "Three bedrooms · 2.5 bathrooms",
+      "Laned home",
+      "1,948 sq ft published plan",
+      "Plan options vary by elevation"
+    ],
+    "sources": [
+      {
+        "title": "Homes by Avi · Harmony floorplans",
+        "url": "https://www.homesbyavi.com/floor-plan/?city=calgary&neighbourhood=harmony"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "nv-brentwood": {
+    "status": "published",
+    "summary": "The Brentwood organizes daily living around a main-floor flex room, an island kitchen and a walk-through pantry that leads to the mudroom. Upstairs are three bedrooms, a central bonus room and laundry with linen storage.",
+    "highlights": [
+      "Main-floor flex room",
+      "Walk-through pantry to mudroom",
+      "Bonus room and upper laundry",
+      "Primary ensuite with walk-in closet"
+    ],
+    "sources": [
+      {
+        "title": "NuVista Homes · Brentwood",
+        "url": "https://nuvistahomes.com/home_model/brentwood/"
+      }
+    ],
+    "research_note": "Paraphrased from linked builder material; verify configuration against the selected plan and purchase documents."
+  },
+  "nv-devon": {
+    "status": "published",
+    "summary": "The Devon is shown in a NuVista Harmony listing with separate main and upper floors. That published home has three bedrooms, a rear triple garage and a kitchen with quartz counters and upgraded appliances; the fireplace and finish package describe this listing’s selected build, not necessarily every Devon.",
+    "highlights": [
+      "Harmony listing: 3 bedrooms · 2.5 bathrooms",
+      "Main and upper floors",
+      "Address-specific: rear triple garage, kitchen upgrades and fireplace",
+      "Verify included finishes for another lot"
+    ],
+    "sources": [
+      {
+        "title": "NuVista Homes · 12 Harmony Passage",
+        "url": "https://nuvistahomes.com/quick_possession/12-harmony-passage/"
+      }
+    ],
+    "research_note": "Description describes a specific NuVista Harmony inventory home; its selected finishes and garage configuration are not represented as universal model standards."
+  },
+  "nv-birchwood": {
+    "status": "needs_research",
+    "summary": "A model-specific description has not yet been verified. Use the linked builder source to review the plan and available options.",
+    "highlights": [],
+    "sources": [
+      {
+        "title": "Birchwood official model source",
+        "url": "https://nuvistahomes.com/homes/home-models/"
+      }
+    ],
+    "research_note": "NuVista’s media gallery includes Birchwood as a filterable model name, confirming associated imagery, but the current builder model catalogue does not provide a Birchwood plan page or written feature description. Do not infer a floorplan narrative from photos alone."
+  },
+  "ss-fd-1": {
+    "status": "published",
+    "summary": "StreetSide’s FD-1 is shown in its Harmony Village Towns address-specific plan as a townhouse arranged across lower, main and upper levels, with 3 bedrooms, 2.5 bathrooms and about 1,839 square feet.  The published configuration shows a Attached double garage. The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 3 bedrooms · 2.5 bathrooms · 1,839 sq ft",
+      "Lower, main and upper floor plan images published",
+      "Attached double garage",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 38 Harbour Way (FD-1)",
+        "url": "https://www.streetsidecalgary.com/lot/38-harbour-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-fd-1-1": {
+    "status": "published",
+    "summary": "StreetSide’s FD-1.1 is shown in its Harmony Village Towns address-specific plan as a townhouse arranged across lower, main and upper levels, with 3 bedrooms, 2.5 bathrooms and about 1,857 square feet.  The published configuration shows a Attached double garage. The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 3 bedrooms · 2.5 bathrooms · 1,857 sq ft",
+      "Lower, main and upper floor plan images published",
+      "Attached double garage",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 72 Harbour Way (FD-1.1)",
+        "url": "https://www.streetsidecalgary.com/lot/72-harbour-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-fd-4": {
+    "status": "published",
+    "summary": "StreetSide’s FD-4 is shown in its Harmony Village Towns address-specific plan as a townhouse arranged across lower, main and upper levels, with 3 bedrooms, 2.5 bathrooms; the source does not disclose its floor area.  The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 3 bedrooms · 2.5 bathrooms",
+      "Lower, main and upper floor plan images published",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 88 Harbour Way (FD-4)",
+        "url": "https://www.streetsidecalgary.com/lot/88-harbour-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-fd-4-1": {
+    "status": "published",
+    "summary": "StreetSide’s FD-4.1 is shown in its Harmony Village Towns address-specific plan as a townhouse arranged across lower, main and upper levels, with 3 bedrooms, 2.5 bathrooms and about 1,890 square feet.  The published configuration shows a Attached double garage. The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 3 bedrooms · 2.5 bathrooms · 1,890 sq ft",
+      "Lower, main and upper floor plan images published",
+      "Attached double garage",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 60 Harbour Way (FD-4.1)",
+        "url": "https://www.streetsidecalgary.com/lot/60-harbour-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-fd-6": {
+    "status": "published",
+    "summary": "StreetSide’s FD-6 is shown in its Harmony Village Towns address-specific plan as a townhouse arranged across lower, main and upper levels, with 3 bedrooms, 2.5 bathrooms; the source does not disclose its floor area.  The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 3 bedrooms · 2.5 bathrooms",
+      "Lower, main and upper floor plan images published",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 18 Harbour Way (FD-6)",
+        "url": "https://www.streetsidecalgary.com/lot/18-harbour-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-h-3": {
+    "status": "published",
+    "summary": "StreetSide’s H-3 is shown in its Harmony Lakefront address-specific plan as a townhouse arranged across lower, main and upper levels, with 4 bedrooms, 3.5 bathrooms; the source does not disclose its floor area.  The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 4 bedrooms · 3.5 bathrooms",
+      "Lower, main and upper floor plan images published",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 310 Harmony Lake Way (H-3)",
+        "url": "https://www.streetsidecalgary.com/lot/310-harmony-lake-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-h-3-wm": {
+    "status": "published",
+    "summary": "StreetSide’s H-3 (WM) is shown in its Harmony Lakefront address-specific plan as a townhouse arranged across lower, main and upper levels, with 4 bedrooms, 3.5 bathrooms; the source does not disclose its floor area.  The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 4 bedrooms · 3.5 bathrooms",
+      "Lower, main and upper floor plan images published",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 314 Harmony Lake Way (H-3 (WM))",
+        "url": "https://www.streetsidecalgary.com/lot/314-harmony-lake-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-h-4": {
+    "status": "published",
+    "summary": "StreetSide’s H-4 is shown in its Harmony Lakefront address-specific plan as a townhouse arranged across lower, main and upper levels, with 4 bedrooms, 3.5 bathrooms; the source does not disclose its floor area.  The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 4 bedrooms · 3.5 bathrooms",
+      "Lower, main and upper floor plan images published",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 322 Harmony Lake Way (H-4)",
+        "url": "https://www.streetsidecalgary.com/lot/322-harmony-lake-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-h-5": {
+    "status": "published",
+    "summary": "StreetSide’s H-5 is shown in its Harmony Lakefront address-specific plan as a townhouse arranged across lower, main and upper levels, with 4 bedrooms, 3.5 bathrooms; the source does not disclose its floor area.  The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 4 bedrooms · 3.5 bathrooms",
+      "Lower, main and upper floor plan images published",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 106 Harmony Lake Way (H-5)",
+        "url": "https://www.streetsidecalgary.com/lot/106-harmony-lake-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-h-5-wm": {
+    "status": "published",
+    "summary": "StreetSide’s H-5 (WM) is shown in its Harmony Lakefront address-specific plan as a townhouse arranged across lower, main and upper levels, with 4 bedrooms, 3.5 bathrooms; the source does not disclose its floor area.  The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 4 bedrooms · 3.5 bathrooms",
+      "Lower, main and upper floor plan images published",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 114 Harmony Lake Way (H-5 (WM))",
+        "url": "https://www.streetsidecalgary.com/lot/114-harmony-lake-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-d-7-1": {
+    "status": "published",
+    "summary": "StreetSide’s D-7.1 is shown in its Harmony Lakefront address-specific plan as a townhouse arranged across lower, main and upper levels, with 3 bedrooms, 3.5 bathrooms; the source does not disclose its floor area.  The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 3 bedrooms · 3.5 bathrooms",
+      "Lower, main and upper floor plan images published",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 406 Harmony Lake Way (D-7.1)",
+        "url": "https://www.streetsidecalgary.com/lot/406-harmony-lake-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-d-7-1-wm": {
+    "status": "published",
+    "summary": "StreetSide’s D-7.1 (WM) is shown in its Harmony Lakefront address-specific plan as a townhouse arranged across lower, main and upper levels, with 3 bedrooms, 3.5 bathrooms; the source does not disclose its floor area.  The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 3 bedrooms · 3.5 bathrooms",
+      "Lower, main and upper floor plan images published",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 410 Harmony Lake Way (D-7.1 (WM))",
+        "url": "https://www.streetsidecalgary.com/lot/410-harmony-lake-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-d-8": {
+    "status": "published",
+    "summary": "StreetSide’s D-8 is shown in its Harmony Lakefront address-specific plan as a townhouse arranged across lower, main and upper levels, with 3 bedrooms, 3.5 bathrooms; the source does not disclose its floor area.  The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 3 bedrooms · 3.5 bathrooms",
+      "Lower, main and upper floor plan images published",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 402 Harmony Lake Way (D-8)",
+        "url": "https://www.streetsidecalgary.com/lot/402-harmony-lake-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-d-5-1": {
+    "status": "published",
+    "summary": "StreetSide’s D-5.1 is shown in its Harmony Lakefront address-specific plan as a townhouse arranged across lower, main and upper levels, with 3 bedrooms, 3.5 bathrooms and about 1,454 square feet.  The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 3 bedrooms · 3.5 bathrooms · 1,454 sq ft",
+      "Lower, main and upper floor plan images published",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 1414 Harmony Lake Way (D-5.1)",
+        "url": "https://www.streetsidecalgary.com/lot/1414-harmony-lake-way/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-k-2": {
+    "status": "published",
+    "summary": "StreetSide’s K-2 is shown in its Harmony Heath address-specific plan as a townhouse arranged across lower, main and upper levels, with 3 bedrooms, 2.5 bathrooms and about 1,625 square feet.  The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 3 bedrooms · 2.5 bathrooms · 1,625 sq ft",
+      "Lower, main and upper floor plan images published",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 1141 Sailfin Heath (K-2)",
+        "url": "https://www.streetsidecalgary.com/lot/1141-sailfin-heath/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  },
+  "ss-l-2": {
+    "status": "published",
+    "summary": "StreetSide’s L-2 is shown in its Harmony Heath address-specific plan as a townhouse arranged across lower, main and upper levels, with 3 bedrooms, 2.5 bathrooms and about 1,797 square feet.  The published configuration shows a Triple-car garage. The builder’s listing also details quartz kitchen surfaces, soft-close cabinetry and a professionally selected lighting package; these details are tied to the cited home and should be checked against the current specification for another lot.",
+    "highlights": [
+      "Published address example: 3 bedrooms · 2.5 bathrooms · 1,797 sq ft",
+      "Lower, main and upper floor plan images published",
+      "Triple-car garage",
+      "Address-specific finishes and options; confirm for selected lot"
+    ],
+    "sources": [
+      {
+        "title": "StreetSide Calgary · 1053 Sailfin Heath (L-2)",
+        "url": "https://www.streetsidecalgary.com/lot/1053-sailfin-heath/"
+      }
+    ],
+    "research_note": "The source is a specific builder inventory home, so its area, layout and finish selections describe that address, not all model builds."
+  }
+}

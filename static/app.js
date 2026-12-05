@@ -13,7 +13,7 @@ function add(parent,...nodes){nodes.forEach(n=>parent.append(n));return parent}
 function button(label,fn,cls="btn btn-sm btn-outline-secondary"){const b=el("button",label,cls);b.type="button";b.addEventListener("click",fn);return b}
 function err(s){$("alert").textContent=s;$("alert").hidden=!s}
 async function api(path,options={}){const r=await fetch(path,{...options,headers:{"X-CSRF-Token":csrf,...(options.headers||{})}});const j=await r.json();if(!r.ok)throw Error(j.error||"Request failed");return j}
-let data, table, selected=new Set(), shown=[], cards=true;
+let data, table, selected=new Set(), shown=[], cards=true, modelDescriptions={};
 const reviewers=["Shaun","Amy","Sabrina"];
 function note(id,reviewer){return data.notes.find(n=>n.record_id===id&&n.reviewer===reviewer)||{favourite:0,notes:"",extras:null}}
 function fav(r){return data.notes.some(n=>n.record_id===r.id&&n.favourite)}
@@ -106,21 +106,20 @@ function applyQueryFilters(){const q=new URLSearchParams(location.search);if(q.g
 function modelRecords(modelId){return data.rows.filter(r=>r.model_id===modelId)}
 function modelSummary(modelId){const rs=modelRecords(modelId),base=rs.find(r=>r.category==="Model")||rs[0]||{};return {id:modelId,name:base.model||"Unidentified model",builder:base.builder||"Unknown builder",builderId:base.builder_id,records:rs,model:base}}
 function modelDescriptionData(m){
- const r=m.model||{},values=r.field_values||{},meta=r.field_meta||{};
- const number=(key,digits=0)=>Number.isFinite(values[key])?Number(values[key]).toLocaleString(undefined,{maximumFractionDigits:digits}):null;
- const facts=[];if(number('area'))facts.push(number('area')+' sq ft');if(number('beds'))facts.push(number('beds')+' bedrooms');if(number('baths',1))facts.push(number('baths',1)+' bathrooms');
- const summary=facts.length?'Published plan details: '+facts.join(' · ')+'.':'Public plan details are still being researched; open the source links for available information.';
- const labels={bonus_room:'Bonus room',office:'Office / den',main_floor_bedroom:'Main-floor bedroom',main_floor_laundry:'Main-floor laundry',upper_laundry:'Upper-floor laundry',loft:'Loft',walkout_available:'Walkout option',side_entry:'Separate entry',suite_possible:'Suite option',pantry:'Walk-in pantry',fireplace:'Fireplace',deck:'Deck',balcony:'Balcony',storeys:'Storeys'};
- const highlights=[];for(const [key,label] of Object.entries(labels)){const value=values[key],status=meta[key]?.status;if(value==null||value===false||status==='unknown'||status==='conflict')continue;let prefix='';if(status==='optional')prefix='Optional: ';else if(status==='reported'||status==='best_guess')prefix='Reported: ';else if(status==='builder_standard_unverified')prefix='Builder standard (verify): ';highlights.push(prefix+label+(key==='storeys'&&Number.isFinite(value)?' · '+value:''));if(highlights.length>=4)break}
- const sourceIds=new Set();for(const [key,value] of Object.entries(values)){if(value==null||!meta[key])continue;for(const fact of meta[key].facts||[])for(const id of fact.source_ids||[])sourceIds.add(id);for(const id of meta[key].source_ids||[])sourceIds.add(id)}
- for(const id of r.source_ids||[])sourceIds.add(id);
- let sources=[...sourceIds].map(id=>data.sources.find(s=>s.source_id===id)).filter(s=>s?.url);
- if(r.link&&!sources.some(source=>source.url===r.link))sources.unshift({title:'Official model page',url:r.link});
- return {summary,highlights,sources:sources.slice(0,3)};
+ const curated=modelDescriptions[m.id];
+ if(curated&&curated.status==='published')return {summary:curated.summary,highlights:curated.highlights||[],sources:curated.sources||[],status:curated.status,researchNote:curated.research_note||''};
+ const r=m.model||{};
+ const summary='A model-specific description is still being researched. Open the builder source for current plan details.';
+ const sources=curated?.sources||[];
+ return {summary,highlights:[],sources,status:'needs_research',researchNote:curated?.research_note||''};
 }
 function appendModelDescription(parent,m,compact=false){
  const info=modelDescriptionData(m),box=el('section',undefined,'card-description'+(compact?' card-description-compact':''));
  box.append(el('p',info.summary,'card-description-summary'));
+ if(info.status!=='published'){
+  box.append(statusBadge('Description research in progress','unknown'));
+  if(info.researchNote){const note=el('details',undefined,'card-description-research-note');note.append(el('summary','Why this is pending'),el('p',info.researchNote));box.append(note)}
+ }
  if(info.highlights.length){const group=el('div',undefined,'card-description-highlights');group.setAttribute('aria-label','Model highlights');for(const item of info.highlights)group.append(el('span',item,'card-description-chip'));box.append(group)}
  if(info.sources.length){const sources=el('div',undefined,'card-description-sources');sources.append(el('span','Sources','muted'));for(const source of info.sources)sources.append(link(source.url,source.title||'Source'));box.append(sources)}
  parent.append(box);return box;
@@ -184,7 +183,7 @@ function renderResearchHouse(h,fields,open){const card=el("details",undefined,"p
 function research(){if(initialView==="research")loadResearchQueue().catch(()=>{});const p=$("research-list");p.replaceChildren();const sections=[["Original attachments",data.local_assets,a=>{const x=el("a",a.name);x.href="/asset/"+a.sha;return x}],["Online asset links",data.assets,a=>link(a.url,a.title||a.kind)],["Open questions",data.questions,a=>el("span",a.question||val(a))],["Lot candidates",data.lots,a=>el("span",val(a))],["Ownership and community evidence",data.decision_evidence,a=>el("span",val(a))],["Construction specifications",data.specs,a=>el("span",val(a))],["Builder purchase terms",data.terms,a=>el("span",val(a))],["Recorded preferences",data.preferences,a=>el("span",val(a))],["Sources",data.sources,a=>a.url?link(a.url,a.title||a.source_id):el("span",a.title||a.source_id)]];
 for(const [title,arr,render] of sections){const d=el("details",undefined,"panel mb-2");d.append(el("summary",title+" ("+arr.length+")"));for(const a of arr){const line=el("div",undefined,"research-item");line.append(render(a));d.append(line)}p.append(d)}
 const v=$("versions");v.replaceChildren();v.append(el("h3","Catalogue versions"));for(const x of data.versions){const line=el("div",undefined,"d-flex gap-2 align-items-center mb-2");line.append(el("small",x.label+" · "+x.imported_at.slice(0,10)));if(x.sha!==data.meta.sha)line.append(button("Activate",async()=>{if(!confirm("Switch active catalogue? Notes and other versions are retained."))return;try{await api("/api/activate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sha:x.sha})});location.reload()}catch(e){err(e.message)}}));v.append(line)}}
-async function init(){try{data=await api("/api/catalogue");restoreComparison();$("version").hidden=initialView!=="research";$("version").textContent="Dataset: "+data.meta.label+" · "+data.meta.version+" · Published prices are historical observations, not verified current offers.";for(const b of data.builders){const o=el("option",b.builder);o.value=b.builder_id;$("builder").append(o)}const stats=[[data.builders.length,"Builders","/builders"],[data.counts.models,"Models","/models"],[data.counts.purchase_options,"Purchase quotes","/records?category=Quote"],[data.relations.properties,"Actual addresses","/lots"]];for(const [n,l,href] of stats){const s=el("a",undefined,"stat stat-link");s.href=href;s.setAttribute("aria-label",n+" "+l);add(s,el("strong",n),el("small",l),el("span","Open "+l.toLowerCase(),"stat-action"));$("stats").append(s)}$("table").hidden=true;renderBuilders();initCommunity();renderLots();research();changeView(initialView);if(initialView==="records"){cards=false;$("table").hidden=false;$("view-toggle").textContent="Card view";buildTable();applyQueryFilters();}}catch(e){err(e.message)}}
+async function init(){try{const responses=await Promise.all([api("/api/catalogue"),fetch("/static/model-descriptions.json")]);data=responses[0];if(responses[1].ok)modelDescriptions=await responses[1].json();restoreComparison();$("version").hidden=initialView!=="research";$("version").textContent="Dataset: "+data.meta.label+" · "+data.meta.version+" · Published prices are historical observations, not verified current offers.";for(const b of data.builders){const o=el("option",b.builder);o.value=b.builder_id;$("builder").append(o)}const stats=[[data.builders.length,"Builders","/builders"],[data.counts.models,"Models","/models"],[data.counts.purchase_options,"Purchase quotes","/records?category=Quote"],[data.relations.properties,"Actual addresses","/lots"]];for(const [n,l,href] of stats){const s=el("a",undefined,"stat stat-link");s.href=href;s.setAttribute("aria-label",n+" "+l);add(s,el("strong",n),el("small",l),el("span","Open "+l.toLowerCase(),"stat-action"));$("stats").append(s)}$("table").hidden=true;renderBuilders();initCommunity();renderLots();research();changeView(initialView);if(initialView==="records"){cards=false;$("table").hidden=false;$("view-toggle").textContent="Card view";buildTable();applyQueryFilters();}}catch(e){err(e.message)}}
 for(const id of ["search","category","builder","max","area","garage","unknown","detached","fav"])$(id).addEventListener("input",()=>{if(data)updateFilters()});
 window.addEventListener("popstate",applyQueryFilters);
 $("reset").onclick=()=>{for(const id of ["search","category","builder","max","area","garage"])$(id).value="";$("unknown").checked=true;$("detached").checked=false;$("fav").checked=false;if(table)table.clearHeaderFilter();updateFilters()};

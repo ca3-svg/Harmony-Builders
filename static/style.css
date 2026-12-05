@@ -413,6 +413,9 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 .card-description-highlights { display:flex; flex-wrap:wrap; gap:.35rem; }
 .card-description-chip { padding:.18rem .5rem; border:1px solid #d8e1ce; border-radius:999px; color:#234633; background:#e8efdf; font-size:.75rem; line-height:1.35; }
 .card-description-sources { display:flex; flex-wrap:wrap; gap:.35rem .75rem; align-items:center; font-size:.78rem; }
+.card-description-research-note { color:#46564b; font-size:.8rem; line-height:1.45; }
+.card-description-research-note summary { cursor:pointer; font-weight:600; text-decoration:underline; text-underline-offset:.15em; }
+.card-description-research-note p { margin:.35rem 0 0; }
 .card-description-label { color:var(--ink); font-size:.8rem; }
 .card-description-list { display:grid; gap:.2rem; margin:0; padding-left:1.2rem; color:#35463b; font-size:.85rem; }
 .card-description-compact { padding:.5rem .65rem; }

@@ -97,4 +97,18 @@ python harness/design_gate.py --fingerprint
 python harness/design_gate.py --manifest .harness/design-review.json
 ```
 
+## Model description research gate
+
+Model card copy must come from a model-specific builder or other attributable source. The app reads curated records from [`static/model-descriptions.json`](../static/model-descriptions.json); it no longer turns bedroom, bathroom, and floor-area fields into a pretend builder description. Each record contains a readable summary, scannable highlights, source titles and URLs, and an explicit research status. Optional and showhome-specific claims must stay qualified.
+
+Run the completeness gate against the local active catalogue roster:
+
+```bash
+python harness/model_description_gate.py --report .harness/model-description-report.json
+```
+
+The gate compares all catalogue model IDs, requires source attribution and structured copy for published records, and exits nonzero while any model is missing or still queued. Pending records must include a specific research blocker; the JSON report lists that blocker and the URLs already reviewed so the next research pass has a concrete starting point. The app keeps unsupported claims unpublished and exposes the blocker in a compact expandable note.
+
+The gate currently reports 55 published and 9 pending out of 64 local catalogue models. The pending records are Daytona pages with only generic boilerplate, unresolved NuVista model identities or spec conflicts, Birchwood (gallery imagery but no plan description), and Baywest Ernest (no exact model page located). Those are not counted as completed descriptions. Re-run after resolving each identity or finding an attributable model-specific source. A passing result means every catalogue model has a source-backed entry; it does not replace review that each claim is supported by its source.
+
 Start a review manifest from `harness/design-review.template.json`. Captures and the completed local manifest are ignored by git; do not submit personal or environment-specific screenshot evidence as source files.
