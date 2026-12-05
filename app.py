@@ -130,7 +130,7 @@ def create_app(config=None):
         CREATE INDEX IF NOT EXISTS contact_links_contact ON contact_links(contact_id,id);
         CREATE TABLE IF NOT EXISTS contact_entities(
             contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
-            entity_type TEXT NOT NULL CHECK(entity_type IN ('model','property')),
+            entity_type TEXT NOT NULL CHECK(entity_type IN ('builder','model','property')),
             entity_id TEXT NOT NULL,
             PRIMARY KEY(contact_id,entity_type,entity_id)
         );
@@ -184,6 +184,14 @@ def create_app(config=None):
         );
         CREATE INDEX IF NOT EXISTS research_candidates_house ON research_candidates(property_id,status,created_at);
         """)
+        contact_entity_schema=c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='contact_entities'").fetchone()[0]
+        if "'builder'" not in contact_entity_schema:
+            c.execute("DROP INDEX IF EXISTS contact_entities_target")
+            c.execute("ALTER TABLE contact_entities RENAME TO contact_entities_legacy")
+            c.execute("CREATE TABLE contact_entities(contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,entity_type TEXT NOT NULL CHECK(entity_type IN ('builder','model','property')),entity_id TEXT NOT NULL,PRIMARY KEY(contact_id,entity_type,entity_id))")
+            c.execute("INSERT INTO contact_entities(contact_id,entity_type,entity_id) SELECT contact_id,entity_type,entity_id FROM contact_entities_legacy")
+            c.execute("DROP TABLE contact_entities_legacy")
+            c.execute("CREATE INDEX contact_entities_target ON contact_entities(entity_type,entity_id,contact_id)")
         if not c.execute("SELECT 1 FROM settings WHERE key='active'").fetchone():
             d=parse_seed(); import_data(c,d,dump(d).encode(),"Starter index; import full research ZIP")
         relational.schema(c)
@@ -510,7 +518,7 @@ def create_app(config=None):
         for entity in entities:
             if not isinstance(entity,dict):raise ValueError("Invalid contact link")
             kind=entity.get("entity_type");eid=entity.get("entity_id")
-            if kind not in ("model","property") or not isinstance(eid,str) or not eid:raise ValueError("Choose a valid model or property")
+            if kind not in ("builder","model","property") or not isinstance(eid,str) or not eid:raise ValueError("Choose a valid builder, model, or property")
             pair=(kind,eid)
             if pair not in seen:normalized.append(pair);seen.add(pair)
         links=data.get("links",[])
@@ -532,7 +540,7 @@ def create_app(config=None):
         return [comment_payload(c,x) for x in rows]
     def save_contact_entities(c,contact_id,entities,sha,d):
         for kind,eid in entities:
-            if not valid_comment_target(c,sha,d,kind,eid):raise ValueError("A linked model or property could not be found")
+            if not valid_comment_target(c,sha,d,kind,eid):raise ValueError("A linked builder, model, or property could not be found")
         c.execute("DELETE FROM contact_entities WHERE contact_id=?",(contact_id,))
         c.executemany("INSERT INTO contact_entities(contact_id,entity_type,entity_id) VALUES(?,?,?)",[(contact_id,kind,eid) for kind,eid in entities])
     def save_contact_links(c,contact_id,links):
@@ -542,7 +550,7 @@ def create_app(config=None):
     def get_contacts():
         entity_type=request.args.get("entity_type");entity_id=request.args.get("entity_id")
         if bool(entity_type)!=bool(entity_id):return jsonify(error="Choose both a link type and id"),400
-        if entity_type and entity_type not in ("model","property"):return jsonify(error="Contacts can be linked to models or properties"),400
+        if entity_type and entity_type not in ("builder","model","property"):return jsonify(error="Contacts can be linked to builders, models, or properties"),400
         with db() as c:
             if entity_type:
                 sha,d=state(c)
