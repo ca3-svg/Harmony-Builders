@@ -294,12 +294,12 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
   .workspace-nav .workspace-icon { width: 17px; height: 17px; }
   .workspace-more-links { position: fixed; top: 84px; right: 12px; }
   .home-hero { padding: 19px 2px 16px; }
-  .home-hero h2 { max-width: 22ch; margin-bottom: 6px; font-size: clamp(1.85rem, 8vw, 2.25rem); }
-  .home-hero p { max-width: 44ch; margin-bottom: 12px; font-size: .88rem; }
+  .home-hero h2 { width: 100%; max-width: min(22ch, 100%); min-width: 0; margin-bottom: 6px; font-size: clamp(1.85rem, 8vw, 2.25rem); }
+  .home-hero p { width: 100%; max-width: min(44ch, 100%); min-width: 0; margin-bottom: 12px; font-size: .88rem; }
   .home-hero .desktop-break { display: none; }
-  .home-hero form { min-height: 44px; padding-left: 10px; gap: 7px; }
-  .home-hero input { font-size: .78rem; }
-  .home-hero button { min-height: 34px; padding-inline: 13px; font-size: .78rem; }
+  .home-hero form { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding-left: 10px; gap: 7px; }
+  .home-hero input { min-width: 0; font-size: .78rem; }
+  .home-hero button { flex: 0 0 auto; min-height: 34px; padding-inline: 13px; font-size: .78rem; }
   .home-shortcuts { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; margin: 0 0 12px; }
   .home-shortcuts > a { grid-template-columns: 30px minmax(0,1fr) 10px; gap: 7px; min-height: 66px; padding: 8px; border-radius: 12px; }
   .home-shortcuts > a > svg { width: 29px; height: 29px; }
@@ -321,11 +321,11 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
   .home-collection-title > div > span { font-size: .66rem; }
   .home-collection select { max-width: 155px; margin-left: auto; font-size: .66rem; }
   .home-collection #home-models { max-height: none; gap: 8px; overflow: visible; }
-  .home-model { min-height: 96px; gap: 6px; padding: 6px; }
+  .home-model { box-sizing: border-box; width: 100%; min-width: 0; min-height: 96px; gap: 6px; padding: 6px; overflow: hidden; }
   .home-model.is-selected { padding: 6px; }
-  .home-model-select { gap: 7px; }
+  .home-model-select { min-width: 0; max-width: calc(100% - 70px); gap: 7px; }
   .home-model img, .home-model .empty-photo { width: 72px; height: 70px; }
-  .home-model-rail { width: 58px; flex-basis: 58px; grid-template-rows: 25px 1fr; }
+  .home-model-rail { width: 58px; min-width: 58px; flex: 0 0 58px; grid-template-rows: 25px 1fr; }
   .home-model-chip { min-height: 18px; padding-inline: 6px; font-size: .55rem; }
   .home-model-facts { gap: 3px 7px; }
   .home-model-fact { gap: 3px; font-size: .6rem; }
@@ -355,6 +355,13 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
 }
 
 @media (max-width: 380px) {
+  .workspace-more-links { width: min(205px, calc(100vw - 24px)); min-width: 0; }
+  .home-collection-heading { flex: 1 1 120px; }
+  .home-collection-title > div > span { white-space: normal; }
+  .home-hero { width: 100%; min-width: 0; }
+  .home-hero h2, .home-hero p { width: 100%; max-width: 100%; overflow-wrap: anywhere; }
+  .home-hero form { min-width: 0; }
+  .home-hero button { padding-inline: 8px; }
   .home-shortcuts > a { grid-template-columns: 24px minmax(0,1fr) 8px; gap: 5px; padding: 7px; }
   .home-shortcuts > a > svg { width: 24px; height: 24px; }
   .home-shortcuts strong { font-size: .8rem; }
@@ -362,9 +369,14 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
   .home-collection-title { align-items: flex-start; }
   .home-collection select { max-width: 132px; margin-top: 2px; }
   .home-model { gap: 4px; }
-  .home-model-select { gap: 5px; }
-  .home-model img, .home-model .empty-photo { width: 56px; height: 64px; }
-  .home-model-rail { width: 52px; flex-basis: 52px; }
+  .home-model-select { flex: 1 1 100%; max-width: 100%; gap: 6px; }
+  .home-model img, .home-model .empty-photo { width: 52px; height: 56px; }
+  .home-model-copy { flex: 1 1 1px; }
+  .home-model-heading { flex-wrap: wrap; }
+  .home-model-heading h3 { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+  .home-model-chips { min-width: 0; }
+  .home-model-chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .home-model-rail { display: flex; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; flex: 1 1 100%; }
   .home-score { min-width: 48px; }
   .home-score small { font-size: .48rem; }
 }

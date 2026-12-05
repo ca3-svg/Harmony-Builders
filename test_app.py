@@ -67,12 +67,53 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/contacts").json["contacts"],[])
         remaining=self.client.get("/api/comments?entity_type=model&entity_id="+model_id).json["comments"]
         self.assertEqual(len(remaining),1);self.assertEqual(remaining[0]["contacts"],[])
+
+    def test_deleting_contact_keeps_attachment_referenced_by_model_comment(self):
+        token=self.login()
+        contact=self.client.post("/api/contacts",json={"name":"Attachment reference"},headers={"X-CSRF-Token":token}).json["contact"]
+        shared=b"%PDF-1.4\nshared document bytes\n"
+        contact_comment=self.client.post("/api/comments",data={"entity_type":"contact","entity_id":contact["id"],"body":"Contact note","files":(io.BytesIO(shared),"shared.pdf")},headers={"X-CSRF-Token":token}).json["comment"]
+        model_comment=self.client.post("/api/comments",data={"entity_type":"model","entity_id":"st-capone","body":"Model note","files":(io.BytesIO(shared),"shared-again.pdf")},headers={"X-CSRF-Token":token}).json["comment"]
+        asset_sha=contact_comment["attachments"][0]["url"].rsplit("/",1)[-1]
+        self.assertEqual(model_comment["attachments"][0]["url"],"/media/"+asset_sha)
+        self.assertEqual(self.client.delete("/api/contacts/"+contact["id"],headers={"X-CSRF-Token":token}).status_code,200)
+        self.assertEqual(self.client.get("/media/"+asset_sha).status_code,200)
+    def test_catalogue_rejects_missing_builder_name_without_activating(self):
+        token=self.login();old=self.client.get("/api/catalogue").json["meta"]["sha"]
+        d=catalogue();d["builders"][0].pop("builder")
+        response=self.client.post("/api/import",data={"catalogue":(io.BytesIO(json.dumps(d).encode()),"missing-builder.json")},headers={"X-CSRF-Token":token})
+        self.assertEqual(response.status_code,400)
+        self.assertEqual(self.client.get("/api/catalogue").json["meta"]["sha"],old)
+
+    def test_comment_edit_rejects_stale_version_without_losing_draft(self):
+        token=self.login();model_id="st-capone"
+        created=self.client.post("/api/comments",data={"entity_type":"model","entity_id":model_id,"body":"Original"},headers={"X-CSRF-Token":token}).json["comment"]
+        first=self.client.put("/api/comments/"+created["id"],json={"body":"Concurrent edit","expected_updated_at":created["updated_at"]},headers={"X-CSRF-Token":token})
+        self.assertEqual(first.status_code,200)
+        stale=self.client.put("/api/comments/"+created["id"],json={"body":"Keep my draft","expected_updated_at":created["updated_at"]},headers={"X-CSRF-Token":token})
+        self.assertEqual(stale.status_code,409)
+        latest=self.client.get("/api/comments",query_string={"entity_type":"model","entity_id":model_id}).json["comments"][0]
+        self.assertEqual(latest["body"],"Concurrent edit")
+
     def test_import_and_history(self):
         token=self.login();d=catalogue();d["schema_version"]="test-full";raw=json.dumps(d).encode()
         res=self.client.post("/api/import",data={"catalogue":(io.BytesIO(raw),"test.json")},headers={"X-CSRF-Token":token})
         self.assertEqual(res.status_code,200,res.data)
         self.assertEqual(len(self.client.get("/api/catalogue").json["versions"]),2)
         self.assertEqual(json.loads(self.client.get("/export/catalogue").data)["schema_version"],"test-full")
+    def test_model_media_survives_catalogue_version_change(self):
+        token=self.login()
+        saved=self.client.post("/api/model-media",json={"model_id":"st-capone","title":"User exterior","url":"https://sterlingcalgary.com/images/user-exterior.jpg","source_url":"https://sterlingcalgary.com/models/capone"},headers={"X-CSRF-Token":token})
+        self.assertEqual(saved.status_code,200,saved.data)
+        d=catalogue();d["schema_version"]="media-persistence-test"
+        imported=self.client.post("/api/import",data={"catalogue":(io.BytesIO(json.dumps(d).encode()),"media-test.json")},headers={"X-CSRF-Token":token})
+        self.assertEqual(imported.status_code,200,imported.data)
+        imported_again=self.client.post("/api/import",data={"catalogue":(io.BytesIO(json.dumps(d).encode()),"media-test-repeat.json")},headers={"X-CSRF-Token":token})
+        self.assertEqual(imported_again.status_code,200,imported_again.data)
+        documents=self.client.get("/api/catalogue").json["documents"]
+        matching=[x for x in documents if x["title"]=="User exterior" and x["scope_id"]=="st-capone"]
+        self.assertEqual(len(matching),1)
+
     def test_bad_import(self):
         token=self.login()
         res=self.client.post("/api/import",data={"catalogue":(io.BytesIO(b"{}"),"bad.json")},headers={"X-CSRF-Token":token})

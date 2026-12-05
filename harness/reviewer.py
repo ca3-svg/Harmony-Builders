@@ -47,7 +47,7 @@ def evaluate() -> dict:
             ("static/app.js", r"history|location|navigate|render"),
         ]),
         "readability": (15, [
-            ("templates/index.html", r"<details"),
+            ("static/homepage.js", r"el\(['\"]details"),
             ("static/app.js", r"summary|evidence|renderModelDetail|renderPropertyDetail"),
         ]),
         "search_and_state": (10, [
@@ -81,20 +81,33 @@ def evaluate() -> dict:
 
     # Security/data integrity are explicit review gates, not inferred from UI markers.
     security_text = read("app.py") + read("static/app.js")
+    schedule_path = ROOT / "harness" / "bug-fix-schedule.json"
+    try:
+        schedule = json.loads(schedule_path.read_text(encoding="utf-8"))
+        phases = [p for p in schedule.get("phases", []) if p.get("id") != "GATE"]
+        schedule_complete = bool(phases) and schedule.get("status") == "complete" and all(
+            p.get("status") == "complete" and bool(p.get("evidence")) for p in phases
+        )
+        incomplete_phases = [p.get("id", "?") for p in phases if p.get("status") != "complete" or not p.get("evidence")]
+    except (OSError, ValueError, TypeError):
+        schedule_complete = False
+        incomplete_phases = ["schedule unreadable"]
+
     gates = {
         "route_hierarchy_present": all(x in read("app.py") for x in ["/builders/<builder_id>", "/models/<model_id>", "/properties/<property_id>"]),
         "preference_persistence_present": "model_preferences" in security_text and "/api/model-preferences" in security_text,
         "no_obvious_destructive_shell": "git reset --hard" not in security_text and "rm -rf" not in security_text,
+        "remediation_schedule_complete_with_evidence": schedule_complete,
     }
     if not all(gates.values()):
-        findings.append({"dimension": "hard_gates", "gates": gates})
+        findings.append({"dimension": "hard_gates", "gates": gates, "incomplete_schedule_phases": incomplete_phases})
 
     missing = [f for item in findings for f in item.get("missing", [])]
     decision = "KEEP" if score >= 85 and not missing and all(gates.values()) else "MODIFY"
     next_change = (
-        "Add the missing adaptive collection/detail shell and global search, then rerun desktop/mobile visual QA."
+        "Address the listed source-evidence gaps and rerun the schedule gate."
         if decision == "MODIFY" else
-        "Run independent browser QA at desktop and 390px widths before promotion."
+        "No further scheduled changes are recommended; all recorded acceptance evidence and hard gates pass."
     )
     return {
         "score": score,

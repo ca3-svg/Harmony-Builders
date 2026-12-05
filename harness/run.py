@@ -25,6 +25,7 @@ def now():
 
 
 def run_command(command: str, timeout: int = 180):
+    command = command.replace("@PYTHON@", shlex.quote(sys.executable))
     started = time.monotonic()
     try:
         result = subprocess.run(
@@ -99,28 +100,40 @@ def parse_review(output: str):
 def invoke_agent(command: str, prompt: str):
     if not command:
         return {"status": "not_configured", "prompt": prompt}
-    result = subprocess.run(
-        command,
-        shell=True,
-        cwd=ROOT,
-        input=prompt,
-        text=True,
-        capture_output=True,
-        timeout=900,
-    )
-    return {
-        "status": "completed" if result.returncode == 0 else "failed",
-        "exit_code": result.returncode,
-        "stdout": result.stdout[-20000:],
-        "stderr": result.stderr[-12000:],
-    }
+    command = command.replace("@PYTHON@", shlex.quote(sys.executable))
+    for attempt in range(1, 4):
+        try:
+            result = subprocess.run(command, shell=True, cwd=ROOT, input=prompt, text=True, capture_output=True, timeout=900)
+            output = result.stdout[-20000:]
+            errors = result.stderr[-12000:]
+            permanent_auth = any(marker in (output + errors).lower() for marker in ("sign in again", "logged out", "could not parse your authentication token", "401 unauthorized"))
+            if result.returncode == 0:
+                return {"status": "completed", "exit_code": 0, "attempts": attempt, "stdout": output, "stderr": errors}
+            if permanent_auth:
+                return {"status": "blocked_auth", "exit_code": result.returncode, "attempts": attempt, "stdout": output, "stderr": errors}
+            if attempt < 3:
+                time.sleep(attempt * 2)
+                continue
+            return {"status": "failed", "exit_code": result.returncode, "attempts": attempt, "stdout": output, "stderr": errors}
+        except subprocess.TimeoutExpired:
+            if attempt < 3:
+                time.sleep(attempt * 2)
+                continue
+            return {"status": "timed_out", "attempts": attempt, "stderr": "Agent timed out after three attempts"}
+    return {"status": "failed", "attempts": 3}
 
 
 def build_prompt(iteration, checks, previous_review):
+    schedule = load_json(ROOT / "harness" / "bug-fix-schedule.json")
     failed = [c for c in checks if not c.get("passed")]
     failures = json.dumps(failed, ensure_ascii=False, indent=2)
     prior = json.dumps(previous_review or {}, ensure_ascii=False, indent=2)
-    return f"""You are the implementation agent for Harmony Property. This is bounded iteration {iteration}.
+    return f"""You are the implementation agent for Harmony Property. This is remediation iteration {iteration}.
+
+Read and execute every phase in harness/bug-fix-schedule.json. The schedule is the source of truth. Do not stop because a verification command or environment call fails. Diagnose and retry recoverable failures, then continue with independent phases. Update phase status only after the phase acceptance criteria pass and record evidence. Stop only when every phase passes or you demonstrate a specific unrecoverable blocker.
+
+Full schedule:
+{json.dumps(schedule, ensure_ascii=False, indent=2)}
 
 Target experience:
 - calm research hub;
@@ -135,7 +148,7 @@ Rules:
 - inspect the repository before editing;
 - use deterministic code for routing, sorting, filtering, ranking, validation, and persistence;
 - preserve provenance and never treat model evidence as property confirmation;
-- make one coherent, reversible change that addresses the failed criteria;
+- implement the remaining scheduled fixes, grouping related changes safely;
 - do not change tests or thresholds merely to make the score pass;
 - do not deploy or change credentials.
 
@@ -196,6 +209,17 @@ def main():
         prompt = build_prompt(iteration, checks, previous_review)
         if agent_command:
             record["agent"] = invoke_agent(agent_command, prompt)
+            if record["agent"].get("status") == "blocked_auth":
+                # Authentication will not recover through retries. Capture the exact
+                # blocker and stop this loop rather than burning the remaining rounds.
+                trace["iterations"].append(record)
+                trace["status"] = "blocked_auth"
+                trace["blocker"] = {
+                    "kind": "implementation_agent_authentication",
+                    "detail": (record["agent"].get("stderr") or record["agent"].get("stdout") or "Agent authentication required")[-3000:],
+                    "action": "Refresh the configured agent CLI credentials, then rerun the harness. Deterministic verification remains available with --verify-only.",
+                }
+                break
             checks = verification(config)
             deterministic = deterministic_score(checks)
             record["checks_after_agent"] = checks

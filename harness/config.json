@@ -1,24 +1,89 @@
 {
   "acceptance_threshold": 85,
-  "max_iterations": 5,
+  "max_iterations": 12,
   "regression_tolerance": 3,
   "agent_command_env": "HARMONY_AGENT_COMMAND",
   "review_command_env": "HARMONY_REVIEW_COMMAND",
-  "default_review_command": "/tmp/harmony-venv/bin/python harness/reviewer.py --json",
+  "default_review_command": "@PYTHON@ harness/reviewer.py --json",
   "verification": [
-    {"name": "python-tests", "command": "/tmp/harmony-venv/bin/python -m unittest discover -q", "hard": true},
-    {"name": "app-js-syntax", "command": "node --check static/app.js", "hard": true},
-    {"name": "configurator-js-syntax", "command": "node --check static/configurator.js", "hard": true},
-    {"name": "reviewer-syntax", "command": "/tmp/harmony-venv/bin/python -m py_compile harness/reviewer.py", "hard": true},
-    {"name": "diff-check", "command": "git diff --check", "hard": true}
+    {
+      "name": "python-tests",
+      "command": "@PYTHON@ -m unittest discover -q",
+      "hard": true
+    },
+    {
+      "name": "app-js-syntax",
+      "command": "node --check static/app.js",
+      "hard": true
+    },
+    {
+      "name": "configurator-js-syntax",
+      "command": "node --check static/configurator.js",
+      "hard": true
+    },
+    {
+      "name": "reviewer-syntax",
+      "command": "@PYTHON@ -m py_compile harness/reviewer.py",
+      "hard": true
+    },
+    {
+      "name": "diff-check",
+      "command": "git diff --check",
+      "hard": true
+    },
+    {
+      "name": "schedule-acceptance-gate",
+      "command": "python harness/schedule_gate.py",
+      "hard": true
+    }
   ],
   "required_capabilities": [
-    {"name": "entity-routes", "path": "app.py", "contains": ["/builders/<builder_id>", "/models/<model_id>", "/properties/<property_id>"]},
-    {"name": "favorites-persistence", "path": "app.py", "contains": ["model_preferences", "/api/model-preferences"]},
-    {"name": "adaptive-pane-shell", "path": "templates/index.html", "contains": ["collection-pane", "detail-pane"]},
-    {"name": "global-search", "path": "templates/index.html", "contains": ["global-search"]},
-    {"name": "mobile-navigation", "path": "static/style.css", "contains": ["@media (max-width"]},
-    {"name": "expandable-evidence", "path": "templates/index.html", "contains": ["details"]}
+    {
+      "name": "entity-routes",
+      "path": "app.py",
+      "contains": [
+        "/builders/<builder_id>",
+        "/models/<model_id>",
+        "/properties/<property_id>"
+      ]
+    },
+    {
+      "name": "favorites-persistence",
+      "path": "app.py",
+      "contains": [
+        "model_preferences",
+        "/api/model-preferences"
+      ]
+    },
+    {
+      "name": "adaptive-pane-shell",
+      "path": "templates/index.html",
+      "contains": [
+        "collection-pane",
+        "detail-pane"
+      ]
+    },
+    {
+      "name": "global-search",
+      "path": "templates/index.html",
+      "contains": [
+        "global-search"
+      ]
+    },
+    {
+      "name": "mobile-navigation",
+      "path": "static/style.css",
+      "contains": [
+        "@media (max-width"
+      ]
+    },
+    {
+      "name": "expandable-evidence",
+      "path": "templates/index.html",
+      "contains": [
+        "details"
+      ]
+    }
   ],
   "rubric": "harness/rubric.json"
 }

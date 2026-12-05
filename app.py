@@ -64,6 +64,8 @@ def create_app(config=None):
                 if any(not isinstance(i,str) or not i or len(i)>500 for i in ids) or len(set(ids))!=len(ids): raise ValueError("Missing or duplicate IDs in "+c)
         bs={x["builder_id"] for x in d["builders"]}
         ms={x["model_id"] for x in d["models"]}
+        if any(not isinstance(x.get("builder"),str) or not x["builder"].strip() for x in d["builders"]): raise ValueError("Every builder needs a name")
+        if any(not isinstance(x.get("name"),str) or not x["name"].strip() for x in d["models"]): raise ValueError("Every model needs a name")
         for c in ("models","purchase_options","web_inventory_observations"):
             for x in d[c]:
                 if x.get("builder_id") not in bs: raise ValueError("Unknown builder in "+c)
@@ -192,6 +194,7 @@ def create_app(config=None):
             reviewed_at TEXT
         );
         CREATE INDEX IF NOT EXISTS research_candidates_house ON research_candidates(property_id,status,created_at);
+        CREATE TABLE IF NOT EXISTS user_model_media(id TEXT PRIMARY KEY,model_id TEXT NOT NULL,title TEXT NOT NULL,kind TEXT NOT NULL,url TEXT NOT NULL,source_url TEXT NOT NULL,created_at TEXT NOT NULL);
         """)
         c.execute("INSERT OR IGNORE INTO comment_contacts(comment_id,contact_id) SELECT comments.id,comments.entity_id FROM comments JOIN contacts ON contacts.id=comments.entity_id WHERE comments.entity_type='contact'")
         contact_entity_schema=c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='contact_entities'").fetchone()[0]
@@ -273,6 +276,13 @@ def create_app(config=None):
         return ".".join(parts[-3:]) if suffix in multi_suffix and len(parts)>=3 else suffix
     def sync_research_documents(c,sha,d,base_rows,local):
         normalized=relational.read(c,sha,d,base_rows,local)
+        active_models={m.get("model_id") for m in d.get("models",[])}
+        existing_model_urls={(x[0],x[1]) for x in c.execute("SELECT scope_id,url FROM r_document WHERE version=? AND scope='model' AND url IS NOT NULL",(sha,))}
+        for image in c.execute("SELECT * FROM user_model_media ORDER BY created_at,id").fetchall():
+            if image["model_id"] in active_models and (image["model_id"],image["url"]) not in existing_model_urls:
+                c.execute("INSERT OR IGNORE INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,NULL,?)",(sha,image["id"],"model",image["model_id"],image["title"],image["kind"],image["url"],"model_media_source:"+image["source_url"]))
+                existing_model_urls.add((image["model_id"],image["url"]))
+        normalized=relational.read(c,sha,d,base_rows,local)
         current_records={r["id"]:r for r in normalized["rows"]}
         active_properties={r[0] for r in c.execute("SELECT id FROM r_property WHERE version=?",(sha,))}
         # Restore public model-image links missing from the active version using
@@ -303,7 +313,7 @@ def create_app(config=None):
             if progress["property_id"] not in active_properties:continue
             related=[r for r in current_records.values() if r.get("property_id")==progress["property_id"]]
             target=next((r for r in related if r["category"]=="Listing"),None) or (related[0] if related else None)
-            if target:c.execute("INSERT OR IGNORE INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,NULL,?)",(sha,"research-builder:"+progress["property_id"],"record",target["id"],"Original builder house/model page","builder_page",progress["builder_url"],"Original builder source recorded by house research"))
+            if target:c.execute("INSERT INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,NULL,?) ON CONFLICT(version,id) DO UPDATE SET scope_id=excluded.scope_id,url=excluded.url,state=excluded.state",(sha,"research-builder:"+progress["property_id"],"record",target["id"],"Original builder house/model page","builder_page",progress["builder_url"],"Original builder source recorded by house research"))
         normalized=relational.read(c,sha,d,base_rows,local)
         for document in normalized["documents"]:
             document_id=str(document.get("id") or "")
@@ -395,7 +405,11 @@ def create_app(config=None):
     @app.get("/builders")
     def builders_page(): return catalogue_page("builders")
     @app.get("/builders/<builder_id>")
-    def builder_page(builder_id): return catalogue_page("builder-detail",builder_id)
+    def builder_page(builder_id):
+        with db() as c:
+            _,catalogue=state(c)
+            if not any(x.get("builder_id")==builder_id for x in catalogue["builders"]):abort(404)
+        return catalogue_page("builder-detail",builder_id)
     @app.get("/models")
     def models_page(): return catalogue_page("models")
     @app.get("/compare")
@@ -407,9 +421,18 @@ def create_app(config=None):
     @app.get("/contacts")
     def contacts_page(): return catalogue_page("contacts")
     @app.get("/models/<model_id>")
-    def model_page(model_id): return catalogue_page("model-detail",model_id)
+    def model_page(model_id):
+        with db() as c:
+            _,catalogue=state(c)
+            if not any(x.get("model_id")==model_id for x in catalogue["models"]):abort(404)
+        return catalogue_page("model-detail",model_id)
     @app.get("/properties/<property_id>")
-    def property_page(property_id): return catalogue_page("property-detail",property_id)
+    def property_page(property_id):
+        with db() as c:
+            sha,catalogue=state(c)
+            local=[dict(a) for a in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
+            if not any(r.get("property_id")==property_id for r in relational.read(c,sha,catalogue,rows(catalogue),local)["rows"]):abort(404)
+        return catalogue_page("property-detail",property_id)
     @app.get("/community")
     def community_page(): return catalogue_page("community")
     @app.get("/lots")
@@ -648,6 +671,7 @@ def create_app(config=None):
             c.execute("DELETE FROM comments WHERE entity_type='contact' AND entity_id=?",(contact_id,))
             result=c.execute("DELETE FROM contacts WHERE id=?",(contact_id,))
             if not result.rowcount:return jsonify(error="Contact not found"),404
+            c.execute("DELETE FROM assets WHERE sha NOT IN (SELECT asset_sha FROM catalogue_assets) AND sha NOT IN (SELECT asset_sha FROM comment_attachments) AND sha NOT IN (SELECT asset_sha FROM r_document WHERE asset_sha IS NOT NULL) AND sha NOT IN (SELECT asset_sha FROM r_user_document WHERE asset_sha IS NOT NULL)")
         return jsonify(ok=True)
     @app.get("/api/catalogue")
     def get_catalogue():
@@ -845,6 +869,7 @@ def create_app(config=None):
                         raise ValueError("Use an SVG hosted by the model’s official builder")
                 doc_id="model-image:"+secrets.token_hex(12)
                 c.execute("INSERT INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,?,?)",(sha,doc_id,"model",model_id,title,kind,media_url,None,"model_media_source:"+original_url))
+                c.execute("INSERT INTO user_model_media VALUES(?,?,?,?,?,?,?)",(doc_id,model_id,title,kind,media_url,original_url,now()))
                 local=[dict(a) for a in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
                 normalized=relational.read(c,sha,d,rows(d),local)
                 docs=[a for a in normalized["documents"] if a.get("id")==doc_id]
@@ -946,7 +971,7 @@ def create_app(config=None):
         except ValueError as e:return jsonify(error=str(e)),400
     @app.put("/api/comments/<comment_id>")
     def edit_comment(comment_id):
-        x=request.get_json(silent=True) or {};body=x.get("body");contact_id=x.get("contact_id")
+        x=request.get_json(silent=True) or {};body=x.get("body");contact_id=x.get("contact_id");expected_updated_at=x.get("expected_updated_at")
         if not isinstance(body,str) or not body.strip() or len(body)>5000:return jsonify(error="Write a comment of 5,000 characters or less"),400
         if contact_id is not None and not isinstance(contact_id,str):return jsonify(error="Invalid contact link"),400
         if isinstance(contact_id,str) and len(contact_id)>500:return jsonify(error="Invalid contact link"),400
@@ -955,6 +980,7 @@ def create_app(config=None):
         with db() as c:
             row=c.execute("SELECT * FROM comments WHERE id=?",(comment_id,)).fetchone()
             if not row:return jsonify(error="Comment not found"),404
+            if expected_updated_at is not None and expected_updated_at!=row["updated_at"]:return jsonify(error="This comment changed while you were editing. Keep your draft, cancel, and reload the latest version before saving."),409
             if row["entity_type"]=="contact":contact_id=row["entity_id"]
             if contact_id is not None:
                 contact_id=contact_id.strip()

@@ -21,7 +21,7 @@ with:
 
 ## How the loop works
 
-Each iteration has six bounded stages:
+Each implementation iteration has bounded stages:
 
 1. `research` — refresh the design/technical baseline and identify one narrow gap.
 2. `implement` — the builder agent makes the smallest coherent change.
@@ -30,7 +30,26 @@ Each iteration has six bounded stages:
 5. `decision` — the harness chooses `KEEP`, `MODIFY`, or `REVERT`.
 6. `checkpoint` — the complete trace and score are written to `.harness/runs/`.
 
-The harness stops when the acceptance threshold is reached, a hard gate fails without a recoverable path, or the maximum iteration count is reached.
+Verification failures are passed back into the next implementation iteration; a failed command by itself does not mark the work complete. Transient agent failures are retried up to three times. Permanent authentication failures are recorded as `blocked_auth` with the underlying message instead of consuming all remaining iterations. Refresh the configured agent CLI credentials, then rerun. Deterministic checks remain runnable with `--verify-only`.
+
+## Schedule-driven remediation
+
+`bug-fix-schedule.json` is the source of truth for the current application audit. The implementation prompt includes every phase and requires verified evidence before changing a phase to complete. The hard `schedule-acceptance-gate` and bundled independent reviewer reject a schedule that is missing phase evidence or still marked in progress.
+
+Run deterministic verification after the fixes are in the local checkout:
+
+```bash
+python -m pip install -r requirements.txt
+python harness/run.py --verify-only
+```
+
+Run the implementation loop when the configured coding-agent CLI is authenticated:
+
+```bash
+HARMONY_AGENT_COMMAND='your-agent-cli --reads-prompt-from-stdin' python harness/run.py
+```
+
+The harness does not repair agent credentials or claim that an unauthenticated implementation agent completed code changes. It records that as a specific blocker; the repository maintainer must restore the CLI session before a later autonomous implementation run.
 
 ## Run it
 

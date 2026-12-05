@@ -39,7 +39,7 @@ function homeModelChips(m) {
  return chips.slice(0,3);
 }
 async function toggleHomeFavorite(modelId) {
- const reviewer=reviewers[0];
+ const reviewer=data.current_user||reviewers[0];
  const current=modelPrefs(modelId).find(p=>p.reviewer===reviewer)||{};
  try {
   const result=await api('/api/model-preferences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
@@ -218,6 +218,8 @@ function renderHome(){
  });
  const sortDetails = sortHomeModels(models, $('home-sort').value, category, price);
  $('home-count').textContent=models.length+' models found';const list=$('home-models');list.replaceChildren();
+ const contactMatches=query?(data.contacts||[]).filter(contact=>JSON.stringify([contact.name,contact.organization,contact.role,contact.notes,(data.comments||[]).filter(comment=>comment.entity_type==="contact"&&comment.entity_id===contact.id).map(comment=>comment.body)]).toLowerCase().includes(query)):[];
+ if(contactMatches.length){const contacts=el('section',undefined,'home-contact-results');contacts.append(el('h3','Matching contacts'));for(const contact of contactMatches){const open=button(contact.name+' · '+[contact.role,contact.organization].filter(Boolean).join(' · '),()=>openContactModal(contact.id),'btn btn-outline-secondary');contacts.append(open)}list.append(contacts)}
  if(!models.some(m=>m.id===homeSelection))homeSelection=models[0]?.id||null;
  for(const m of models){
   const row=el('article',undefined,'home-model'+(m.id===homeSelection?' is-selected':''));
@@ -252,12 +254,12 @@ function renderHome(){
   if(sortDetails.has(m.id))copy.append(el('small',sortDetails.get(m.id),'home-sort-detail'));
   choose.append(picture,copy);
   const rail=el('div',undefined,'home-model-rail');
-  const favorite=modelPrefs(m.id).some(p=>p.reviewer===reviewers[0]&&p.favourite);
+  const favorite=modelPrefs(m.id).some(p=>p.reviewer===(data.current_user||reviewers[0])&&p.favourite);
   const favoriteButton=button('',()=>toggleHomeFavorite(m.id),'home-favorite');
   favoriteButton.append(homeIcon('heart'));
   favoriteButton.setAttribute('aria-pressed',String(favorite));
-  favoriteButton.setAttribute('aria-label',favorite?'Remove '+m.name+' from '+reviewers[0]+"'s family favorites":'Add '+m.name+' to '+reviewers[0]+"'s family favorites");
-  favoriteButton.title=(favorite?'Saved in':'Save to')+' '+reviewers[0]+"'s family favorites";
+  favoriteButton.setAttribute('aria-label',favorite?'Remove '+m.name+' from '+(data.current_user||reviewers[0])+"'s family favorites":'Add '+m.name+' to '+(data.current_user||reviewers[0])+"'s family favorites");
+  favoriteButton.title=(favorite?'Saved in':'Save to')+' '+(data.current_user||reviewers[0])+"'s family favorites";
   if(favorite)favoriteButton.classList.add('is-favorite');
   const score=el('div',undefined,'home-score');
   score.append(el('small','Family priority'),el('strong',String(modelScore(m.id))),el('small',modelIsFavorite(m.id)?'Saved by family':'Not saved'));
@@ -308,12 +310,12 @@ function renderHomeInspector(m) {
  const score = el('div', undefined, 'home-inspector-score');
  score.append(el('small', 'Family priority'), el('strong', String(modelScore(m.id))), el('small', modelIsFavorite(m.id) ? 'Saved by family' : 'Not saved'));
  const inspectorActions=el('div',undefined,'home-inspector-actions');
- const favorite=modelPrefs(m.id).some(p=>p.reviewer===reviewers[0]&&p.favourite);
+ const favorite=modelPrefs(m.id).some(p=>p.reviewer===(data.current_user||reviewers[0])&&p.favourite);
  const favoriteButton=button('',()=>toggleHomeFavorite(m.id),'home-favorite home-inspector-favorite');
  favoriteButton.append(homeIcon('heart'));
  favoriteButton.setAttribute('aria-pressed',String(favorite));
- favoriteButton.setAttribute('aria-label',favorite?'Remove '+m.name+' from '+reviewers[0]+"'s family favorites":'Add '+m.name+' to '+reviewers[0]+"'s family favorites");
- favoriteButton.title=(favorite?'Saved in':'Save to')+' '+reviewers[0]+"'s family favorites";
+ favoriteButton.setAttribute('aria-label',favorite?'Remove '+m.name+' from '+(data.current_user||reviewers[0])+"'s family favorites":'Add '+m.name+' to '+(data.current_user||reviewers[0])+"'s family favorites");
+ favoriteButton.title=(favorite?'Saved in':'Save to')+' '+(data.current_user||reviewers[0])+"'s family favorites";
  if(favorite)favoriteButton.classList.add('is-favorite');
  inspectorActions.append(favoriteButton);
  const more=el('details',undefined,'home-photo-menu');

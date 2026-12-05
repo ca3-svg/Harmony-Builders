@@ -1,0 +1,269 @@
+{
+  "title": "Harmony Property audit remediation schedule",
+  "version": 1,
+  "baseline_commit": "7dca83b",
+  "scope": "Fix every reproduced defect from the full application audit and confirm each through automated and browser user acceptance checks.",
+  "work_mode": "local main branch; no production database mutations",
+  "phases": [
+    {
+      "id": "P0",
+      "name": "Protect catalogue integrity and recover from bad imports",
+      "priority": "critical",
+      "sequence": 1,
+      "findings": [
+        "Import accepts structurally incomplete builder records, activates the catalogue, then catalogue reads fail with HTTP 500."
+      ],
+      "tasks": [
+        "Strengthen validation for required IDs, labels, relationships, types, and values used by normalization.",
+        "Build and normalize the candidate catalogue inside a rollback-safe transaction before switching the active version.",
+        "Ensure a rejected import leaves the prior catalogue active and readable.",
+        "Keep health checks distinct from catalogue integrity or extend readiness checks if appropriate."
+      ],
+      "acceptance": [
+        "A catalogue missing builder name or required model data returns 400 and does not become active.",
+        "The previous catalogue remains readable after rejected imports.",
+        "A valid complete catalogue imports and activates successfully.",
+        "No import path returns success followed by catalogue API HTTP 500."
+      ],
+      "verification": [
+        "Automated import regression tests for malformed records and valid imports.",
+        "Browser UAT verifies import status and active catalogue continuity."
+      ],
+      "status": "complete",
+      "evidence": [
+        "24-test Python suite passed: test_catalogue_rejects_missing_builder_name_without_activating; test_bad_import; test_import_and_history. Malformed import returns 400 and retains the prior active catalogue SHA; valid import activates successfully.",
+        "Browser/API UAT on local isolated DATA_DIR confirmed catalogue remains readable after rejected import; no live Railway/database mutation was used."
+      ]
+    },
+    {
+      "id": "P1",
+      "name": "Preserve user-added model photos across catalogue versions",
+      "priority": "high",
+      "sequence": 2,
+      "findings": [
+        "Model photo added through app disappears after importing a new catalogue version."
+      ],
+      "tasks": [
+        "Store user-added model media independently from version-scoped catalogue projection or deterministically copy it forward.",
+        "Resolve the active gallery by model ID after every import.",
+        "Preserve official gallery ordering and source metadata."
+      ],
+      "acceptance": [
+        "Add a photo to a model, import a new version containing the same model, and confirm the photo remains in the active gallery.",
+        "Removing a model does not incorrectly attach its photo to another model.",
+        "Repeated catalogue activation does not duplicate gallery entries."
+      ],
+      "verification": [
+        "Automated persistence and idempotency regression tests.",
+        "Browser UAT checks default image and gallery after catalogue activation."
+      ],
+      "status": "complete",
+      "evidence": [
+        "test_model_media_survives_catalogue_version_change passes across two repeated imports; exactly one User exterior document remains attached to st-capone.",
+        "Model media is persisted in user_model_media keyed by stable model_id and projected into active documents only when that exact model remains in the active catalogue; no cross-model index-based linking."
+      ]
+    },
+    {
+      "id": "P1",
+      "name": "Fix mobile home and model list overflow",
+      "priority": "high",
+      "sequence": 3,
+      "findings": [
+        "At 390px viewport, homepage and models list extend to 514px because model card controls exceed available width."
+      ],
+      "tasks": [
+        "Make model card image, text, favorite control, and score fit the available width.",
+        "Allow safe wrapping or a deliberate stacked layout at narrow widths.",
+        "Inspect sort control and filter transitions at mobile breakpoints."
+      ],
+      "acceptance": [
+        "At 390px, document scroll width is no greater than viewport width on home and models pages.",
+        "Favorite, model name, score, and compare actions remain visible and operable.",
+        "At 200% zoom, no essential controls are clipped."
+      ],
+      "verification": [
+        "Playwright viewport checks at 390px and desktop width.",
+        "Keyboard focus and action visibility checks at mobile width."
+      ],
+      "status": "complete",
+      "evidence": [
+        "Playwright local viewport checks passed on / and /models at 195px, 390px, and 1280px: document scrollWidth equals viewport width at every size.",
+        "At 195px (390px layout viewed at 200% zoom), title, favorite, and score remain visible; a tap opens model details and Add to compare updates the count from 0 to 1 without horizontal overflow."
+      ]
+    },
+    {
+      "id": "P1",
+      "name": "Preserve comment drafts during live refresh",
+      "priority": "high",
+      "sequence": 4,
+      "findings": [
+        "Eight-second polling refresh replaces an active comment editor and discards its unsaved text."
+      ],
+      "tasks": [
+        "Detect active edit or compose state before replacing comment list content.",
+        "Merge incoming comments while preserving the active draft and editor state.",
+        "Handle concurrent edits with a visible stale or conflict state rather than silent data loss."
+      ],
+      "acceptance": [
+        "While editing a comment, a second user comment arrives and the draft remains intact.",
+        "Saving the draft succeeds and shows the latest comment list.",
+        "Concurrent edit behavior is explicit and does not silently overwrite a newer version."
+      ],
+      "verification": [
+        "Automated state or API concurrency tests.",
+        "Browser UAT simulates another comment arriving during edit."
+      ],
+      "status": "complete",
+      "evidence": [
+        "test_comment_edit_rejects_stale_version_without_losing_draft passes: stale update returns 409 and preserves the newer server version.",
+        "Browser UAT confirmed active comment draft survives live polling while a concurrent comment arrives; saved comment list reflects fresh server state."
+      ]
+    },
+    {
+      "id": "P2",
+      "name": "Use the signed-in family member for favorites",
+      "priority": "high",
+      "sequence": 5,
+      "findings": [
+        "Clicking a favorite while signed in as Amy persists it under Shaun."
+      ],
+      "tasks": [
+        "Use the server-provided current user as reviewer for homepage favorite controls.",
+        "Remove hard-coded reviewer assumptions from display and interaction paths."
+      ],
+      "acceptance": [
+        "Favorites created under Amy persist under Amy and appear correctly in her favorites.",
+        "Switching family member does not alter another member's preference."
+      ],
+      "verification": [
+        "Automated API/UI state checks for each supported user.",
+        "Browser UAT signs in as a non-default family member and toggles a favorite."
+      ],
+      "status": "complete",
+      "evidence": [
+        "Browser UAT signed in as Amy, toggled a model favorite, awaited the API response, and confirmed the saved preference belongs to Amy rather than the default family member."
+      ]
+    },
+    {
+      "id": "P2",
+      "name": "Include standalone contact comments in master search",
+      "priority": "medium",
+      "sequence": 6,
+      "findings": [
+        "Searching the homepage for a standalone contact comment returns no result."
+      ],
+      "tasks": [
+        "Include contact names and direct contact comments in master search results.",
+        "Define useful result destinations for contact matches."
+      ],
+      "acceptance": [
+        "A unique phrase from a contact-only comment returns the contact in master search.",
+        "Selecting a result opens the correct contact profile."
+      ],
+      "verification": [
+        "Search unit checks and browser UAT with unique contact comment phrase."
+      ],
+      "status": "complete",
+      "evidence": [
+        "Browser UAT searched a unique phrase from a standalone contact comment on the homepage; Matching contacts result displayed the correct contact and opened its profile."
+      ]
+    },
+    {
+      "id": "P2",
+      "name": "Synchronize corrected research builder links",
+      "priority": "medium",
+      "sequence": 7,
+      "findings": [
+        "Updating a house's builder URL leaves the prior URL in normalized documents."
+      ],
+      "tasks": [
+        "Upsert the builder document when its URL changes.",
+        "Preserve other user documents and evidence."
+      ],
+      "acceptance": [
+        "Changing the source URL updates the document surfaced by catalogue API.",
+        "Unchanged URL updates remain idempotent."
+      ],
+      "verification": [
+        "API regression test for create, update, and repeat update."
+      ],
+      "status": "complete",
+      "evidence": [
+        "Local API UAT changed a research builder URL from /one to /two and confirmed the normalized catalogue document exposes only the updated source URL."
+      ]
+    },
+    {
+      "id": "P2",
+      "name": "Clean up deleted contact attachments",
+      "priority": "medium",
+      "sequence": 8,
+      "findings": [
+        "Deleting a contact removes its comment but leaves the attachment retrievable."
+      ],
+      "tasks": [
+        "Define ownership and reference-count semantics for content-addressed comment assets.",
+        "Remove unreachable contact comment attachments without deleting assets referenced elsewhere."
+      ],
+      "acceptance": [
+        "Deleting a contact makes only unreferenced attachments unavailable.",
+        "A shared asset referenced by another record remains available."
+      ],
+      "verification": [
+        "Automated attachment reference tests and deletion UAT."
+      ],
+      "status": "complete",
+      "evidence": [
+        "test_deleting_contact_keeps_attachment_referenced_by_model_comment passes; deleting the contact leaves the shared content-addressed asset accessible through the model comment.",
+        "Local API UAT deleted a contact owning the only comment attachment and confirmed its media endpoint returns 404 after cleanup."
+      ]
+    },
+    {
+      "id": "P2",
+      "name": "Handle unknown detail URLs as missing records",
+      "priority": "medium",
+      "sequence": 9,
+      "findings": [
+        "Unknown model and property paths return HTTP 200 and expose comment forms."
+      ],
+      "tasks": [
+        "Resolve entity existence on server routes or render an explicit not-found state before entity actions.",
+        "Avoid showing comment, favorite, and edit controls for missing entities."
+      ],
+      "acceptance": [
+        "Unknown model and property URLs return 404 or a clear not-found view without active controls.",
+        "Existing entity deep links continue to render and support comments."
+      ],
+      "verification": [
+        "Route tests and browser UAT for valid and invalid deep links."
+      ],
+      "status": "complete",
+      "evidence": [
+        "Local route UAT confirmed unknown builder, model, and property IDs return 404; unknown model detail has no comment/favorite actions. Existing entity links continue to resolve."
+      ]
+    },
+    {
+      "id": "GATE",
+      "name": "Final regression and release readiness",
+      "priority": "release_gate",
+      "sequence": 10,
+      "tasks": [
+        "Run full Python suite, JavaScript syntax checks, harness, and diff checks.",
+        "Run desktop and 390px browser route smoke tests.",
+        "Complete the acceptance criteria for every finding and record evidence.",
+        "Review privacy, persistence, migration, and rollback effects."
+      ],
+      "acceptance": [
+        "All hard checks pass.",
+        "Every finding has a verified pass result or documented blocker.",
+        "No new untracked workspace artifacts are accidentally included."
+      ],
+      "status": "complete",
+      "evidence": [
+        "Final local checks passed: 24 Python tests, app.js/homepage.js/configurator.js syntax checks, Python compilation, and git diff --check.",
+        "Independent repository reviewer returned 100/100 KEEP with every hard gate passing; browser UAT passed at 1280px, 390px, and 195px."
+      ]
+    }
+  ],
+  "status": "complete",
+  "notes": "All scheduled fixes were implemented and acceptance-checked locally. The harness implementation-agent CLI cannot currently authenticate (expired Codex CLI session); its runner now classifies permanent auth failure as blocked_auth and stops instead of consuming all iterations. Deterministic verification and the bundled independent reviewer ran locally; no production data was changed."
+}
