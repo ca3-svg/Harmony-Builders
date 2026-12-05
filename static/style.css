@@ -453,6 +453,8 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 .contact-inline-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:10px; }
 .contact-inline-card { display:grid; gap:5px; padding:12px; border:1px solid var(--sage-200,#dce2d3); border-radius:12px; background:var(--paper-100,#fffdf8); }
 .contact-inline-card p { margin:3px 0 0; }
+.contact-association-group + .contact-association-group { margin-top:14px; padding-top:12px; border-top:1px solid var(--sage-200,#dce2d3); }
+.contact-association-group h4 { margin:0 0 8px; color:var(--evergreen-950,#163b2a); font-size:1rem; }
 .contact-link-existing select { max-width:400px; }
 .comment-contact-links { display:flex; align-items:flex-start; gap:8px; flex-wrap:wrap; margin:8px 0; padding:9px; border-radius:10px; background:var(--sage-100,#edf0e5); }
 .comment-contact-links .contact-inline-card { min-width:min(100%,220px); }
