@@ -207,7 +207,7 @@ function renderHome(){
  let models = price.invalid || area.invalid ? [] : homeModels().filter(model => {
   const records = category ? model.records.filter(record => record.category === category) : model.records;
   return records.length && (!builder || model.builderId === builder) &&
-   (!query || JSON.stringify([model.name, model.builder, model.records.map(r => [r.address, r.fields_search])]).toLowerCase().includes(query)) &&
+   (!query || JSON.stringify([model.name, model.builder, model.records.map(r => [r.address, r.fields_search]),modelCommentSearchText(model)]).toLowerCase().includes(query)) &&
    records.some(record => price.matches(homeField(record, 'price'))) &&
    area.matches(homeField(model.model, 'area')) &&
    homeRoomMatches(homeField(model.model, 'beds'), beds) &&
@@ -320,7 +320,7 @@ function renderHomeInspector(m) {
  const moreSummary=el('summary');moreSummary.append(homeIcon('more'));moreSummary.setAttribute('aria-label','More model actions');moreSummary.title='More model actions';
  const moreLinks=el('div',undefined,'home-photo-menu-links');
  moreLinks.append(homeLink('/models/'+encodeURIComponent(m.id),'Open model page','home-photo-menu-link'));
- const jump=button('Family votes and comments',()=>{preferences.open=true;preferences.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});preferences.querySelector('summary')?.focus()},'home-photo-menu-link');
+ const jump=button('Family votes and priority notes',()=>{preferences.open=true;preferences.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});preferences.querySelector('summary')?.focus()},'home-photo-menu-link');
  moreLinks.append(jump);more.append(moreSummary,moreLinks);inspectorActions.append(more);
  title.append(identity,score);
  panel.append(back, title);
@@ -369,7 +369,7 @@ function renderHomeInspector(m) {
  panel.append(actions);
 
  const preferences = el('details', undefined, 'home-disclosure');
- preferences.append(el('summary', 'Family favorites, votes & comments'), preferenceEditor(m.id));
+ preferences.append(el('summary', 'Family favorites, votes & priority notes'), preferenceEditor(m.id));
  panel.append(preferences);
  const records = el('details', undefined, 'home-disclosure');
  records.append(el('summary', 'Evidence · sources and observations'));
@@ -377,6 +377,7 @@ function renderHomeInspector(m) {
   records.append(button(record.category + ' · ' + (record.address || m.name) + ' · ' + cad(record.price), () => detail(record), 'home-record'));
  }
  panel.append(records);
+ panel.append(commentPanel('model',m.id));
 }
 function initHome(){
  if(!data){setTimeout(initHome,100);return}

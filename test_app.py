@@ -9,7 +9,7 @@ class AppTests(unittest.TestCase):
         self.app=create_app(self.cfg);self.client=self.app.test_client()
     def tearDown(self):self.tmp.cleanup()
     def login(self):
-        self.assertEqual(self.client.post("/login",data={"password":"test-long-password"}).status_code,302)
+        self.assertEqual(self.client.post("/login",data={"password":"test-long-password","display_name":"Shaun"}).status_code,302)
         with self.client.session_transaction() as s:return s["csrf"]
     def test_private(self):
         self.assertEqual(self.client.get("/health").status_code,200)
@@ -32,7 +32,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/notes",json=x).status_code,403)
         self.assertEqual(self.client.post("/api/notes",json=x,headers={"X-CSRF-Token":token}).status_code,200)
         with create_app(self.cfg).test_client() as c:
-            c.post("/login",data={"password":"test-long-password"})
+            c.post("/login",data={"password":"test-long-password","display_name":"Shaun"})
             self.assertEqual(c.get("/api/catalogue").json["notes"][0]["notes"],"Example")
     def test_model_preferences_rank_and_persist(self):
         token=self.login(); x={"model_id":"st-capone","reviewer":"Amy","favourite":True,"priority":5,"comment":"Best fit for our layout"}

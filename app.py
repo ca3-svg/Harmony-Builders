@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parent
 COLLECTIONS = ("builders","models","purchase_options","web_inventory_observations","web_model_snapshots","web_asset_manifest","web_asset_page_index","sources","open_questions","specification_sets","lot_candidates","builder_purchase_terms","preference_observations","transcript_claims","transcript_feature_register","community_claims","web_conflicts","web_decision_evidence","phase_programs","attachments","messages","transcripts","source_text_extracts")
 KEYS = {"builders":"builder_id","models":"model_id","purchase_options":"option_id","web_inventory_observations":"inventory_id","web_model_snapshots":"snapshot_id","web_asset_manifest":"asset_id","sources":"source_id","lot_candidates":"lot_candidate_id","transcript_claims":"claim_id"}
 MAX_FILE = 100 * 1024 * 1024
+FAMILY_MEMBERS = ("Shaun", "Amy", "Sabrina")
+COMMENT_FILE_LIMIT = 20 * 1024 * 1024
+COMMENT_FILE_COUNT = 5
 def now(): return datetime.now(timezone.utc).isoformat()
 def dump(v): return json.dumps(v, ensure_ascii=False, separators=(",",":"), allow_nan=False)
 def safe_url(v):
@@ -92,6 +95,29 @@ def create_app(config=None):
         CREATE TABLE IF NOT EXISTS catalogue_assets(catalogue_sha TEXT REFERENCES catalogues(sha),asset_sha TEXT REFERENCES assets(sha),name TEXT NOT NULL,PRIMARY KEY(catalogue_sha,asset_sha,name));
         CREATE TABLE IF NOT EXISTS notes(record_id TEXT,reviewer TEXT,favourite INTEGER NOT NULL,notes TEXT NOT NULL,extras REAL,updated_at TEXT NOT NULL,PRIMARY KEY(record_id,reviewer));
         CREATE TABLE IF NOT EXISTS model_preferences(model_id TEXT,reviewer TEXT,favourite INTEGER NOT NULL,priority INTEGER NOT NULL,comment TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(model_id,reviewer));
+        CREATE TABLE IF NOT EXISTS comments(
+            id TEXT PRIMARY KEY,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            author_id TEXT NOT NULL,
+            author_name TEXT NOT NULL,
+            body TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            edited_by_id TEXT,
+            edited_by_name TEXT
+        );
+        CREATE INDEX IF NOT EXISTS comments_target ON comments(entity_type,entity_id,created_at,id);
+        CREATE TABLE IF NOT EXISTS comment_attachments(
+            id INTEGER PRIMARY KEY,
+            comment_id TEXT NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+            asset_sha TEXT NOT NULL REFERENCES assets(sha),
+            name TEXT NOT NULL,
+            mime TEXT NOT NULL,
+            size INTEGER NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS comment_attachments_comment ON comment_attachments(comment_id,id);
         CREATE TABLE IF NOT EXISTS login_guard(id INTEGER PRIMARY KEY CHECK(id=1), failures INTEGER, until_ts REAL);
         CREATE TABLE IF NOT EXISTS research_house_status(
             property_id TEXT PRIMARY KEY,
@@ -264,7 +290,8 @@ def create_app(config=None):
     @app.before_request
     def authorize():
         if request.endpoint in ("login","health","static"): return
-        if not session.get("auth"):
+        if not session.get("auth") or session.get("display_name") not in FAMILY_MEMBERS:
+            session.clear()
             if request.path.startswith("/api/"): return jsonify(error="Login required"),401
             return redirect(url_for("login"))
         if request.method in ("POST","PUT","PATCH","DELETE"):
@@ -290,9 +317,12 @@ def create_app(config=None):
                 g=c.execute("SELECT failures,until_ts FROM login_guard WHERE id=1").fetchone()
                 if g and g["until_ts"]>time.time(): error="Too many attempts. Try again in a minute."
                 elif hmac.compare_digest(request.form.get("password","").encode(),str(app.config["APP_PASSWORD"]).encode()):
-                    c.execute("DELETE FROM login_guard")
-                    session.clear(); session["auth"]=True; session["csrf"]=secrets.token_urlsafe(32)
-                    return redirect(url_for("index"))
+                    display_name=request.form.get("display_name","")
+                    if display_name not in FAMILY_MEMBERS:error="Choose your name to continue."
+                    else:
+                        c.execute("DELETE FROM login_guard")
+                        session.clear(); session["auth"]=True; session["display_name"]=display_name; session["csrf"]=secrets.token_urlsafe(32)
+                        return redirect(url_for("index"))
                 else:
                     n=(g["failures"] if g and not g["until_ts"] else 0)+1
                     c.execute("INSERT OR REPLACE INTO login_guard VALUES(1,?,?)",(n,time.time()+60 if n>=5 else 0))
@@ -399,6 +429,25 @@ def create_app(config=None):
             ids=[x[0] for x in c.execute("SELECT id FROM c_config ORDER BY created_at")]
             out=dict(currency="CAD",amount_unit="cents",configurations=[configurator.load(c,id) for id in ids],items=configurator.item_defs(c),history=[dict(x) for x in c.execute("SELECT * FROM c_revision ORDER BY config_id,version")])
         return send_file(io.BytesIO(dump(out).encode()),mimetype="application/json",as_attachment=True,download_name="Harmony-move-in-configurations.json")
+    def valid_comment_target(c,sha,d,entity_type,entity_id):
+        if not isinstance(entity_id,str) or not entity_id or len(entity_id)>500:return False
+        if entity_type=="model":return any(x.get("model_id")==entity_id for x in d["models"])
+        if entity_type=="builder":return any(x.get("builder_id")==entity_id for x in d["builders"])
+        if entity_type in ("record","property"):
+            local=[dict(x) for x in c.execute("SELECT asset_sha AS sha,name FROM catalogue_assets WHERE catalogue_sha=?",(sha,))]
+            relational.build(c,sha,d,rows(d),local)
+            table="r_record" if entity_type=="record" else "r_property"
+            return c.execute("SELECT 1 FROM "+table+" WHERE version=? AND id=?",(sha,entity_id)).fetchone() is not None
+        if entity_type=="community":return entity_id==research_v5.COMMUNITY_ID
+        return False
+    def comment_payload(c,row):
+        result=dict(row)
+        result["attachments"]=[dict(x,url="/media/"+x["asset_sha"],is_image=x["mime"].startswith("image/")) for x in c.execute("SELECT id,asset_sha,name,mime,size,created_at FROM comment_attachments WHERE comment_id=? ORDER BY id",(row["id"],))]
+        return result
+    def list_comment_payloads(c,entity_type=None,entity_id=None):
+        if entity_type is None:rows=c.execute("SELECT * FROM comments ORDER BY created_at,id")
+        else:rows=c.execute("SELECT * FROM comments WHERE entity_type=? AND entity_id=? ORDER BY created_at,id",(entity_type,entity_id))
+        return [comment_payload(c,x) for x in rows]
     @app.get("/api/catalogue")
     def get_catalogue():
         with db() as c:
@@ -414,7 +463,7 @@ def create_app(config=None):
             for note in notes:
                 if len(legacy.get(note["record_id"],[]))==1:note["record_id"]=legacy[note["record_id"]][0]
             model_preferences=[dict(x) for x in c.execute("SELECT * FROM model_preferences ORDER BY updated_at DESC")]
-            return jsonify(meta=meta,builders=d["builders"],sources=d["sources"],questions=d["open_questions"],assets=d["web_asset_manifest"],local_assets=local,versions=versions,notes=notes,model_preferences=model_preferences,lots=d["lot_candidates"],specs=d["specification_sets"],terms=d["builder_purchase_terms"],preferences=d["preference_observations"],decision_evidence=d["web_decision_evidence"],counts={k:len(v) for k,v in d.items()},**normalized)
+            return jsonify(meta=meta,builders=d["builders"],sources=d["sources"],questions=d["open_questions"],assets=d["web_asset_manifest"],local_assets=local,versions=versions,notes=notes,model_preferences=model_preferences,comments=list_comment_payloads(c),current_user=session.get("display_name"),lots=d["lot_candidates"],specs=d["specification_sets"],terms=d["builder_purchase_terms"],preferences=d["preference_observations"],decision_evidence=d["web_decision_evidence"],counts={k:len(v) for k,v in d.items()},**normalized)
     @app.get("/api/research/houses")
     def get_research_houses():
         with db() as c:return jsonify(research_snapshot(c))
@@ -649,6 +698,59 @@ def create_app(config=None):
             c.execute("INSERT INTO model_preferences VALUES(?,?,?,?,?,?) ON CONFLICT(model_id,reviewer) DO UPDATE SET favourite=excluded.favourite,priority=excluded.priority,comment=excluded.comment,updated_at=excluded.updated_at",(model_id,reviewer,int(x.get("favourite") is True),priority,comment,now()))
             prefs=[dict(x) for x in c.execute("SELECT * FROM model_preferences WHERE model_id=? ORDER BY reviewer",(model_id,))]
         return jsonify(ok=True,preferences=prefs)
+    @app.get("/api/comments")
+    def get_comments():
+        entity_type=request.args.get("entity_type","");entity_id=request.args.get("entity_id","")
+        if entity_type not in ("model","builder","record","property","community") or not entity_id:return jsonify(error="Choose a valid comment location"),400
+        with db() as c:
+            sha,d=state(c)
+            if not valid_comment_target(c,sha,d,entity_type,entity_id):return jsonify(error="Comment location not found"),404
+            comments=list_comment_payloads(c,entity_type,entity_id)
+        return jsonify(comments=comments,current_user=session.get("display_name"))
+    @app.post("/api/comments")
+    def create_comment():
+        entity_type=request.form.get("entity_type","");entity_id=request.form.get("entity_id","");body=request.form.get("body","").strip()
+        files=[f for f in request.files.getlist("files") if f and f.filename]
+        if entity_type not in ("model","builder","record","property","community") or not entity_id:return jsonify(error="Choose a valid comment location"),400
+        if len(body)>5000:return jsonify(error="Comments must be 5,000 characters or less"),400
+        if not body and not files:return jsonify(error="Write a comment or attach a file"),400
+        if len(files)>COMMENT_FILE_COUNT:return jsonify(error="Attach up to five files per comment"),400
+        author_name=session.get("display_name")
+        if author_name not in FAMILY_MEMBERS:return jsonify(error="Sign in again and choose your name"),401
+        try:
+            prepared=[];total=0
+            for f in files:
+                content=f.read(COMMENT_FILE_LIMIT+1);total+=len(content)
+                mime,ext=file_type(content)
+                if len(content)>COMMENT_FILE_LIMIT:raise ValueError("Each attachment must be 20 MB or smaller")
+                if total>80*1024*1024:raise ValueError("Attachments must total 80 MB or less")
+                if mime not in ("application/pdf","image/png","image/jpeg","image/webp"):raise ValueError("Use PDF, PNG, JPEG or WebP files")
+                name=Path(f.filename or ("attachment"+ext)).name[:250]
+                prepared.append((hashlib.sha256(content).hexdigest(),name,mime,len(content),content))
+            comment_id=secrets.token_urlsafe(18);created=now()
+            with db() as c:
+                sha,d=state(c)
+                if not valid_comment_target(c,sha,d,entity_type,entity_id):return jsonify(error="Comment location not found"),404
+                c.execute("INSERT INTO comments VALUES(?,?,?,?,?,?,?,?,NULL,NULL)",(comment_id,entity_type,entity_id,author_name.casefold(),author_name,body,created,created))
+                for digest,name,mime,size,content in prepared:
+                    c.execute("INSERT OR IGNORE INTO assets VALUES(?,?,?)",(digest,name,content))
+                    c.execute("INSERT INTO comment_attachments(comment_id,asset_sha,name,mime,size,created_at) VALUES(?,?,?,?,?,?)",(comment_id,digest,name,mime,size,created))
+                item=comment_payload(c,c.execute("SELECT * FROM comments WHERE id=?",(comment_id,)).fetchone())
+            return jsonify(comment=item),201
+        except ValueError as e:return jsonify(error=str(e)),400
+    @app.put("/api/comments/<comment_id>")
+    def edit_comment(comment_id):
+        x=request.get_json(silent=True) or {};body=x.get("body")
+        if not isinstance(body,str) or not body.strip() or len(body)>5000:return jsonify(error="Write a comment of 5,000 characters or less"),400
+        editor=session.get("display_name")
+        if editor not in FAMILY_MEMBERS:return jsonify(error="Sign in again and choose your name"),401
+        with db() as c:
+            row=c.execute("SELECT * FROM comments WHERE id=?",(comment_id,)).fetchone()
+            if not row:return jsonify(error="Comment not found"),404
+            edited=now()
+            c.execute("UPDATE comments SET body=?,updated_at=?,edited_by_id=?,edited_by_name=? WHERE id=?",(body.strip(),edited,editor.casefold(),editor,comment_id))
+            item=comment_payload(c,c.execute("SELECT * FROM comments WHERE id=?",(comment_id,)).fetchone())
+        return jsonify(comment=item)
     @app.post("/api/import")
     def upload():
         f=request.files.get("catalogue")

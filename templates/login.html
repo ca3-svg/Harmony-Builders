@@ -16,11 +16,18 @@
       <p class="login-intro">Private family research for finding, comparing and planning your next home.</p>
       {% if error %}<p class="login-error" role="alert">{{ error }}</p>{% endif %}
       <form method="post">
+        <label for="display_name">Your name</label>
+        <select name="display_name" id="display_name" required autocomplete="name">
+          <option value="" disabled selected>Choose your name</option>
+          <option value="Shaun">Shaun</option>
+          <option value="Amy">Amy</option>
+          <option value="Sabrina">Sabrina</option>
+        </select>
         <label for="password">Family access password</label>
         <input type="password" name="password" id="password" required autocomplete="current-password" autofocus>
         <button type="submit">Sign in <span aria-hidden="true">→</span></button>
       </form>
-      <p class="login-note">This workspace is private and protected.</p>
+      <p class="login-note">This workspace is private and protected. Your name appears on shared comments.</p>
     </section>
   </main>
 </body>
