@@ -55,6 +55,8 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/contacts",json={**payload,"email":"bad-address"},headers={"X-CSRF-Token":token}).status_code,400)
         comment=self.client.post("/api/comments",data={"entity_type":"model","entity_id":model_id,"body":"Discussed the floor plan with Taylor.","contact_id":contact["id"]},headers={"X-CSRF-Token":token})
         self.assertEqual(comment.status_code,201,comment.data);comment_id=comment.json["comment"]["id"]
+        contact_after_link=self.client.get("/api/contacts").json["contacts"][0]
+        self.assertEqual(contact_after_link["comment_count"],1)
         comments=self.client.get("/api/comments?entity_type=model&entity_id="+model_id).json["comments"]
         self.assertEqual(comments[0]["contacts"][0]["id"],contact["id"])
         edit=self.client.put("/api/comments/"+comment_id,json={"body":"Updated the floor plan notes.","contact_id":""},headers={"X-CSRF-Token":token})

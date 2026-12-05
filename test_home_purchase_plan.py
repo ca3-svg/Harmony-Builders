@@ -14,7 +14,8 @@ from seed import catalogue  # noqa: E402
 
 CONFIG = {"TESTING": True, "APP_PASSWORD": "test-long-password", "SECRET_KEY": "test-secret", "SESSION_COOKIE_SECURE": False}
 NEW_TABLES = [
-    "listing_notifications", "listing_events", "listing_observations", "purchase_contact_links",
+    "listing_notifications", "listing_events", "listing_observations", "listing_candidate_notifications",
+    "listing_candidates", "listing_discovery_runs", "purchase_contact_links",
     "home_purchase_evidence", "purchase_cost_items", "purchase_offers", "build_project_configurations",
     "property_review_checklist", "property_review_votes", "property_review_stage_history", "purchase_offer_history", "property_reviews", "listing_watch_rules", "listing_source_health",
     "home_property_model_links", "listing_campaigns", "build_projects", "home_properties", "app_schema_migrations",

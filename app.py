@@ -8,6 +8,7 @@ from flask import Flask, request, session, redirect, url_for, render_template, j
 import relational, research_v5, configurator
 from listing_identity import normalize_mls, normalize_system
 from media_cache import file_type
+import listing_discovery
 
 ROOT = Path(__file__).resolve().parent
 COLLECTIONS = ("builders","models","purchase_options","web_inventory_observations","web_model_snapshots","web_asset_manifest","web_asset_page_index","sources","open_questions","specification_sets","lot_candidates","builder_purchase_terms","preference_observations","transcript_claims","transcript_feature_register","community_claims","web_conflicts","web_decision_evidence","phase_programs","attachments","messages","transcripts","source_text_extracts")
@@ -35,6 +36,10 @@ def create_app(config=None):
     app=Flask(__name__)
     app.config.update(SECRET_KEY=os.environ.get("SECRET_KEY"), APP_PASSWORD=os.environ.get("APP_PASSWORD"),
         DATA_DIR=os.environ.get("DATA_DIR", str(ROOT/"data")), MAX_CONTENT_LENGTH=MAX_FILE,
+        EXA_API_KEY=os.environ.get("EXA_API_KEY", ""),
+        LISTING_DISCOVERY_ALLOWED_DOMAINS=os.environ.get("LISTING_DISCOVERY_ALLOWED_DOMAINS", ""),
+        LISTING_DISCOVERY_AUTHORIZATION_REF=os.environ.get("LISTING_DISCOVERY_AUTHORIZATION_REF", ""),
+        LISTING_DISCOVERY_JOB_TOKEN=os.environ.get("LISTING_DISCOVERY_JOB_TOKEN", ""),
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_SECURE=os.environ.get("SESSION_SECURE","1")=="1")
     if config: app.config.update(config)
     if not app.config["SECRET_KEY"] or not app.config["APP_PASSWORD"]: raise RuntimeError("Configure SECRET_KEY and APP_PASSWORD before starting")
@@ -309,6 +314,26 @@ def create_app(config=None):
             state TEXT NOT NULL DEFAULT 'not_configured' CHECK(state IN ('not_configured','healthy','stale','error','unauthorized')),
             last_attempt_at TEXT, last_success_at TEXT, last_error TEXT NOT NULL DEFAULT '', policy_note TEXT NOT NULL DEFAULT ''
         );
+        CREATE TABLE IF NOT EXISTS listing_discovery_runs(
+            run_id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('running','succeeded','failed','blocked')),
+            started_at TEXT NOT NULL, completed_at TEXT, result_count INTEGER NOT NULL DEFAULT 0,
+            new_count INTEGER NOT NULL DEFAULT 0, source_profile_version TEXT NOT NULL DEFAULT '',
+            error_message TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS listing_candidates(
+            id TEXT PRIMARY KEY, url_hash TEXT NOT NULL UNIQUE, source_url TEXT NOT NULL,
+            source_domain TEXT NOT NULL, first_found_at TEXT NOT NULL, last_found_at TEXT NOT NULL,
+            first_run_id TEXT NOT NULL REFERENCES listing_discovery_runs(run_id),
+            last_run_id TEXT NOT NULL REFERENCES listing_discovery_runs(run_id),
+            review_state TEXT NOT NULL DEFAULT 'unverified' CHECK(review_state IN ('unverified','imported','dismissed','duplicate')),
+            property_id TEXT REFERENCES home_properties(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS listing_candidates_queue ON listing_candidates(review_state,first_found_at DESC);
+        CREATE TABLE IF NOT EXISTS listing_candidate_notifications(
+            id TEXT PRIMARY KEY, candidate_id TEXT NOT NULL UNIQUE REFERENCES listing_candidates(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL, read_at TEXT, dismissed_at TEXT
+        );
         CREATE TABLE IF NOT EXISTS home_purchase_evidence(
             id TEXT PRIMARY KEY, entity_type TEXT NOT NULL CHECK(entity_type IN ('home_property','listing','property_review','build_project','offer')),
             entity_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', source_url TEXT NOT NULL DEFAULT '', source_label TEXT NOT NULL DEFAULT '',
@@ -324,6 +349,7 @@ def create_app(config=None):
         CREATE INDEX IF NOT EXISTS purchase_contact_links_target ON purchase_contact_links(entity_type,entity_id,contact_id);
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(1,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(2,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+        INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(3,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         """)
         c.execute("INSERT OR IGNORE INTO comment_contacts(comment_id,contact_id) SELECT comments.id,comments.entity_id FROM comments JOIN contacts ON contacts.id=comments.entity_id WHERE comments.entity_type='contact'")
         contact_entity_schema=c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='contact_entities'").fetchone()[0]
@@ -486,6 +512,12 @@ def create_app(config=None):
     @app.before_request
     def authorize():
         if request.endpoint in ("login","health","static"): return
+        if request.endpoint == "run_listing_discovery_job":
+            expected=str(app.config.get("LISTING_DISCOVERY_JOB_TOKEN") or "")
+            supplied=request.headers.get("Authorization","")
+            if not expected or not hmac.compare_digest(supplied,"Bearer "+expected):
+                return jsonify(error="Unauthorized scheduled job"),401
+            return
         if not session.get("auth") or session.get("display_name") not in FAMILY_MEMBERS:
             session.clear()
             if request.path.startswith("/api/"): return jsonify(error="Login required"),401
@@ -793,6 +825,132 @@ def create_app(config=None):
             if city and city not in str(campaign["city"] or "").casefold():continue
             if keyword and keyword not in haystack:continue
             c.execute("INSERT OR IGNORE INTO listing_notifications(id,event_id,watch_rule_id,recipient_name,created_at) VALUES(?,?,?,?,?)",(secrets.token_urlsafe(15),event_id,rule["id"],"shared",now()))
+    def discovery_status(c):
+        key,domains,authorization_ref=listing_discovery.config_from_env(app.config)
+        configured=listing_discovery.enabled(key,domains,authorization_ref)
+        row=c.execute("SELECT * FROM listing_source_health WHERE source_key='exa_listing_discovery'").fetchone()
+        last=dict(row) if row else {}
+        if configured:
+            mode="approved_domain_url_discovery"
+            reason="Search is restricted to approved domains and stores only source links."
+        else:
+            mode="manual_link_only"
+            if not domains:reason="Automated search is off until approved source domains are configured."
+            elif not authorization_ref:reason="Automated search is off until the source permission record is configured."
+            else:reason="Automated search is off until the app's Exa API key is configured."
+        return {"configured":configured,"mode":mode,"reason":reason,"allowed_domains":domains if configured else [],
+                "last_attempt_at":last.get("last_attempt_at"),"last_success_at":last.get("last_success_at"),
+                "last_error":last.get("last_error","")}
+    def run_listing_discovery(actor="scheduled"):
+        key,domains,authorization_ref=listing_discovery.config_from_env(app.config)
+        configured=listing_discovery.enabled(key,domains,authorization_ref)
+        started=now();run_id=secrets.token_urlsafe(18)
+        profile_version=hashlib.sha256(dump({"domains":domains,"authorization_ref":authorization_ref}).encode()).hexdigest() if configured else ""
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            busy=c.execute("SELECT run_id,started_at FROM listing_discovery_runs WHERE status='running' ORDER BY started_at DESC LIMIT 1").fetchone()
+            if busy:
+                try:age=(datetime.now(timezone.utc)-datetime.fromisoformat(busy["started_at"].replace("Z","+00:00"))).total_seconds()
+                except (ValueError,TypeError):age=0
+                if age<1800:return {"busy":True,"run_id":busy["run_id"],"status":"running"},409
+                c.execute("UPDATE listing_discovery_runs SET status='failed',completed_at=?,error_message='Previous run timed out' WHERE run_id=?",(started,busy["run_id"]))
+            if not configured:
+                reason="Automated discovery is not configured or source authorization is incomplete"
+                c.execute("INSERT INTO listing_discovery_runs(run_id,status,started_at,completed_at,error_message) VALUES(?,'blocked',?,?,?)",(run_id,started,started,reason))
+                c.execute("INSERT INTO listing_source_health(source_key,mode,state,last_attempt_at,last_error,policy_note) VALUES('exa_listing_discovery','disabled','not_configured',?,?,?) ON CONFLICT(source_key) DO UPDATE SET mode='disabled',state='not_configured',last_attempt_at=excluded.last_attempt_at,last_error=excluded.last_error,policy_note=excluded.policy_note",(started,reason,"Manual link mode until API access and source authorization are recorded"))
+                return {"run_id":run_id,"status":"blocked","mode":"manual_link_only","message":reason},409
+            c.execute("INSERT INTO listing_discovery_runs(run_id,status,started_at,source_profile_version) VALUES(?,'running',?,?)",(run_id,started,profile_version))
+            c.execute("INSERT INTO listing_source_health(source_key,mode,state,last_attempt_at,last_error,policy_note) VALUES('exa_listing_discovery','manual','stale',?,'','Approved-domain URL discovery only') ON CONFLICT(source_key) DO UPDATE SET state='stale',last_attempt_at=excluded.last_attempt_at,last_error=''",(started,))
+        try:
+            found=listing_discovery.search(key,domains)
+        except listing_discovery.DiscoveryError as exc:
+            finished=now();message=str(exc)
+            health_state="unauthorized" if "authorization failed" in message.lower() else "error"
+            with db() as c:
+                c.execute("UPDATE listing_discovery_runs SET status='failed',completed_at=?,error_message=? WHERE run_id=?",(finished,message,run_id))
+                c.execute("UPDATE listing_source_health SET state=?,last_error=? WHERE source_key='exa_listing_discovery'",(health_state,message))
+            return {"run_id":run_id,"status":"failed","message":message},502
+        finished=now();new_count=0;duplicate_count=0
+        try:
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                for item in found:
+                    if c.execute("SELECT 1 FROM listing_campaigns WHERE listing_url=? LIMIT 1",(item["url"],)).fetchone():
+                        duplicate_count+=1;continue
+                    existing=c.execute("SELECT id,review_state FROM listing_candidates WHERE url_hash=?",(item["url_hash"],)).fetchone()
+                    if existing:
+                        c.execute("UPDATE listing_candidates SET last_found_at=?,last_run_id=?,updated_at=? WHERE id=?",(finished,run_id,finished,existing["id"]))
+                        continue
+                    candidate_id=secrets.token_urlsafe(16)
+                    c.execute("INSERT INTO listing_candidates(id,url_hash,source_url,source_domain,first_found_at,last_found_at,first_run_id,last_run_id,review_state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?, 'unverified',?,?)",(candidate_id,item["url_hash"],item["url"],item["domain"],finished,finished,run_id,run_id,finished,finished))
+                    c.execute("INSERT INTO listing_candidate_notifications(id,candidate_id,created_at) VALUES(?,?,?)",(secrets.token_urlsafe(16),candidate_id,finished));new_count+=1
+                c.execute("UPDATE listing_discovery_runs SET status='succeeded',completed_at=?,result_count=?,new_count=? WHERE run_id=?",(finished,len(found),new_count,run_id))
+                c.execute("UPDATE listing_source_health SET state='healthy',last_success_at=?,last_error='' WHERE source_key='exa_listing_discovery'",(finished,))
+        except sqlite3.IntegrityError:
+            finished=now()
+            with db() as c:
+                c.execute("UPDATE listing_discovery_runs SET status='failed',completed_at=?,error_message='Result could not be safely saved' WHERE run_id=?",(finished,run_id))
+                c.execute("UPDATE listing_source_health SET state='error',last_error='Result could not be safely saved' WHERE source_key='exa_listing_discovery'")
+            return {"run_id":run_id,"status":"failed","message":"Search results could not be safely saved."},500
+        return {"run_id":run_id,"status":"succeeded","found_count":len(found),"new_count":new_count,"duplicate_count":duplicate_count,"mode":"approved_domain_url_discovery"},200
+    @app.get("/api/listing-discovery/status")
+    def listing_discovery_status_api():
+        with db() as c:return jsonify(discovery_status(c))
+    @app.post("/api/listing-discovery/run")
+    def listing_discovery_run_api():
+        result,status=run_listing_discovery(session.get("display_name","family"))
+        return jsonify(result),status
+    @app.post("/internal/listing-discovery/run")
+    def run_listing_discovery_job():
+        result,status=run_listing_discovery("scheduled")
+        return jsonify(result),status
+    @app.get("/api/listing-candidates")
+    def list_listing_candidates_api():
+        with db() as c:
+            rows=c.execute("SELECT x.id,x.source_url,x.source_domain,x.first_found_at,x.last_found_at,x.review_state,x.property_id,n.id AS notification_id,n.created_at AS notified_at,n.read_at,n.dismissed_at FROM listing_candidates x LEFT JOIN listing_candidate_notifications n ON n.candidate_id=x.id WHERE x.review_state='unverified' AND COALESCE(n.dismissed_at,'')='' ORDER BY x.first_found_at DESC LIMIT 50")
+            last=c.execute("SELECT run_id,status,started_at,completed_at,result_count,new_count,error_message FROM listing_discovery_runs ORDER BY started_at DESC LIMIT 1").fetchone()
+            return jsonify(candidates=[dict(r) for r in rows],last_run=dict(last) if last else None)
+    @app.put("/api/listing-candidates/<candidate_id>")
+    def update_listing_candidate_api(candidate_id):
+        action=(request.get_json(silent=True) or {}).get("action")
+        if action not in ("read","dismiss"):return jsonify(error="Choose read or dismiss"),400
+        stamp=now();column="read_at" if action=="read" else "dismissed_at"
+        with db() as c:
+            row=c.execute("SELECT id FROM listing_candidates WHERE id=? AND review_state='unverified'",(candidate_id,)).fetchone()
+            if not row:return jsonify(error="Candidate not found"),404
+            c.execute(f"UPDATE listing_candidate_notifications SET {column}=COALESCE({column},?) WHERE candidate_id=?",(stamp,candidate_id))
+            if action=="dismiss":c.execute("UPDATE listing_candidates SET review_state='dismissed',updated_at=? WHERE id=?",(stamp,candidate_id))
+        return jsonify(ok=True)
+    @app.post("/api/listing-candidates/<candidate_id>/import")
+    def import_listing_candidate_api(candidate_id):
+        stamp=now();actor=session.get("display_name")
+        try:
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                candidate=c.execute("SELECT * FROM listing_candidates WHERE id=?",(candidate_id,)).fetchone()
+                if not candidate:return jsonify(error="Candidate not found"),404
+                if candidate["review_state"]=="imported" and candidate["property_id"]:
+                    return jsonify(property=purchase_property_payload(c,candidate["property_id"]),already_imported=True),200
+                if candidate["review_state"]!="unverified":return jsonify(error="This candidate has already been reviewed"),409
+                property_id=secrets.token_urlsafe(15);review_id=secrets.token_urlsafe(15);campaign_id=secrets.token_urlsafe(15)
+                note="Candidate link added by family for manual verification; address, listing status, photos and facts are not verified."
+                c.execute("INSERT INTO home_properties(id,city,region,country,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,'Harmony','AB','Canada',?,?,?,?,?)",(property_id,note,actor,stamp,actor,stamp))
+                c.execute("INSERT INTO property_reviews(id,property_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(review_id,property_id,actor,stamp,actor,stamp))
+                for key,label in (("title","Title / ownership"),("inspection","Home inspection"),("financing","Financing"),("insurance","Insurance"),("utilities","Utilities and operating costs"),("documents","Property documents")):
+                    c.execute("INSERT INTO property_review_checklist(id,review_id,checklist_key,label,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(secrets.token_urlsafe(12),review_id,key,label,actor,stamp))
+                snapshot={"entry_method":"user_approved_candidate_link","source_url":candidate["source_url"],"details_verified":False}
+                c.execute("INSERT INTO listing_campaigns(id,property_id,listing_url,market_status,first_seen_at,last_seen_at,source_kind,source_snapshot_json,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,'unknown',?,?,'manual',?,?,?,?,?)",(campaign_id,property_id,candidate["source_url"],stamp,stamp,dump(snapshot),actor,stamp,actor,stamp))
+                digest=hashlib.sha256(dump(snapshot).encode()).hexdigest()
+                c.execute("INSERT INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,payload_json,content_hash,event_kind) VALUES(?,?,?,?,'unknown',?,?,'manual_candidate_link')",(secrets.token_urlsafe(15),campaign_id,stamp,candidate["source_url"],dump(snapshot),digest))
+                event_id=secrets.token_urlsafe(15)
+                c.execute("INSERT INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,'listing_added',?,?)",(event_id,campaign_id,"listing-created:"+campaign_id,stamp,dump({"source":"user_approved_candidate_link"})))
+                notify_manual_listing_event(c,campaign_id,event_id)
+                c.execute("UPDATE listing_candidates SET review_state='imported',property_id=?,updated_at=? WHERE id=?",(property_id,stamp,candidate_id))
+                c.execute("UPDATE listing_candidate_notifications SET read_at=COALESCE(read_at,?),dismissed_at=COALESCE(dismissed_at,?) WHERE candidate_id=?",(stamp,stamp,candidate_id))
+                result=purchase_property_payload(c,property_id)
+            return jsonify(property=result),201
+        except sqlite3.IntegrityError:
+            return jsonify(error="Could not add candidate; check for an existing listing"),409
     @app.get("/api/home-properties")
     def list_home_properties():
         query=request.args.get("q","").strip().casefold()

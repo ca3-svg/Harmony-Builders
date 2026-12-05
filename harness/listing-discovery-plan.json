@@ -1,0 +1,200 @@
+{
+  "plan_id": "harmony-listing-discovery",
+  "version": 1,
+  "date": "2026-12-05",
+  "status": "local_implementation_complete_external_activation_blocked",
+  "parent_plan": "harness/home-purchase-product-plan.json",
+  "scope": "Discover candidate home-listing URLs in Harmony, review them, and add eligible properties to the existing purchase workflow.",
+  "objective": "Make newly found Harmony listing candidates easy to review and notify about without claiming complete market coverage or using listing content without permission.",
+  "decision": {
+    "pattern": "candidate_inbox_with_source_permission_gate",
+    "default_mode": "manual_link_only",
+    "exa_role": "bounded_discovery_on_allowlisted_domains_only",
+    "realtor_ca_automated_extraction": false,
+    "requires_human_review_before_confirmed_property": true,
+    "notification_channel_v1": "in_app"
+  },
+  "requirements": {
+    "must": [
+      "Search only Harmony in v1.",
+      "Label search results as newly found, not newly listed, unless a permitted source provides the listing date.",
+      "Keep candidates separate from confirmed properties and listing campaigns.",
+      "Store provenance and first-seen time for every candidate.",
+      "Deduplicate before creating notifications.",
+      "Require user review before creating or linking a confirmed property.",
+      "Show search failure and stale states without replacing the last successful result set.",
+      "Keep manual link entry usable when no approved provider is configured."
+    ],
+    "must_not": [
+      "Scrape, fetch, store, summarize, or use REALTOR.ca listing content for AI grounding.",
+      "Treat Exa search as a complete or authoritative MLS feed.",
+      "Copy photos, descriptions, prices, agent details, or other protected fields without explicit permission.",
+      "Infer sold or expired status from a missing result.",
+      "Automatically merge uncertain addresses, models, or builder relationships."
+    ]
+  },
+  "source_profile_schema": {
+    "required": [
+      "provider_or_domain",
+      "authorized_purpose",
+      "allowed_fields",
+      "retention_window",
+      "photo_policy",
+      "attribution_and_link_rules",
+      "refresh_cadence",
+      "rate_limits",
+      "revocation_and_deletion_procedure",
+      "written_authorization_reference",
+      "reviewed_at"
+    ],
+    "default_status": "blocked",
+    "block_domains": [
+      "realtor.ca",
+      "*.realtor.ca"
+    ]
+  },
+  "candidate_record": {
+    "required_fields": [
+      "candidate_id",
+      "source_url",
+      "source_domain",
+      "first_found_at",
+      "search_run_id",
+      "source_profile_version",
+      "review_state"
+    ],
+    "review_states": [
+      "unverified",
+      "approved",
+      "dismissed",
+      "duplicate",
+      "stale",
+      "source_blocked"
+    ],
+    "additional_fields_only_if_permitted": [
+      "mls_system",
+      "mls_number",
+      "address",
+      "listing_date",
+      "asking_price",
+      "market_status",
+      "bedrooms",
+      "bathrooms",
+      "floor_area",
+      "photo_references",
+      "description"
+    ],
+    "never_infer": [
+      "listing_date",
+      "market_status",
+      "property_identity",
+      "model_match"
+    ]
+  },
+  "ux": {
+    "page_title": "Homes for sale in Harmony",
+    "primary_action_when_source_approved": "Find new listings",
+    "primary_action_without_source": "Add a listing link",
+    "candidate_action": "Review listing",
+    "approval_action": "Add to my research",
+    "states": [
+      "manual_source_mode",
+      "candidates_found",
+      "nothing_new",
+      "source_error_or_stale"
+    ],
+    "desktop": "Candidate list with optional detail inspector.",
+    "mobile": "Single-column candidate list and full-page detail.",
+    "density_rule": "Harmony-only scope in v1; no broad filter dashboard."
+  },
+  "phases": [
+    {
+      "id": "L0",
+      "name": "Source eligibility and permission profiles",
+      "status": "blocked_until_authorized",
+      "acceptance": [
+        "Written authorization covers the intended family research use, not just website display.",
+        "Allowed fields, photos, retention, attribution, cadence, and deletion are recorded.",
+        "Unreviewed and prohibited domains are blocked deterministically."
+      ]
+    },
+    {
+      "id": "L1",
+      "name": "Bounded Exa discovery adapter",
+      "status": "implemented_waiting_for_rotated_key_and_source_profile",
+      "acceptance": [
+        "Exa API key is separately configured for the app and never confused with the Codex connector.",
+        "Search is constrained to an approved domain allowlist and fixed budget/result cap.",
+        "Each run has a stable ID, timestamp, visible status, and safe retry behavior.",
+        "Unsupported or blocked domains are discarded before persistence."
+      ]
+    },
+    {
+      "id": "L2",
+      "name": "Candidate normalization and inbox",
+      "status": "implemented",
+      "acceptance": [
+        "MLS identity is scoped by MLS system and normalized MLS number when permitted.",
+        "Exact source URL is the safe fallback dedupe key.",
+        "Address/model similarity creates a suggestion, never an automatic merge.",
+        "Only source-permitted fields are persisted."
+      ]
+    },
+    {
+      "id": "L3",
+      "name": "Review and in-app notifications",
+      "status": "implemented",
+      "acceptance": [
+        "One in-app notification is created per genuinely new candidate after dedupe.",
+        "Review opens the source and presents the permission-aware candidate details.",
+        "Approve creates/links the durable property review; dismiss prevents repeated prompts.",
+        "Candidate discovery cannot silently change listing or purchase state."
+      ]
+    },
+    {
+      "id": "L4",
+      "name": "Reliability, accessibility, and quality gate",
+      "status": "automated_checks_pass; visual_and_real_world_uat_pending",
+      "acceptance": [
+        "Tests cover duplicates, relistings, blocked sources, malformed results, timeouts, rate limits, stale state, and retries.",
+        "Failed searches do not erase successful prior results.",
+        "Desktop, mobile, keyboard, and screen-reader states are reviewed.",
+        "A labeled real-world sample measures precision and false-positive rate; no completeness claim is made."
+      ]
+    }
+  ],
+  "release_gates": [
+    "L0 source authorization passes before any automated source call or listing-content persistence.",
+    "Independent source-policy and data-integrity review returns KEEP.",
+    "All deterministic tests pass and UAT verifies source-mode, candidate, duplicate, stale, and error states.",
+    "Human user acceptance is recorded separately from automated UAT."
+  ],
+  "metrics": [
+    "candidate_precision_on_labeled_sample",
+    "duplicate_candidate_rate",
+    "notification_duplicate_rate",
+    "source_error_rate",
+    "time_from_source_publication_to_first_found_when_independently_measurable",
+    "cost_per_search_run",
+    "permission_gate_violations"
+  ],
+  "stop_conditions": [
+    "No written permission for intended automated use.",
+    "Source terms or authorization do not permit required retention/display.",
+    "Cannot exclude blocked domains before persisted use.",
+    "Search results cannot meet a measured minimum precision for review candidates."
+  ],
+  "references": [
+    "https://www.realtor.ca/terms-of-use",
+    "https://support.crea.ca/DDF",
+    "https://www.realtor.ca/ddf/technology-providers",
+    "https://www.realtor.ca/my-saved-searches",
+    "https://exa.ai/products/search"
+  ],
+  "execution": {
+    "implementation_scope": "URL-only Exa search adapter, source allowlist, Realtor.ca exclusion, durable candidate queue, idempotent in-app candidate notifications, manual review/import, protected one-shot Railway trigger.",
+    "verification": "python -m unittest discover -v; node --check static/home_purchase.js; python -m py_compile app.py listing_discovery.py listing_cron.py",
+    "last_local_test_result": "41 tests passed",
+    "not_done": "No live Exa search, Railway deployment, or cron schedule activation. The key shared in chat must be rotated; source permission profile and approved domains must be configured before running discovery."
+  }
+}

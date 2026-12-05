@@ -28,6 +28,15 @@ source access, provider terms, permitted fields, photo rules, and credentials
 are documented. A blocked source phase must remain visible in the plan gate;
 manual listing entry is not evidence that external discovery works.
 
+The Harmony listing-discovery implementation is documented in
+`LISTING-DISCOVERY-DESIGN.md`, with its machine-readable phases and hard gates
+in `listing-discovery-plan.json`. It keeps Exa as bounded candidate discovery,
+requires a source permission profile before automated use, and preserves the
+manual-link workflow while authorization is unresolved. The candidate inbox,
+URL-only adapter, notification records, and one-shot Railway trigger are
+implemented locally. Automated searches and the Railway cron schedule remain
+disabled until a rotated app key and approved source profile are configured.
+
 Review evidence includes a source fingerprint. `plan_gate.py` rejects stale
 P2/P7 reviews and a ledger tied to an older plan file. After code or plan
 changes, rerun the relevant review and evidence capture before using its score.
