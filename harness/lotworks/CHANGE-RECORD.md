@@ -32,3 +32,13 @@
 - **Verification:** Fixture and live OpenStreetMap browser UAT both accepted at 1280px and 390px. UAT checked tile responses, Referer, attribution, rotation and keyboard control in addition to the prior lot interactions. A single sample tile request also returned HTTP 200 during research.
 - **Trade-off:** Basemap tiles are a third-party network request. OpenStreetMap's tile provider receives the visitor's network address and the map extent; the raster background is unavailable offline, while lot polygons continue working.
 - **Decision:** ACCEPT for the family map. Standard OSM tiles are best-effort and the map retains a neutral background if they fail.
+
+## Follow-up LOTWORKS-HARNESS-004
+
+- **Date:** 2026-12-06
+- **Issue:** The official Harmony map showed substantially more detailed community imagery and more surrounding context than the app's OSM-only background.
+- **Finding:** The public map loads a LotWorks/Qualico Harmony phase-map tile layer at zoom 15 on top of its general basemap. The exposed phase tiles show the internal street layout, lakes, parks, and community plan; the app previously framed only the lot-polygon extent.
+- **Change:** Layer the publicly served Harmony plan tiles over the OSM road-and-water context and widen the map frame to the observed community-plan footprint (seven tile columns by four rows). Lot polygons remain separately rendered and interactive from the app's GeoJSON.
+- **Verification:** Added fixture UAT assertions for LotWorks plan tile requests, 28 tile coverage, both source attributions, referrer headers, loading state, desktop/mobile layout, and existing lot interactions. Live-tile UAT is pending after the code change.
+- **Trade-off:** The plan layer adds third-party tile requests and can load blank around the plan's coverage boundary; the OSM underlay remains visible where the plan has no tile artwork. Both providers see the visitor's IP address and map extent.
+- **Decision:** ACCEPT for the personal Harmony research map under the user's stated permission. Keep the layer optional through the map tile URL configuration and retain the OSM fallback.

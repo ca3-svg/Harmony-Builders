@@ -75,9 +75,17 @@ map viewport and retains supported public detail fields for the lot the map
 opens. Use repeated flags for selected lots. Coordinates can select a
 different lot after the map moves or zooms. The tracker associates details by
 the response's lot ID. Available builder or feature image references remain
-URLs. The product map uses OpenStreetMap tiles as a roads-and-water background;
-tile requests are deferred until the map is visible, with visible attribution.
-The LotWorks inventory capture remains separate from those basemap tiles.
+URLs. The product map layers the public Harmony community-plan tiles served by
+LotWorks/Qualico over OpenStreetMap road-and-water tiles. The frame extends one
+tile west and two tiles east of the parcel footprint to show the wider plan and
+its lakes, streets, parks, and nearby context. Lot outlines and status colors
+remain the live app's own GeoJSON layer. Both basemaps load only while the map
+is visible, with source attribution. The LotWorks inventory capture remains
+separate from those map imagery tiles.
+
+The two tile sources receive the visitor's network address and requested map
+extent. LotWorks plan images may resolve to blank tiles outside their published
+coverage; the OSM underlay continues to provide general context there.
 
 For price tracking, supply `capture --prices /private/prices.json` on each
 priced observation. Use an authorized source and a JSON object keyed by the

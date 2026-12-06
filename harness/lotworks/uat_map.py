@@ -25,21 +25,29 @@ def exercise(page, base, out, width, features, stub_tiles=True):
     checks = {}
     errors = []
     tile_requests = []
+    tile_urls = []
     tile_responses = []
+    def is_map_tile(url):
+        return (url.startswith("https://tile.openstreetmap.org/")
+                or url.startswith("https://bptilescdn.global.ssl.fastly.net/phasemaps/qualicocgy_cgy/"))
     if stub_tiles:
         def tile_fixture(route):
             tile_requests.append(route.request.headers)
+            tile_urls.append(route.request.url)
             def chunk(kind, content):
                 return struct.pack(">I",len(content))+kind+content+struct.pack(">I",zlib.crc32(kind+content)&0xffffffff)
             png=(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",1,1,8,2,0,0,0))
                  +chunk(b"IDAT",zlib.compress(b"\x00\xe8\xef\xe8"))+chunk(b"IEND",b""))
             route.fulfill(status=200,content_type="image/png",body=png)
         page.route("https://tile.openstreetmap.org/**",tile_fixture)
+        page.route("https://bptilescdn.global.ssl.fastly.net/phasemaps/qualicocgy_cgy/**",tile_fixture)
     else:
         page.on("request",lambda request: tile_requests.append(request.headers)
-                if request.url.startswith("https://tile.openstreetmap.org/") else None)
+                if is_map_tile(request.url) else None)
+        page.on("request",lambda request: tile_urls.append(request.url)
+                if is_map_tile(request.url) else None)
     page.on("response",lambda response: tile_responses.append(response.status)
-            if response.url.startswith("https://tile.openstreetmap.org/") else None)
+            if is_map_tile(response.url) else None)
     page.on("response", lambda r: errors.append(f"HTTP {r.status} {r.url}") if r.url.startswith(base) and r.status >= 400 else None)
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(base + "/login")
@@ -54,6 +62,12 @@ def exercise(page, base, out, width, features, stub_tiles=True):
     page.wait_for_selector("[data-lot-map][data-map-loaded='true']")
     image = out / f"lots-{width}.png"
     page.screenshot(path=str(image))
+    def center_delta(target_id):
+        return page.evaluate("""id => {
+            const map=[...document.querySelectorAll('[data-map-viewport]')].find(e=>e.getClientRects().length),lot=map.querySelector(`[data-lot-id="${CSS.escape(id)}"]`);
+            const a=map.getBoundingClientRect(),b=lot.getBoundingClientRect();
+            return {x:(b.left+b.width/2)-(a.left+a.width/2),y:(b.top+b.height/2)-(a.top+a.height/2)};
+        }""",target_id)
     property_id = page.evaluate("""async address => {
         const existing = await fetch('/api/home-properties');
         const found = (await existing.json()).properties || [];
@@ -99,18 +113,32 @@ def exercise(page, base, out, width, features, stub_tiles=True):
         page.wait_for_timeout(250)  # allow the reduced map transform transition to settle
         checks["address_selects_expected_lot"] = component.get_attribute("data-selected-lot") == lot_id
         checks["selection_centers_and_zooms"] = float(viewport.get_attribute("data-view").split(":")[0]) >= 3
-        checks["selection_center_delta"] = page.evaluate("""id => {
-            const map=document.querySelector('[data-map-viewport]'), lot=document.querySelector(`[data-lot-id="${CSS.escape(id)}"]`);
-            const a=map.getBoundingClientRect(), b=lot.getBoundingClientRect();
-            return {x:(b.left+b.width/2)-(a.left+a.width/2),y:(b.top+b.height/2)-(a.top+a.height/2)};
-        }""", lot_id)
+        checks["selection_center_delta"] = center_delta(lot_id)
         checks["selection_is_centered"] = (abs(checks["selection_center_delta"]["x"])<45
                                              and abs(checks["selection_center_delta"]["y"])<45)
-        checks["selection_centers_and_zooms"] = float(viewport.get_attribute("data-view").split(":")[0]) >= 3
         paths = component.locator("[data-lot-id]")
         checks["community_roster"] = set(paths.evaluate_all("els=>els.map(e=>e.dataset.lotId)")) == {str(f["id"]) for f in features}
         detail = component.locator("[data-lot-details]")
         checks["selected_detail"] = address in detail.inner_text()
+        selected_zoom = float(viewport.get_attribute("data-view").split(":")[0])
+        component.get_by_role("button", name="Rotate clockwise", exact=True).click()
+        page.wait_for_timeout(360)
+        checks["rotation_preserves_zoom"] = float(viewport.get_attribute("data-view").split(":")[0]) == selected_zoom
+        rotated_delta = center_delta(lot_id)
+        checks["rotation_keeps_selected_lot_centered"] = abs(rotated_delta["x"]) < 45 and abs(rotated_delta["y"]) < 45
+        component.get_by_role("button", name="Rotate counter-clockwise", exact=True).click()
+        page.wait_for_timeout(360)
+        alternate = next(f for f in features if str(f["id"]) != lot_id and f["properties"].get("address"))
+        search.fill(str(alternate["id"]))
+        search.press("Enter")
+        page.wait_for_timeout(360)
+        checks["changing_lot_preserves_zoom"] = (component.get_attribute("data-selected-lot") == str(alternate["id"])
+                                                   and float(viewport.get_attribute("data-view").split(":")[0]) == selected_zoom)
+        alternate_delta = center_delta(str(alternate["id"]))
+        checks["changed_lot_recenters_smoothly"] = abs(alternate_delta["x"]) < 45 and abs(alternate_delta["y"]) < 45
+        search.fill(address)
+        search.press("Enter")
+        page.wait_for_timeout(360)
         path = component.locator(f'[data-lot-id="{lot_id}"]')
         path.click(force=True)
         search.fill(lot_id)
@@ -144,11 +172,14 @@ def exercise(page, base, out, width, features, stub_tiles=True):
                                for status in {f["properties"]["status"] for f in features})
         viewport.scroll_into_view_if_needed()
         page.wait_for_timeout(200)
-        checks["basemap_attribution"] = "OpenStreetMap contributors" in component.locator(".lot-map-attribution").inner_text()
+        checks["basemap_attribution"] = ("OpenStreetMap contributors" in component.locator(".lot-map-attribution").inner_text()
+                                         and "LotWorks / Qualico" in component.locator(".lot-map-attribution").inner_text())
         checks["basemap_loaded"] = component.get_attribute("data-basemap-status") == "loaded"
         checks["basemap_requests"] = len(tile_requests) > 0
+        checks["phase_plan_tiles_requested"] = any("/phasemaps/qualicocgy_cgy/15/" in url for url in tile_urls)
+        checks["expanded_plan_tile_coverage"] = component.locator("[data-plan-tile]").count() == 28
         checks["tile_requests_send_referer"] = bool(tile_requests) and all("referer" in headers for headers in tile_requests)
-        checks["tile_responses_ok"] = bool(tile_responses) and all(status==200 for status in tile_responses)
+        checks["tile_responses_ok"] = bool(tile_responses) and all(status in (200, 302) for status in tile_responses)
         page.wait_for_selector("[data-lot-map][data-basemap-status='loaded']",timeout=12000)
         page.screenshot(path=str(out/f"lots-{width}-basemap.png"))
         search.fill(address)
@@ -167,8 +198,16 @@ def exercise(page, base, out, width, features, stub_tiles=True):
         context_map.wait_for(timeout=2500)
         page.wait_for_selector("[data-lot-map][data-map-loaded='true']", timeout=8000)
         checks["property_address_selected"] = context_map.get_attribute("data-selected-lot") == lot_id
-    except BrowserError:
+        checks["property_map_match_state"] = context_map.get_attribute("data-match-state")
+        checks["property_map_selected_id"] = context_map.get_attribute("data-selected-lot")
+        checks["property_map_detail"] = context_map.locator("[data-lot-details]").inner_text()
+        checks["property_initial_zoom_is_stable"] = float(context_map.locator("[data-map-viewport]").get_attribute("data-view").split(":")[0]) >= 3
+        checks["property_initial_view_has_no_camera_animation"] = context_map.locator("[data-map-viewport] svg").evaluate("svg=>svg.getAnimations().length===0")
+        initial_delta=center_delta(lot_id)
+        checks["property_initial_view_is_centered"] = abs(initial_delta["x"])<45 and abs(initial_delta["y"])<45
+    except BrowserError as error:
         checks["property_address_selected"] = False
+        errors.append(f"Property map UAT: {error}")
     if checks["in_app_map_visible"]:
         # Inject an ambiguous address only in this disposable browser context.
         duplicate = dict(sample, id="ambiguous-fixture", properties=dict(sample["properties"], lot_key="ambiguous-fixture"))
@@ -222,14 +261,14 @@ def review(chromium, snapshot, stub_tiles=True):
     passed = len(results) == 2 and all(
         row.get("checks", {}).get("ambiguous_address") and all(row["checks"].values())
         and not row.get("errors") and not row.get("error") for row in results)
-    return {"state": "accepted" if passed else "blocked", "tile_mode":"fixture" if stub_tiles else "live OSM", "observations": results}
+    return {"state": "accepted" if passed else "blocked", "tile_mode":"fixture" if stub_tiles else "live road and Harmony plan tiles", "observations": results}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run desktop and mobile lot-map browser acceptance.")
     parser.add_argument("--chromium", default=shutil.which("chromium") or "/usr/bin/chromium")
     parser.add_argument("--snapshot", type=Path, default=ROOT/"static/harmony-lots.geojson")
-    parser.add_argument("--live-tiles", action="store_true", help="Use live OpenStreetMap tiles instead of a deterministic image fixture.")
+    parser.add_argument("--live-tiles", action="store_true", help="Use live OpenStreetMap and Harmony plan tiles instead of deterministic image fixtures.")
     args = parser.parse_args()
     report = review(args.chromium, args.snapshot, stub_tiles=not args.live_tiles)
     out = ROOT/".harness/lotworks/map-uat"

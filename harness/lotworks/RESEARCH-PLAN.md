@@ -129,10 +129,12 @@ Visual inspection alone is not a complete or live inventory.
 The tracked product outcome is a reusable in-app map, not only a data export.
 The interface should use the captured GeoJSON for lot polygons, retain the
 LotWorks status meanings and colors, and provide pan, zoom, 2D rotation, reset,
-filters, lot selection, and a detail summary. Add a roads-and-water basemap
-with clear OpenStreetMap attribution; request tiles only when the map is
-visible, honor tile caching, and show an explicit fallback when the provider
-is unavailable. Mount the same component in the lots directory and on
+filters, lot selection, and a detail summary. Add OpenStreetMap road-and-water
+tiles plus the publicly served Harmony/Qualico community-plan tiles, with clear
+attribution for both. Request tiles only when the map is visible, honor tile
+caching, and show an explicit fallback when a provider is unavailable. Frame
+the wider published plan area while keeping lot geometry separately rendered.
+Mount the same component in the lots directory and on
 individual property pages. A property address should select only one exact
 normalized address match. Ambiguous and unmatched addresses must be visible
 states and must not snap to the nearest lot.
