@@ -141,7 +141,8 @@
         "Selected lot can link to a matching saved property and link back to its official map source",
         "Map remains usable at mobile widths and at 200 percent zoom",
         "No JavaScript map dependency is added; attributed OpenStreetMap road-and-water tiles and LotWorks/Qualico Harmony plan tiles load only when in view and report failures clearly",
-        "The wider community-plan frame shows published roads, lakes and surrounding context behind the interactive lot polygons"
+        "The wider community-plan frame shows published roads, lakes and surrounding context behind the interactive lot polygons",
+        "Zooming requests viewport-matched native tiles at zoom levels 16–18, keeps existing imagery visible while replacements load, and retains lower-resolution imagery as fallback"
       ]
     },
     {
@@ -162,6 +163,8 @@
         "Rotation controls change orientation in 15 degree increments and keyboard bracket keys rotate both directions",
         "Both basemap tile layers load only once the map enters view, send a valid Referer, show source attribution and degrade clearly when tiles fail",
         "Fixture UAT verifies 28 Harmony plan tiles and the expanded 7-by-4 tile frame at desktop and mobile widths",
+        "Desktop and mobile UAT verify native zoom-16 and zoom-17 tiles load when the map is zoomed in",
+        "Higher-resolution tiles are requested only for the current visible map extent and do not hide the existing layer until ready",
         "The live OSM and LotWorks tile services return successful tile responses in addition to deterministic fixture testing"
       ]
     },
@@ -218,9 +221,9 @@
     ],
     "captured_lots_rendered": 1572,
     "remaining_gate": "Inventory history tracker currently covers 1,468 IDs while the full-detail capture covers 1,572; reconcile full roster history before overall convergence acceptance.",
-    "basemap": "OpenStreetMap road-and-water tiles under public LotWorks/Qualico Harmony plan tiles at zoom 15; map frame covers the observed 7-by-4 tile community area; lazy-loaded with attribution",
+    "basemap": "OpenStreetMap road-and-water tiles under public LotWorks/Qualico Harmony plan tiles; zoom 15 initial layer, with viewport-matched zoom 16–18 tiles loaded on zoom-in; 7-by-4 community frame; lazy-loaded with attribution",
     "rotation": "2D rotation in 15-degree steps; buttons and bracket-key controls; orientation label; reset restores north-up",
-    "tile_policy": "Uses HTTPS tile URL, browser caching, per-image strict-origin-when-cross-origin referrer policy, and no tile prefetch.",
-    "live_tile_uat": "accepted at 1280px and 390px using live OSM and Harmony plan tile sources; requests included Referer and had no failed core map checks."
+    "tile_policy": "HTTPS tile URLs, browser caching, strict-origin-when-cross-origin referrer, no prefetch; zoomed detail requests cover only the visible viewport and keep the prior layer until replacements load.",
+    "live_tile_uat": "accepted at 1280px and 390px using live OSM and Harmony plan tile sources; native zoom-16 and zoom-17 upgrades loaded with Referer headers and no failed core map checks."
   }
 }

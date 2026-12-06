@@ -83,6 +83,11 @@ remain the live app's own GeoJSON layer. Both basemaps load only while the map
 is visible, with source attribution. The LotWorks inventory capture remains
 separate from those map imagery tiles.
 
+At zoom-in levels, the map loads only the visible road and Harmony-plan tiles
+at native zoom 16–18. It leaves the current tiles in place while sharper tiles
+load, then swaps them in; lower-resolution tiles remain underneath when a
+sharper request fails.
+
 The two tile sources receive the visitor's network address and requested map
 extent. LotWorks plan images may resolve to blank tiles outside their published
 coverage; the OSM underlay continues to provide general context there.

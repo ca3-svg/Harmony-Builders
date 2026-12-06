@@ -189,7 +189,22 @@ def exercise(page, base, out, width, features, stub_tiles=True):
         checks["tile_requests_send_referer"] = bool(tile_requests) and all("referer" in headers for headers in tile_requests)
         checks["tile_responses_ok"] = bool(tile_responses) and all(status in (200, 302) for status in tile_responses)
         page.wait_for_selector("[data-lot-map][data-basemap-status='loaded']",timeout=12000)
+        page.wait_for_selector("[data-lot-map][data-detail-tile-zoom='16']",timeout=12000)
+        checks["zoom_loads_native_16_tiles"] = (component.get_attribute("data-detail-tile-zoom") == "16"
+                                                  and any("/16/" in url for url in tile_urls))
+        checks["high_resolution_plan_tiles_present"] = component.locator('[data-detail-tile-layer][data-tile-zoom="16"] [data-detail-layer-tile="planTile"]').count() > 0
         page.screenshot(path=str(out/f"lots-{width}-basemap.png"))
+        for _ in range(3):
+            component.get_by_role("button", name="Zoom in", exact=True).click()
+        page.wait_for_selector("[data-lot-map][data-detail-tile-zoom='17']",timeout=12000)
+        checks["deeper_zoom_loads_native_17_tiles"] = (component.get_attribute("data-detail-tile-zoom") == "17"
+                                                        and any("/17/" in url for url in tile_urls))
+        checks["detail_tile_responses_ok"] = bool(tile_responses) and all(status in (200, 302) for status in tile_responses)
+        checks["detail_tile_requests_send_referer"] = bool(tile_requests) and all("referer" in headers for headers in tile_requests)
+        viewport.scroll_into_view_if_needed()
+        page.screenshot(path=str(out/f"lots-{width}-zoom17.png"))
+        for _ in range(3):
+            component.get_by_role("button", name="Zoom out", exact=True).click()
         search.fill(address)
         search.press("Enter")
         prop_link = detail.locator(f'a[href="/homes/{property_id}"]')

@@ -134,6 +134,9 @@ tiles plus the publicly served Harmony/Qualico community-plan tiles, with clear
 attribution for both. Request tiles only when the map is visible, honor tile
 caching, and show an explicit fallback when a provider is unavailable. Frame
 the wider published plan area while keeping lot geometry separately rendered.
+When the user zooms in, request matching viewport tiles at higher native zoom
+levels (16–18), keep the existing tiles visible until replacements load, and
+retain lower-resolution imagery underneath as a fallback.
 Mount the same component in the lots directory and on
 individual property pages. A property address should select only one exact
 normalized address match. Ambiguous and unmatched addresses must be visible
@@ -142,8 +145,10 @@ states and must not snap to the nearest lot.
 The automated browser UAT must exercise desktop and 390px mobile layouts,
 pointer and keyboard interactions, search/filter result changes, selection by
 stable lot ID, address-to-lot linking, rotation controls, visible attribution,
-deferred tile loading, and property-page initialization. Run a separate live
-tile check as well as deterministic fixture UAT.
+deferred tile loading, and property-page initialization. It must verify higher
+native tiles load at zoom levels 16 and 17 while the lower-resolution layer
+remains available as a fallback. Run a separate live tile check as well as
+deterministic fixture UAT.
 Screenshots, console errors, failed requests, feature counts, and interaction
 results are evidence attached to each code fingerprint. A passing inventory
 capture cannot mark the interactive product phases complete.

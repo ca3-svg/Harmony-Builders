@@ -39,6 +39,15 @@
 - **Issue:** The official Harmony map showed substantially more detailed community imagery and more surrounding context than the app's OSM-only background.
 - **Finding:** The public map loads a LotWorks/Qualico Harmony phase-map tile layer at zoom 15 on top of its general basemap. The exposed phase tiles show the internal street layout, lakes, parks, and community plan; the app previously framed only the lot-polygon extent.
 - **Change:** Layer the publicly served Harmony plan tiles over the OSM road-and-water context and widen the map frame to the observed community-plan footprint (seven tile columns by four rows). Lot polygons remain separately rendered and interactive from the app's GeoJSON.
-- **Verification:** Added fixture UAT assertions for LotWorks plan tile requests, 28 tile coverage, both source attributions, referrer headers, loading state, desktop/mobile layout, and existing lot interactions. Live-tile UAT is pending after the code change.
+- **Verification:** Fixture and live-tile UAT accepted at 1280px and 390px. Tests verify LotWorks plan tile requests, 28 tile coverage, both source attributions, referrer headers, loading state, desktop/mobile layout, and existing lot interactions.
 - **Trade-off:** The plan layer adds third-party tile requests and can load blank around the plan's coverage boundary; the OSM underlay remains visible where the plan has no tile artwork. Both providers see the visitor's IP address and map extent.
 - **Decision:** ACCEPT for the personal Harmony research map under the user's stated permission. Keep the layer optional through the map tile URL configuration and retain the OSM fallback.
+
+## Follow-up LOTWORKS-HARNESS-005
+
+- **Date:** 2026-12-06
+- **Issue:** Background tiles blurred when users zoomed in because the map continued enlarging the original zoom-15 raster tiles.
+- **Change:** At map zoom levels 2, 4, and 8, request native zoom-16, -17, and -18 road and Harmony-plan tiles for only the visible extent. Keep existing imagery visible until the new tile set is ready, then crossfade it in. Retain lower-resolution tiles underneath as a fallback.
+- **Verification:** Fixture and live-tile browser UAT accepted at 1280px and 390px. Both modes confirm zoom-16 and zoom-17 requests, visible plan tiles, no page errors, and continued lot selection/rotation/pan behavior. Zoom-18 request behavior follows the same bounded tile path and remains limited by the map's maximum zoom.
+- **Trade-off:** Zoomed browsing creates additional third-party requests for the viewport, and provider blank/error tiles may leave some context at its lower-resolution fallback. Both providers receive the visitor's IP address and map extent.
+- **Decision:** ACCEPT for the personal Harmony research map. Continue to use native public tile levels from the existing sources; do not add another map library or paid tile service.
