@@ -6,11 +6,13 @@
 
 1. **Find new listings** runs a bounded Exa web search for Harmony, Calgary, and Springbank listing pages. It searches the public web without an application domain allowlist.
 2. Search results enter the **Newly found links** inbox as links to review. A result is a lead; it is not labeled as an active listing until the source page says so.
-3. **Add and retrieve details** saves the link to a property review and calls the Exa Contents API on that exact page.
-4. Exa returns structured fields and image links. The app fills blank address and listing fields, preserves values already entered by the family, and records any disagreement for review.
-5. The property page shows the listing facts, description, and horizontally scrollable photos with the original page linked beside them. **Refresh details with Exa** reruns the extraction when the page changes.
+3. **Retrieve details, then add** calls the Exa Contents API on the exact candidate page before creating a property review or changing the candidate to imported.
+4. If Exa cannot retrieve the page, the candidate remains unapproved and no blank property is created. The user sees the reason and can retry after checking the link or Exa configuration.
+5. After a successful extraction, the app stores the structured fields, photos, source link, and retrieval time with the listing, fills blank canonical address and listing fields, preserves values already entered by the family, and records disagreements for review. Only then is the candidate imported into the property workflow.
+6. Manual URL-based home and listing submissions follow the same retrieval-before-save rule. Manual price/status updates preserve the original Exa extraction and its provenance.
+7. The property page shows the listing facts, description, and horizontally scrollable photos with the original page linked beside them. **Refresh details with Exa** reruns the extraction when the page changes.
 
-The same page extraction runs when a user adds a listing URL directly or adds another listing campaign to a property. If Exa is temporarily unavailable, the property and URL remain saved, the page shows the failure, and the family can retry.
+The same page extraction runs when a user adds a listing URL directly or adds another listing campaign to a property. If Exa is temporarily unavailable, a URL-based submission is not saved and a candidate is not approved; the page shows the failure and supports retry.
 
 ## Data extracted from a public listing page
 
@@ -33,4 +35,4 @@ Exa is instructed to return null when a page does not state a field. The app doe
 
 ## Verification
 
-Cover successful extraction, empty fields, public photos, malformed Exa output, unavailable pages, missing credentials, provider rate limits, URL safety, conflicting saved values, duplicate MLS identities, and retry after a failure. Use mocked Exa responses for repeatable tests; never write UAT records into production data.
+Cover successful extraction, empty fields, public photos, malformed Exa output, unavailable pages, missing credentials, provider errors, URL safety, conflicting saved values, duplicate MLS identities, retry after a failure, candidate state remaining unapproved on failure, no blank property creation, and preservation of Exa provenance after later edits. Use mocked Exa responses for repeatable browser tests; keep all UAT records in an isolated local database.

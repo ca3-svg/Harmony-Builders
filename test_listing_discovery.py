@@ -163,14 +163,14 @@ class ListingDiscoveryApiTests(unittest.TestCase):
 
     def test_user_added_listing_is_enriched_by_exa_and_conflicts_are_visible(self):
         self.csrf = self.login()
-        created=self.client.post("/api/home-properties",json={"address_line":"Family research home","city":"Harmony","region":"AB","listing_url":"https://www.realtor.ca/real-estate/example","asking_price":"650000"},headers={"X-CSRF-Token":self.csrf})
+        created=self.client.post("/api/home-properties",json={"address_line":"Family research home","city":"Harmony","region":"AB"},headers={"X-CSRF-Token":self.csrf})
         self.assertEqual(created.status_code,201,created.data)
         property_id=created.json["property"]["id"]
         self.app.config.update({"EXA_API_KEY":"test-only"})
         imported={"source":"Exa Contents","source_url":"https://www.realtor.ca/real-estate/example","retrieved_at":"2026-12-06T10:00:00+00:00","title":"Harmony family home","fields":{"address_line":"123 Example Rise","city":"Calgary","region":"AB","postal_code":"T3Z 0A1","mls_system":"CREB","mls_number":"A1234567","asking_price":725000,"currency":"CAD","market_status":"listed","bedrooms":4,"bathrooms":3,"floor_area_sqft":2480,"description":"A spacious home in Harmony.","features":["Open kitchen"]},"photos":[{"url":"https://images.example.net/front.jpg","alt":"Front exterior"}]}
         with patch("app.exa_listing_import.fetch_listing",return_value=imported) as fetch:
-            response=self.client.post(f"/api/home-properties/{property_id}/exa-import",json={},headers={"X-CSRF-Token":self.csrf})
-        self.assertEqual(response.status_code,200,response.data)
+            response=self.client.post(f"/api/home-properties/{property_id}/listings",json={"listing_url":"https://www.realtor.ca/real-estate/example","asking_price":"650000"},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(response.status_code,201,response.data)
         fetch.assert_called_once_with("test-only","https://www.realtor.ca/real-estate/example")
         prop=response.json["property"]
         self.assertEqual(prop["address_line"],"Family research home")
@@ -186,11 +186,19 @@ class ListingDiscoveryApiTests(unittest.TestCase):
         self.assertIn("address_line",conflict_fields)
         self.assertIn("city",conflict_fields)
         self.assertIn("asking_price",conflict_fields)
+        campaign=prop["listings"][0]
+        updated=self.client.put(f"/api/listings/{campaign['id']}",json={"market_status":"pending","asking_price":"650000","listing_url":campaign["listing_url"],"note":"Status confirmed from source page"},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(updated.status_code,200,updated.data)
+        updated_snapshot=json.loads(updated.json["property"]["listings"][0]["source_snapshot_json"])
+        self.assertEqual(updated_snapshot["exa_import"]["fields"]["bedrooms"],4)
+        self.assertEqual(updated_snapshot["last_manual_update"]["note"],"Status confirmed from source page")
 
     def test_exa_import_fails_clearly_when_app_key_is_missing(self):
         self.csrf=self.login()
-        created=self.client.post("/api/home-properties",json={"listing_url":"https://www.realtor.ca/real-estate/example"},headers={"X-CSRF-Token":self.csrf})
+        created=self.client.post("/api/home-properties",json={"address_line":"Listing awaiting retrieval"},headers={"X-CSRF-Token":self.csrf})
         property_id=created.json["property"]["id"]
+        with self.db() as conn:
+            conn.execute("INSERT INTO listing_campaigns(id,property_id,listing_url,created_by_name,created_at,updated_by_name,updated_at) VALUES('campaign-test',?,?,'Shaun','2026-12-06','Shaun','2026-12-06')",(property_id,"https://www.realtor.ca/real-estate/example"))
         response=self.client.post(f"/api/home-properties/{property_id}/exa-import",json={},headers={"X-CSRF-Token":self.csrf})
         self.assertEqual(response.status_code,502)
         self.assertIn("not configured",response.json["error"])
@@ -206,6 +214,38 @@ class ListingDiscoveryApiTests(unittest.TestCase):
         self.assertEqual((prop["address_line"],prop["city"],prop["postal_code"]),("45 Sample Bend","Springbank","T3Z 0B1"))
         self.assertEqual(prop["listings"][0]["mls_number"],"C7654321")
         self.assertEqual(prop["listings"][0]["asking_price_cents"],80000000)
+
+    def test_candidate_exa_failure_does_not_approve_or_create_blank_home(self):
+        import exa_listing_import
+        self.csrf=self.login();self.app.config["EXA_API_KEY"]="test-only"
+        item={"url":"https://broker.example/harmony/unavailable","domain":"broker.example","url_hash":listing_discovery.url_key("https://broker.example/harmony/unavailable")}
+        with patch("app.listing_discovery.search",return_value=[item]):
+            self.assertEqual(self.client.post("/api/listing-discovery/run",json={},headers={"X-CSRF-Token":self.csrf}).status_code,200)
+        candidate_id=self.client.get("/api/listing-candidates").json["candidates"][0]["id"]
+        with patch("app.exa_listing_import.fetch_listing",side_effect=exa_listing_import.ExaImportError("Exa could not retrieve the listing page (HTTP 403)")):
+            response=self.client.post(f"/api/listing-candidates/{candidate_id}/import",json={},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(response.status_code,502)
+        self.assertIn("remains unapproved",response.json["error"])
+        self.assertEqual(self.client.get("/api/listing-candidates").json["total_count"],1)
+        with self.db() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM home_properties").fetchone()[0],0)
+            state=conn.execute("SELECT review_state,property_id FROM listing_candidates WHERE id=?",(candidate_id,)).fetchone()
+            self.assertEqual((state["review_state"],state["property_id"]),("unverified",None))
+
+    def test_manual_url_failure_does_not_save_blank_home_or_listing(self):
+        import exa_listing_import
+        self.csrf=self.login();self.app.config["EXA_API_KEY"]="test-only"
+        with patch("app.exa_listing_import.fetch_listing",side_effect=exa_listing_import.ExaImportError("Exa could not access this listing page (HTTP 403)")):
+            response=self.client.post("/api/home-properties",json={"listing_url":"https://broker.example/harmony/unavailable"},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(response.status_code,502)
+        with self.db() as conn:self.assertEqual(conn.execute("SELECT COUNT(*) FROM home_properties").fetchone()[0],0)
+
+        created=self.client.post("/api/home-properties",json={"address_line":"Research home"},headers={"X-CSRF-Token":self.csrf})
+        property_id=created.json["property"]["id"]
+        with patch("app.exa_listing_import.fetch_listing",side_effect=exa_listing_import.ExaImportError("Exa could not access this listing page (HTTP 403)")):
+            listing=self.client.post(f"/api/home-properties/{property_id}/listings",json={"listing_url":"https://broker.example/harmony/unavailable"},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(listing.status_code,502)
+        with self.db() as conn:self.assertEqual(conn.execute("SELECT COUNT(*) FROM listing_campaigns WHERE property_id=?",(property_id,)).fetchone()[0],0)
 
 
 if __name__ == "__main__":

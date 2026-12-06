@@ -2,56 +2,42 @@
   "plan_id": "harmony-listing-discovery",
   "version": 1,
   "date": "2026-12-05",
-  "status": "local_implementation_complete_external_activation_blocked",
+  "status": "local_implementation_and_mocked_browser_uat_complete; live_exa_page_test_pending",
   "parent_plan": "harness/home-purchase-product-plan.json",
-  "scope": "Discover candidate home-listing URLs in Harmony, review them, and add eligible properties to the existing purchase workflow.",
-  "objective": "Make newly found Harmony listing candidates easy to review and notify about without claiming complete market coverage or using listing content without permission.",
+  "scope": "Discover Harmony resale listing links, retrieve available page details with Exa before importing a candidate, and place the populated property into the existing purchase workflow.",
+  "objective": "Populate listing research fields at the start of the review flow. A failed Exa retrieval must leave the candidate unapproved and must not create an empty property.",
   "decision": {
-    "pattern": "candidate_inbox_with_source_permission_gate",
-    "default_mode": "manual_link_only",
-    "exa_role": "bounded_discovery_on_allowlisted_domains_only",
-    "realtor_ca_automated_extraction": false,
-    "requires_human_review_before_confirmed_property": true,
+    "pattern": "exa_enriched_candidate_review",
+    "default_mode": "public_web_search_and_page_contents_via_exa",
+    "exa_role": "search public web results and extract structured details from the user-selected public listing page before import",
+    "realtor_ca_automated_extraction": true,
+    "requires_human_review_before_purchase_decision": true,
     "notification_channel_v1": "in_app"
   },
   "requirements": {
     "must": [
-      "Search only Harmony in v1.",
-      "Label search results as newly found, not newly listed, unless a permitted source provides the listing date.",
-      "Keep candidates separate from confirmed properties and listing campaigns.",
-      "Store provenance and first-seen time for every candidate.",
-      "Deduplicate before creating notifications.",
-      "Require user review before creating or linking a confirmed property.",
-      "Show search failure and stale states without replacing the last successful result set.",
-      "Keep manual link entry usable when no approved provider is configured."
+      "Search only Harmony in v1 and label results as found links, not newly listed homes unless a source confirms a listing date.",
+      "Keep candidate links separate from imported property reviews until Exa successfully reads the page.",
+      "Retrieve available structured listing fields and photos from the exact public page before approving/importing it.",
+      "On retrieval failure, keep the candidate unverified, create no blank property review, show the reason, and allow retry.",
+      "Prefill address, MLS, price, status, house facts, description, features, and available photo links from the Exa result.",
+      "Preserve source URL, retrieval timestamp, extracted source snapshot, and any conflicts with existing family-entered values.",
+      "Preserve Exa source snapshots across later manual status and price updates.",
+      "Keep source-reported details distinct from independently confirmed property facts."
     ],
     "must_not": [
-      "Scrape, fetch, store, summarize, or use REALTOR.ca listing content for AI grounding.",
-      "Treat Exa search as a complete or authoritative MLS feed.",
-      "Copy photos, descriptions, prices, agent details, or other protected fields without explicit permission.",
-      "Infer sold or expired status from a missing result.",
-      "Automatically merge uncertain addresses, models, or builder relationships."
+      "Claim Exa search is a complete or authoritative MLS feed.",
+      "Treat a source-reported value as independently verified.",
+      "Infer missing listing dates, market status, property identity, or model matches.",
+      "Allow a retrieval failure to silently create an empty review or mark the candidate imported.",
+      "Replace family-entered values without retaining a visible conflict."
     ]
   },
   "source_profile_schema": {
-    "required": [
-      "provider_or_domain",
-      "authorized_purpose",
-      "allowed_fields",
-      "retention_window",
-      "photo_policy",
-      "attribution_and_link_rules",
-      "refresh_cadence",
-      "rate_limits",
-      "revocation_and_deletion_procedure",
-      "written_authorization_reference",
-      "reviewed_at"
-    ],
-    "default_status": "blocked",
-    "block_domains": [
-      "realtor.ca",
-      "*.realtor.ca"
-    ]
+    "purpose": "Retrieve the public listing page selected by the user via Exa Contents.",
+    "allowed_fields": "Structured public listing facts and photo links defined in the Exa extraction schema.",
+    "default_status": "enabled_when_EXA_API_KEY_is_configured",
+    "no_application_domain_allowlist": true
   },
   "candidate_record": {
     "required_fields": [
@@ -65,24 +51,14 @@
     ],
     "review_states": [
       "unverified",
-      "approved",
+      "imported",
       "dismissed",
-      "duplicate",
-      "stale",
-      "source_blocked"
+      "duplicate"
     ],
     "additional_fields_only_if_permitted": [
-      "mls_system",
-      "mls_number",
-      "address",
-      "listing_date",
-      "asking_price",
-      "market_status",
-      "bedrooms",
-      "bathrooms",
-      "floor_area",
-      "photo_references",
-      "description"
+      "exa_import_snapshot",
+      "retrieved_at",
+      "extraction_error"
     ],
     "never_infer": [
       "listing_date",
@@ -95,8 +71,8 @@
     "page_title": "Homes for sale in Harmony",
     "primary_action_when_source_approved": "Find new listings",
     "primary_action_without_source": "Add a listing link",
-    "candidate_action": "Review listing",
-    "approval_action": "Add to my research",
+    "candidate_action": "Retrieve details, then add",
+    "approval_action": "Add to my research after successful Exa retrieval",
     "states": [
       "manual_source_mode",
       "candidates_found",
@@ -110,64 +86,59 @@
   "phases": [
     {
       "id": "L0",
-      "name": "Source eligibility and permission profiles",
-      "status": "blocked_until_authorized",
+      "name": "Public page retrieval behavior",
+      "status": "implemented",
       "acceptance": [
-        "Written authorization covers the intended family research use, not just website display.",
-        "Allowed fields, photos, retention, attribution, cadence, and deletion are recorded.",
-        "Unreviewed and prohibited domains are blocked deterministically."
+        "Exa receives the exact public candidate URL without an application domain allowlist.",
+        "URL safety validation rejects private/local targets.",
+        "Provider errors are redacted and report safe status codes."
       ]
     },
     {
       "id": "L1",
-      "name": "Bounded Exa discovery adapter",
-      "status": "implemented_waiting_for_rotated_key_and_source_profile",
+      "name": "Exa discovery and structured extraction",
+      "status": "implemented",
       "acceptance": [
-        "Exa API key is separately configured for the app and never confused with the Codex connector.",
-        "Search is constrained to an approved domain allowlist and fixed budget/result cap.",
-        "Each run has a stable ID, timestamp, visible status, and safe retry behavior.",
-        "Unsupported or blocked domains are discarded before persistence."
+        "Search returns Harmony candidate links.",
+        "Contents extracts schema fields and available image links from each selected page.",
+        "App key stays server-side."
       ]
     },
     {
       "id": "L2",
-      "name": "Candidate normalization and inbox",
-      "status": "implemented",
+      "name": "Candidate pre-import gate",
+      "status": "implemented_local_uat_passed",
       "acceptance": [
-        "MLS identity is scoped by MLS system and normalized MLS number when permitted.",
-        "Exact source URL is the safe fallback dedupe key.",
-        "Address/model similarity creates a suggestion, never an automatic merge.",
-        "Only source-permitted fields are persisted."
+        "Exa retrieval runs before candidate approval and property creation.",
+        "Successful results populate property and campaign fields with provenance in one database transaction.",
+        "Failed results leave the candidate unverified and create no blank home."
       ]
     },
     {
       "id": "L3",
-      "name": "Review and in-app notifications",
-      "status": "implemented",
+      "name": "Manual URL entry and provenance retention",
+      "status": "implemented_local_uat_passed",
       "acceptance": [
-        "One in-app notification is created per genuinely new candidate after dedupe.",
-        "Review opens the source and presents the permission-aware candidate details.",
-        "Approve creates/links the durable property review; dismiss prevents repeated prompts.",
-        "Candidate discovery cannot silently change listing or purchase state."
+        "URL-based manual home or campaign writes are rejected when Exa retrieval fails.",
+        "Manual updates retain Exa fields, photos, retrieval timestamp, and conflicts.",
+        "Successful retrieval remains visible on desktop and mobile property details."
       ]
     },
     {
       "id": "L4",
       "name": "Reliability, accessibility, and quality gate",
-      "status": "automated_checks_pass; visual_and_real_world_uat_pending",
+      "status": "mocked_browser_uat_passed; live_provider_uat_pending",
       "acceptance": [
-        "Tests cover duplicates, relistings, blocked sources, malformed results, timeouts, rate limits, stale state, and retries.",
-        "Failed searches do not erase successful prior results.",
-        "Desktop, mobile, keyboard, and screen-reader states are reviewed.",
-        "A labeled real-world sample measures precision and false-positive rate; no completeness claim is made."
+        "Tests cover success, provider errors, missing key, conflicts, duplicate MLS, and retry.",
+        "Browser UAT covers failure gate, successful extraction, key fields, photos, mobile width, keyboard focus, and navigation.",
+        "Live Exa behavior is verified separately using a real public sample URL."
       ]
     }
   ],
   "release_gates": [
-    "L0 source authorization passes before any automated source call or listing-content persistence.",
-    "Independent source-policy and data-integrity review returns KEEP.",
-    "All deterministic tests pass and UAT verifies source-mode, candidate, duplicate, stale, and error states.",
-    "Human user acceptance is recorded separately from automated UAT."
+    "All deterministic tests pass.",
+    "Isolated browser UAT confirms successful details are stored before import and a failed scrape cannot create an approved empty property.",
+    "Live Exa provider behavior is confirmed with a real public listing URL before claiming production extraction success."
   ],
   "metrics": [
     "candidate_precision_on_labeled_sample",
@@ -192,9 +163,9 @@
     "https://exa.ai/products/search"
   ],
   "execution": {
-    "implementation_scope": "URL-only Exa search adapter, source allowlist, Realtor.ca exclusion, durable candidate queue, idempotent in-app candidate notifications, manual review/import, protected one-shot Railway trigger.",
-    "verification": "python -m unittest discover -v; node --check static/home_purchase.js; python -m py_compile app.py listing_discovery.py listing_cron.py",
-    "last_local_test_result": "41 tests passed",
-    "not_done": "No live Exa search, Railway deployment, or cron schedule activation. The key shared in chat must be rotated; source permission profile and approved domains must be configured before running discovery."
+    "implementation_scope": "Public-web Exa search and page extraction, candidate pre-import gate, manual URL pre-save extraction, durable source snapshots, and retryable provider errors.",
+    "verification": "python -m unittest -q; python harness/uat_home_purchase.py; node --check static/home_purchase.js; python -m py_compile app.py exa_listing_import.py listing_discovery.py",
+    "last_local_test_result": "50 unit tests pass; isolated Playwright UAT passes with no page errors.",
+    "not_done": "No live Exa Contents call was possible in isolated UAT. Production key is configured but sealed from the connected read view; the specific failing listing URL was not available for live replay."
   }
 }

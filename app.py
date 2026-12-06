@@ -796,7 +796,7 @@ def create_app(config=None):
         result["unresolved_cost_count"]=sum(x["status"]=="unknown" for x in result["costs"])
         result["model_links"]=[dict(x) for x in c.execute("SELECT * FROM home_property_model_links WHERE property_id=? AND status<>'rejected' ORDER BY status,created_at DESC",(property_id,))]
         return result
-    def import_listing_with_exa(property_id,actor):
+    def import_listing_with_exa(property_id,actor,extracted=None):
         """Fetch a saved public listing URL via Exa, fill missing canonical fields, and retain structured source details."""
         key=str(app.config.get("EXA_API_KEY") or "").strip()
         if not key:raise exa_listing_import.ExaImportError("Exa is not configured on the app server")
@@ -804,7 +804,7 @@ def create_app(config=None):
             campaign=c.execute("SELECT * FROM listing_campaigns WHERE property_id=? AND listing_url<>'' ORDER BY COALESCE(last_seen_at,created_at) DESC,id DESC LIMIT 1",(property_id,)).fetchone()
             if not campaign:raise exa_listing_import.ExaImportError("Add a public listing URL before retrieving details")
             campaign_id=campaign["id"];listing_url=campaign["listing_url"]
-        extracted=exa_listing_import.fetch_listing(key,listing_url)
+        extracted=extracted or exa_listing_import.fetch_listing(key,listing_url)
         stamp=extracted["retrieved_at"]
         fields=extracted.get("fields",{})
         conflicts=[]
@@ -1006,6 +1006,15 @@ def create_app(config=None):
         stamp=now();actor=session.get("display_name")
         try:
             with db() as c:
+                candidate=c.execute("SELECT * FROM listing_candidates WHERE id=?",(candidate_id,)).fetchone()
+                if not candidate:return jsonify(error="Candidate not found"),404
+                if candidate["review_state"]=="imported" and candidate["property_id"]:
+                    return jsonify(property=purchase_property_payload(c,candidate["property_id"]),already_imported=True),200
+                if candidate["review_state"]!="unverified":return jsonify(error="This candidate has already been reviewed"),409
+                source_url_value=candidate["source_url"]
+            # Do not approve or create a property until Exa has retrieved the page.
+            extracted=exa_listing_import.fetch_listing(str(app.config.get("EXA_API_KEY") or "").strip(),source_url_value)
+            with db() as c:
                 c.execute("BEGIN IMMEDIATE")
                 candidate=c.execute("SELECT * FROM listing_candidates WHERE id=?",(candidate_id,)).fetchone()
                 if not candidate:return jsonify(error="Candidate not found"),404
@@ -1013,25 +1022,45 @@ def create_app(config=None):
                     return jsonify(property=purchase_property_payload(c,candidate["property_id"]),already_imported=True),200
                 if candidate["review_state"]!="unverified":return jsonify(error="This candidate has already been reviewed"),409
                 property_id=secrets.token_urlsafe(15);review_id=secrets.token_urlsafe(15);campaign_id=secrets.token_urlsafe(15)
-                note="Candidate link added by the Munzils for manual verification; address, listing status, photos and facts are not verified."
-                c.execute("INSERT INTO home_properties(id,city,region,country,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,'','','Canada',?,?,?,?,?)",(property_id,note,actor,stamp,actor,stamp))
+                fields=extracted.get("fields",{});conflicts=[]
+                address={key:fields.get(key) for key in ("address_line","unit","city","region","postal_code","country","parcel_identifier")}
+                address={key:(value.strip() if isinstance(value,str) else "") for key,value in address.items()}
+                address["country"]=address["country"] or "Canada"
+                mls_system=str(fields.get("mls_system") or "").strip();mls_number=str(fields.get("mls_number") or "").strip()
+                if mls_number and not mls_system:mls_system="MLS"
+                if mls_system and mls_number:
+                    try:mls_system=normalize_system(mls_system);mls_norm=normalize_mls(mls_number)
+                    except ValueError:mls_system=mls_number=mls_norm=""
+                    duplicate=c.execute("SELECT id FROM listing_campaigns WHERE mls_system=? AND mls_number_normalized=? LIMIT 1",(mls_system,mls_norm)).fetchone() if mls_norm else None
+                    if duplicate:
+                        conflicts.append({"field":"mls_number","listing_page":f"{mls_system} {mls_number}","reason":"That MLS identity is already attached to another listing"})
+                        mls_system=mls_number=mls_norm=""
+                else:mls_system=mls_number=mls_norm=""
+                currency=str(fields.get("currency") or "").upper()
+                try:price=configurator.amount(fields.get("asking_price")) if currency=="CAD" else None
+                except ValueError:price=None
+                market_status=fields.get("market_status") if fields.get("market_status") in ("listed","pending","sold","withdrawn","expired") else "unknown"
+                extracted["conflicts"]=conflicts
+                imported_snapshot={**extracted,"fields":fields,"conflicts":conflicts}
+                note="Listing details retrieved by Exa from the original page. Address and listing facts are source-reported and still need verification."
+                c.execute("INSERT INTO home_properties(id,address_line,unit,city,region,postal_code,country,parcel_identifier,address_status,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(property_id,address["address_line"],address["unit"],address["city"],address["region"],address["postal_code"],address["country"],address["parcel_identifier"],"reported" if address["address_line"] else "unknown",note,actor,stamp,actor,stamp))
                 c.execute("INSERT INTO property_reviews(id,property_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(review_id,property_id,actor,stamp,actor,stamp))
                 for key,label in (("title","Title / ownership"),("inspection","Home inspection"),("financing","Financing"),("insurance","Insurance"),("utilities","Utilities and operating costs"),("documents","Property documents")):
                     c.execute("INSERT INTO property_review_checklist(id,review_id,checklist_key,label,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(secrets.token_urlsafe(12),review_id,key,label,actor,stamp))
-                snapshot={"entry_method":"user_approved_candidate_link","source_url":candidate["source_url"],"details_verified":False}
-                c.execute("INSERT INTO listing_campaigns(id,property_id,listing_url,market_status,first_seen_at,last_seen_at,source_kind,source_snapshot_json,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,'unknown',?,?,'manual',?,?,?,?,?)",(campaign_id,property_id,candidate["source_url"],stamp,stamp,dump(snapshot),actor,stamp,actor,stamp))
+                snapshot={"entry_method":"exa_enriched_candidate_import","source_url":candidate["source_url"],"details_verified":False,"exa_import":imported_snapshot}
+                c.execute("INSERT INTO listing_campaigns(id,property_id,mls_system,mls_number,mls_number_normalized,listing_url,market_status,asking_price_cents,first_seen_at,last_seen_at,source_kind,source_snapshot_json,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'manual',?,?,?,?,?)",(campaign_id,property_id,mls_system,mls_number,mls_norm,candidate["source_url"],market_status,price,stamp,stamp,dump(snapshot),actor,stamp,actor,stamp))
                 digest=hashlib.sha256(dump(snapshot).encode()).hexdigest()
-                c.execute("INSERT INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,payload_json,content_hash,event_kind) VALUES(?,?,?,?,'unknown',?,?,'manual_candidate_link')",(secrets.token_urlsafe(15),campaign_id,stamp,candidate["source_url"],dump(snapshot),digest))
+                c.execute("INSERT INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,price_cents,payload_json,content_hash,event_kind) VALUES(?,?,?,?,?,?,?,?, 'exa_import')",(secrets.token_urlsafe(15),campaign_id,stamp,candidate["source_url"],market_status,price,dump({"source":"Exa Contents","fields":fields,"photos":extracted.get("photos",[]),"conflicts":conflicts}),digest))
                 event_id=secrets.token_urlsafe(15)
-                c.execute("INSERT INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,'listing_added',?,?)",(event_id,campaign_id,"listing-created:"+campaign_id,stamp,dump({"source":"user_approved_candidate_link"})))
+                c.execute("INSERT INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,'listing_added',?,?)",(event_id,campaign_id,"listing-created:"+campaign_id,stamp,dump({"source":"exa_enriched_candidate_import"})))
                 notify_manual_listing_event(c,campaign_id,event_id)
                 c.execute("UPDATE listing_candidates SET review_state='imported',property_id=?,updated_at=? WHERE id=?",(property_id,stamp,candidate_id))
                 c.execute("UPDATE listing_candidate_notifications SET read_at=COALESCE(read_at,?),dismissed_at=COALESCE(dismissed_at,?) WHERE candidate_id=?",(stamp,stamp,candidate_id))
                 result=purchase_property_payload(c,property_id)
-            exa_status=maybe_import_listing_with_exa(property_id,actor)
-            if exa_status.get("status")=="complete":
-                with db() as c:result=purchase_property_payload(c,property_id)
+            exa_status={"status":"complete","source":"Exa Contents","retrieved_at":extracted.get("retrieved_at"),"filled_fields":[key for key,value in address.items() if value and key!="country"]+(["mls_number"] if mls_number else [])+(["asking_price"] if price is not None else [])+(["market_status"] if market_status!="unknown" else []),"photos_count":len(extracted.get("photos",[])),"conflicts":conflicts}
             return jsonify(property=result,exa_import=exa_status),201
+        except exa_listing_import.ExaImportError as exc:
+            return jsonify(error=f"Listing details were not imported, so this candidate remains unapproved. {exc}"),502
         except sqlite3.IntegrityError:
             return jsonify(error="Could not add candidate; check for an existing listing"),409
     @app.get("/api/home-properties")
@@ -1107,8 +1136,16 @@ def create_app(config=None):
             except ValueError as exc:return jsonify(error=str(exc)),400
         mls_norm=normalize_mls(values["mls_number"])
         if values["mls_number"] and not mls_norm:return jsonify(error="Enter a valid MLS number"),400
+        if values["mls_number"]:
+            system=normalize_system(values["mls_system"])
+            with db() as c:
+                if c.execute("SELECT 1 FROM listing_campaigns WHERE mls_system=? AND mls_number_normalized=? LIMIT 1",(system,mls_norm)).fetchone():return jsonify(error="A listing with that MLS system and number is already saved"),409
         try:price_cents=configurator.amount(x.get("asking_price"))
         except ValueError as exc:return jsonify(error=str(exc)),400
+        exa_extraction=None
+        if values["listing_url"]:
+            try:exa_extraction=exa_listing_import.fetch_listing(str(app.config.get("EXA_API_KEY") or "").strip(),values["listing_url"])
+            except exa_listing_import.ExaImportError as exc:return jsonify(error=f"Home not saved because its listing details could not be retrieved. {exc}"),502
         prop_id=secrets.token_urlsafe(15);review_id=secrets.token_urlsafe(15);stamp=now();actor=session.get("display_name")
         has_listing=bool(values["listing_url"] or values["mls_number"] or price_cents is not None)
         try:
@@ -1130,7 +1167,7 @@ def create_app(config=None):
                     c.execute("INSERT INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,'listing_added',?,?)",(event_id,campaign_id,"listing-created:"+campaign_id,stamp,dump({"source":"manual"})))
                     notify_manual_listing_event(c,campaign_id,event_id)
                 result=purchase_property_payload(c,prop_id)
-            exa_status=maybe_import_listing_with_exa(prop_id,actor) if values["listing_url"] else None
+            exa_status=import_listing_with_exa(prop_id,actor,extracted=exa_extraction)["exa_import"] if exa_extraction else None
             if exa_status and exa_status.get("status")=="complete":
                 with db() as c:result=purchase_property_payload(c,prop_id)
             return jsonify(property=result,exa_import=exa_status),201
@@ -1245,6 +1282,10 @@ def create_app(config=None):
         if not all(isinstance(v,str) for v in (system,number,url)) or bool(system.strip())!=bool(number.strip()) or status not in ("unknown","listed","pending","sold","withdrawn","expired"):return jsonify(error="Enter a valid listing campaign"),400
         try:url=source_url(url) if url else "";price=configurator.amount(x.get("asking_price"))
         except ValueError as exc:return jsonify(error=str(exc)),400
+        exa_extraction=None
+        if url:
+            try:exa_extraction=exa_listing_import.fetch_listing(str(app.config.get("EXA_API_KEY") or "").strip(),url)
+            except exa_listing_import.ExaImportError as exc:return jsonify(error=f"Listing not added because Exa could not retrieve its details. {exc}"),502
         stamp=now();actor=session.get("display_name");campaign_id=secrets.token_urlsafe(15);normalized=normalize_mls(number)
         if number and not normalized:return jsonify(error="Enter a valid MLS number"),400
         try:
@@ -1257,7 +1298,7 @@ def create_app(config=None):
                 c.execute("INSERT INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,'listing_added',?,?)",(event_id,campaign_id,"listing-created:"+campaign_id,stamp,dump({"source":"manual"})))
                 notify_manual_listing_event(c,campaign_id,event_id)
                 result=purchase_property_payload(c,property_id)
-            exa_status=maybe_import_listing_with_exa(property_id,actor) if url else None
+            exa_status=import_listing_with_exa(property_id,actor,extracted=exa_extraction)["exa_import"] if exa_extraction else None
             if exa_status and exa_status.get("status")=="complete":
                 with db() as c:result=purchase_property_payload(c,property_id)
             return jsonify(property=result,exa_import=exa_status),201
@@ -1277,7 +1318,12 @@ def create_app(config=None):
             old=c.execute("SELECT * FROM listing_campaigns WHERE id=?",(campaign_id,)).fetchone()
             if not old:return jsonify(error="Listing campaign not found"),404
             next_url=old["listing_url"] if url is None else url
-            snapshot={"entry_method":"manual_update","asking_price_cents":price,"listing_url":next_url,"note":note.strip()}
+            try:snapshot=json.loads(old["source_snapshot_json"] or "{}")
+            except (ValueError,TypeError):snapshot={}
+            if not isinstance(snapshot,dict):snapshot={}
+            snapshot["asking_price_cents"]=price
+            snapshot["listing_url"]=next_url
+            snapshot["last_manual_update"]={"updated_at":stamp,"updated_by_name":actor,"note":note.strip()}
             material=(status!=old["market_status"] or price!=old["asking_price_cents"] or next_url!=old["listing_url"])
             c.execute("UPDATE listing_campaigns SET market_status=?,asking_price_cents=?,listing_url=?,last_seen_at=?,source_snapshot_json=?,updated_by_name=?,updated_at=? WHERE id=?",(status,price,next_url,stamp,dump(snapshot),actor,stamp,campaign_id))
             if material:

@@ -25,8 +25,25 @@ def main() -> int:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         env = os.environ.copy()
-        env.update({"HARMONY_TEST": "1", "DATA_DIR": data_dir, "APP_PASSWORD": "uat-long-password", "SECRET_KEY": "uat-test-secret", "SESSION_SECURE": "0"})
-        code = "import app; app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret','SESSION_COOKIE_SECURE':False}).run(host='127.0.0.1',port=" + str(port) + ",debug=False)"
+        env.update({"HARMONY_TEST": "1", "DATA_DIR": data_dir, "APP_PASSWORD": "uat-long-password", "SECRET_KEY": "uat-test-secret", "SESSION_SECURE": "0", "EXA_API_KEY": "uat-test-key"})
+        code = '''
+import app, listing_discovery
+def fake_listing_search(_key, _domains):
+    urls = [
+        "https://broker.example/harmony/candidate-fixture",
+        "https://failed.example/harmony/unavailable-fixture",
+    ]
+    return [{"url": url, "domain": url.split("/")[2], "url_hash": listing_discovery.url_key(url)} for url in urls]
+def fake_listing_fetch(_key, url):
+    if "unavailable-fixture" in url:
+        raise app.exa_listing_import.ExaImportError("Exa could not access this listing page (HTTP 403)")
+    candidate = "candidate-fixture" in url
+    fields = ({"address_line":"66 Candidate Way","city":"Calgary","region":"AB","postal_code":"T3Z 0C1","mls_system":"CREB","mls_number":"UT-66001","asking_price":675000,"currency":"CAD","market_status":"listed","property_type":"Detached","bedrooms":4,"bathrooms":3,"floor_area_sqft":2500,"stories":2,"garage_spaces":2,"description":"A four-bedroom home with an open kitchen and a south-facing yard.","features":["Open kitchen","South-facing yard"]} if candidate else {"address_line":"55 Harness Avenue","city":"Calgary","region":"AB","postal_code":"T3Z 0A1","mls_system":"CREB","mls_number":"UT-55001","asking_price":625000,"currency":"CAD","market_status":"listed","property_type":"Detached","bedrooms":3,"bathrooms":2.5,"floor_area_sqft":2100,"stories":2,"garage_spaces":2,"description":"A three-bedroom home with flexible family living space.","features":["Open kitchen","Family room"]})
+    return {"source":"Exa Contents","source_url":url,"retrieved_at":"2026-12-06T12:00:00+00:00","title":"Harmony listing UAT fixture","fields":fields,"photos":[{"url":"https://images.example.test/front.jpg","alt":"Front exterior"}]}
+app.listing_discovery.search = fake_listing_search
+app.exa_listing_import.fetch_listing = fake_listing_fetch
+app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret','SESSION_COOKIE_SECURE':False}).run(host='127.0.0.1',port=''' + str(port) + ''',debug=False)
+'''
         server = subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         errors = []
         results = []
@@ -141,6 +158,40 @@ def main() -> int:
                 page.get_by_label("City (optional)").fill("Calgary")
                 page.locator("#listing-watch-form button").click()
                 page.get_by_text("Alert saved. It checks listings you add here; no outside service is monitored.").wait_for()
+                page.get_by_role("button", name="Find new listings").click()
+                page.get_by_text("Newly found links (2)").wait_for()
+                failed_candidate=page.locator(".build-project-card").filter(has_text="failed.example")
+                failed_candidate.get_by_role("button",name="Retrieve details, then add").click()
+                failed_candidate.get_by_text("remains unapproved").wait_for()
+                assert failed_candidate.get_by_role("button",name="Retrieve details, then add").is_enabled()
+                assert page.evaluate("async()=> (await (await fetch('/api/listing-candidates')).json()).total_count") == 2
+                assert page.evaluate("async()=> (await (await fetch('/api/home-properties')).json()).properties.length") == 0
+                results.append("Exa failure leaves the candidate unapproved and creates no blank home")
+                good_candidate=page.locator(".build-project-card").filter(has_text="broker.example")
+                good_candidate.get_by_role("button",name="Retrieve details, then add").click()
+                page.wait_for_url("**/homes/**")
+                candidate_property_id=page.url.rstrip("/").split("/")[-1]
+                page.get_by_role("heading",name="66 Candidate Way").wait_for()
+                page.get_by_role("heading",name="Details retrieved from the listing page").wait_for()
+                candidate_detail=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property",candidate_property_id)
+                assert candidate_detail["listings"][0]["mls_number"] == "UT-66001", candidate_detail
+                assert candidate_detail["listings"][0]["asking_price_cents"] == 67500000, candidate_detail
+                assert candidate_detail["listings"][0]["market_status"] == "listed", candidate_detail
+                candidate_snapshot=json.loads(candidate_detail["listings"][0]["source_snapshot_json"])
+                assert candidate_snapshot["exa_import"]["fields"]["bedrooms"] == 4
+                assert candidate_snapshot["exa_import"]["photos"][0]["alt"] == "Front exterior"
+                results.append("candidate import retrieves address, MLS, price, status, house facts, description, features, and photos before approval")
+                page.goto(base+"/homes-for-sale",wait_until="networkidle")
+                before_manual_failure=page.evaluate("async()=> (await (await fetch('/api/home-properties')).json()).properties.length")
+                page.get_by_role("button", name="Add a home").click()
+                failed_dialog=page.locator("#home-property-dialog")
+                failed_dialog.locator("[name=listing_url]").fill("https://failed.example/harmony/unavailable-fixture")
+                failed_dialog.locator("#save-home-property").click()
+                page.get_by_text("Home not saved because its listing details could not be retrieved",exact=False).wait_for()
+                assert failed_dialog.evaluate("e=>e.open")
+                assert page.evaluate("async()=> (await (await fetch('/api/home-properties')).json()).properties.length") == before_manual_failure
+                page.locator("#close-home-dialog").click()
+                results.append("manual URL submission stays unsaved and keeps the form open when Exa fails")
                 page.get_by_role("button", name="Add a home").click()
                 dialog = page.locator("#home-property-dialog")
                 dialog.locator("[name=address_line]").fill("55 Harness Avenue")
@@ -154,6 +205,11 @@ def main() -> int:
                 page.wait_for_url("**/homes/**")
                 property_id = page.url.rstrip("/").split("/")[-1]
                 page.get_by_role("heading", name="55 Harness Avenue").wait_for()
+                page.get_by_role("heading",name="Details retrieved from the listing page").wait_for()
+                manual_detail=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property",property_id)
+                assert manual_detail["listings"][0]["mls_number"] == "UT-55001", manual_detail
+                assert manual_detail["listings"][0]["asking_price_cents"] == 62500000, manual_detail
+                assert json.loads(manual_detail["listings"][0]["source_snapshot_json"])["exa_import"]["fields"]["bedrooms"] == 3
                 page.get_by_label("Write a shared comment about this property").fill("Confirm the possession date and roof age.")
                 page.locator(".comment-compose:visible button").click()
                 page.get_by_text("Confirm the possession date and roof age.").wait_for()
@@ -188,11 +244,15 @@ def main() -> int:
                 page.get_by_role("button",name="Add listing campaign").click()
                 page.locator("details.evidence-details").filter(has_text="Listing history").locator("summary").click()
                 page.get_by_text("Listing history (2)").wait_for()
+                listing_snapshots=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property.listings.map(x=>JSON.parse(x.source_snapshot_json))",property_id)
+                assert len(listing_snapshots)==2 and all(snapshot.get("exa_import") for snapshot in listing_snapshots),listing_snapshots
                 listing_status=detail.get_by_label("Market status for MLS UT-55001")
-                listing_status.select_option("listed")
+                listing_status.select_option("pending")
                 listing_status.locator("xpath=ancestor::form").get_by_role("button",name="Record manual update").click()
                 page.locator("#home-property-detail-content > details.evidence-details").nth(3).locator("summary").click()
                 page.get_by_text("manual_update").wait_for()
+                preserved=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property.listings",property_id)
+                assert all(json.loads(item["source_snapshot_json"]).get("exa_import") for item in preserved),preserved
                 page.locator("#home-property-detail-content > details.evidence-details").nth(4).locator("summary").first.click()
                 page.get_by_label("Offer amount in CAD").fill("610000")
                 page.get_by_label("Offer response deadline").fill("2027-01-15")
@@ -217,12 +277,14 @@ def main() -> int:
                 page.get_by_role("link", name="Home for sale", exact=False).wait_for(timeout=5000)
                 page.goto(base+"/homes-for-sale",wait_until="networkidle")
                 page.locator("#listing-alerts summary").click()
-                assert page.get_by_role("button",name="Dismiss").count()==3
+                notification_count=page.evaluate("async()=> (await (await fetch('/api/listing-notifications')).json()).notifications.length")
+                candidate_count=page.evaluate("async()=> (await (await fetch('/api/listing-candidates')).json()).total_count")
+                assert page.get_by_role("button",name="Dismiss").count()==notification_count+candidate_count
                 page.get_by_role("link",name="Open property review").first.click()
                 page.wait_for_url(f"**/homes/{property_id}")
                 page.goto(base+"/homes-for-sale",wait_until="networkidle")
                 page.locator("#listing-alerts summary").click()
-                assert page.get_by_role("link",name="Open property review").count()==3
+                assert page.get_by_role("link",name="Open property review").count()==notification_count
                 page.get_by_role("button",name="Add a home").click()
                 page.locator("#home-property-dialog [name=address_line]").fill("77 Comparison Way")
                 page.locator("#home-property-dialog [name=city]").fill("Calgary")
@@ -248,6 +310,7 @@ def main() -> int:
                 page.wait_for_url("**/homes/**")
                 assert page.url.endswith(property_id)
                 page.wait_for_selector(".property-detail-heading h1")
+                page.locator(".exa-listing-details").get_by_text("Retrieved by Exa",exact=False).wait_for()
                 width_check = page.evaluate("({viewport: innerWidth, scroll: document.documentElement.scrollWidth})")
                 assert width_check["scroll"] <= width_check["viewport"], width_check
                 page.screenshot(path=str(OUT / "property-mobile-390.png"), full_page=True)

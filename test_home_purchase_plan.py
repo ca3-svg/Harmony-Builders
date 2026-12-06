@@ -6,6 +6,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ["HARMONY_TEST"] = "1"
 from app import create_app  # noqa: E402
@@ -126,7 +127,9 @@ class HomePurchaseSchemaTests(unittest.TestCase):
         private_url=self.client.post("/api/home-properties",json={"listing_url":"http://127.0.0.1/admin"},headers={"X-CSRF-Token":token})
         self.assertEqual(private_url.status_code,400)
         payload={"address_line":"100 Example Way","city":"Calgary","region":"AB","mls_system":"CREB","mls_number":"000-123","listing_url":"https://www.realtor.ca/real-estate/example","asking_price":"650000.00","notes":"Synthetic test listing"}
-        created=self.client.post("/api/home-properties",json=payload,headers={"X-CSRF-Token":token})
+        self.app.config["EXA_API_KEY"]="test-only"
+        with patch("app.exa_listing_import.fetch_listing",return_value={"source":"Exa Contents","source_url":payload["listing_url"],"retrieved_at":"2026-12-06T00:00:00+00:00","title":"Fixture listing","fields":{},"photos":[]}):
+            created=self.client.post("/api/home-properties",json=payload,headers={"X-CSRF-Token":token})
         self.assertEqual(created.status_code,201,created.data)
         prop=created.json["property"]
         self.assertEqual(prop["listings"][0]["mls_number_normalized"],"000123")
@@ -181,7 +184,11 @@ class HomePurchaseSchemaTests(unittest.TestCase):
     def test_property_review_checklist_votes_model_match_campaign_and_offer_history(self):
         token=self.login()
         headers={"X-CSRF-Token":token}
-        created=self.client.post("/api/home-properties",json={"address_line":"77 Test Lane","mls_system":"CREB","mls_number":"T-100","listing_url":"https://www.realtor.ca/real-estate/fixture"},headers=headers)
+        self.app.config["EXA_API_KEY"]="test-only"
+        listing_url="https://www.realtor.ca/real-estate/fixture"
+        exa_page={"source":"Exa Contents","source_url":listing_url,"retrieved_at":"2026-12-06T00:00:00+00:00","title":"Fixture listing","fields":{},"photos":[]}
+        with patch("app.exa_listing_import.fetch_listing",return_value=exa_page):
+            created=self.client.post("/api/home-properties",json={"address_line":"77 Test Lane","mls_system":"CREB","mls_number":"T-100","listing_url":listing_url},headers=headers)
         self.assertEqual(created.status_code,201,created.data)
         prop=created.json["property"];pid=prop["id"]
         self.assertGreaterEqual(len(prop["checklist"]),5)
@@ -206,7 +213,9 @@ class HomePurchaseSchemaTests(unittest.TestCase):
         self.assertEqual(self.client.post(f"/api/home-properties/{pid}/model-links",json={"model_id":"st-capone","status":"confirmed"},headers=headers).status_code,400)
         confirmed=self.client.post(f"/api/home-properties/{pid}/model-links",json={"model_id":"st-capone","status":"confirmed","source_url":"https://www.realtor.ca/real-estate/model-proof"},headers=headers)
         self.assertEqual(confirmed.status_code,201,confirmed.data)
-        second=self.client.post(f"/api/home-properties/{pid}/listings",json={"mls_system":"CREB","mls_number":"T-101","listing_url":"https://www.realtor.ca/real-estate/fixture-2","market_status":"listed","asking_price":"700000"},headers=headers)
+        exa_second={**exa_page,"source_url":"https://www.realtor.ca/real-estate/fixture-2"}
+        with patch("app.exa_listing_import.fetch_listing",return_value=exa_second):
+            second=self.client.post(f"/api/home-properties/{pid}/listings",json={"mls_system":"CREB","mls_number":"T-101","listing_url":"https://www.realtor.ca/real-estate/fixture-2","market_status":"listed","asking_price":"700000"},headers=headers)
         self.assertEqual(second.status_code,201,second.data)
         self.assertEqual(len(second.json["property"]["listings"]),2)
         campaign=second.json["property"]["listings"][0]
@@ -237,7 +246,7 @@ class HomePurchaseSchemaTests(unittest.TestCase):
         self.assertFalse(paused.json["rule"]["active"])
         resumed=self.client.put(f"/api/listing-watch-rules/{rule.json['rule']['id']}",json={"active":True,"filters":{"city":"Calgary","keyword":"Alert"}},headers=headers)
         self.assertTrue(resumed.json["rule"]["active"])
-        prop=self.client.post("/api/home-properties",json={"address_line":"15 Alert Street","city":"Calgary","mls_system":"CREB","mls_number":"A-15","listing_url":"https://www.realtor.ca/real-estate/alert-fixture"},headers=headers)
+        prop=self.client.post("/api/home-properties",json={"address_line":"15 Alert Street","city":"Calgary","mls_system":"CREB","mls_number":"A-15"},headers=headers)
         self.assertEqual(prop.status_code,201,prop.data)
         notifications=self.client.get("/api/listing-notifications").json["notifications"]
         self.assertEqual(len(notifications),1)
@@ -255,7 +264,7 @@ class HomePurchaseSchemaTests(unittest.TestCase):
 
     def test_global_search_finds_models_properties_contacts_and_comments(self):
         token=self.login()
-        prop=self.client.post("/api/home-properties",json={"address_line":"88 Search Road","mls_system":"CREB","mls_number":"Q-44008","listing_url":"https://www.realtor.ca/real-estate/search-fixture"},headers={"X-CSRF-Token":token}).json["property"]
+        prop=self.client.post("/api/home-properties",json={"address_line":"88 Search Road","mls_system":"CREB","mls_number":"Q-44008"},headers={"X-CSRF-Token":token}).json["property"]
         contact=self.client.post("/api/contacts",json={"name":"Morgan Search","role":"Listing agent","entities":[{"entity_type":"home_property","entity_id":prop["id"]}]},headers={"X-CSRF-Token":token})
         self.assertEqual(contact.status_code,201,contact.data)
         self.assertEqual(self.client.post("/api/comments",data={"entity_type":"home_property","entity_id":prop["id"],"body":"Verify the furnace service date."},headers={"X-CSRF-Token":token}).status_code,201)

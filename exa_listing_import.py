@@ -201,9 +201,15 @@ def fetch_listing(api_key: str, url: str, *, opener=None) -> dict:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
-            raise ExaImportError("Exa rejected the app's API key") from None
+            raise ExaImportError(f"Exa could not authorize the request or access this page (HTTP {exc.code})") from None
         if exc.code == 429:
             raise ExaImportError("Exa is rate-limited; retry in a little while") from None
+        if exc.code in (400, 422):
+            raise ExaImportError(f"Exa rejected the page extraction request (HTTP {exc.code})") from None
+        if exc.code == 404:
+            raise ExaImportError("Exa could not find the listing page (HTTP 404)") from None
+        if exc.code >= 500:
+            raise ExaImportError(f"Exa had a temporary service error (HTTP {exc.code}); retry in a little while") from None
         raise ExaImportError("Exa could not retrieve the listing page") from None
     except (urllib.error.URLError, TimeoutError, OSError):
         raise ExaImportError("Exa is temporarily unavailable") from None
