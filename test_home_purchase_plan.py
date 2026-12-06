@@ -273,6 +273,47 @@ class HomePurchaseSchemaTests(unittest.TestCase):
         self.assertTrue(any(x["type"]=="Comment" for x in self.client.get("/api/search?q=furnace+service").json["results"]))
         self.assertTrue(any(x["type"]=="Model" for x in self.client.get("/api/search?q=Capone").json["results"]))
 
+    def test_deleting_listing_preserves_property_sibling_and_offer(self):
+        token=self.login();headers={"X-CSRF-Token":token}
+        prop=self.client.post("/api/home-properties",json={"address_line":"12 Listing Lane","mls_system":"CREB","mls_number":"A-101"},headers=headers).json["property"]
+        first=prop["listings"][0]
+        second_response=self.client.post(f"/api/home-properties/{prop['id']}/listings",json={"mls_system":"CREB","mls_number":"A-102"},headers=headers)
+        self.assertEqual(second_response.status_code,201,second_response.data)
+        second=next(listing for listing in second_response.json["property"]["listings"] if listing["id"]!=first["id"])
+        offer=self.client.post(f"/api/home-properties/{prop['id']}/offers",json={"status":"draft","amount":500000,"campaign_id":first["id"]},headers=headers)
+        self.assertEqual(offer.status_code,201,offer.data)
+        self.assertEqual(self.client.post("/api/comments",data={"entity_type":"listing","entity_id":first["id"],"body":"Listing specific note"},headers=headers).status_code,201)
+        self.assertEqual(self.client.delete(f"/api/listings/{first['id']}",headers=headers).status_code,200)
+        saved=self.client.get(f"/api/home-properties/{prop['id']}").json["property"]
+        self.assertEqual([listing["id"] for listing in saved["listings"]],[second["id"]])
+        self.assertEqual(saved["offers"][0]["campaign_id"],None)
+        self.assertEqual(self.client.get("/api/comments?entity_type=listing&entity_id="+first["id"]).status_code,404)
+        self.assertEqual(self.client.delete(f"/api/listings/{first['id']}",headers=headers).status_code,404)
+
+    def test_deleting_property_cleans_review_data_but_keeps_contact_and_candidate(self):
+        token=self.login();headers={"X-CSRF-Token":token}
+        prop=self.client.post("/api/home-properties",json={"address_line":"99 Review Road","mls_system":"CREB","mls_number":"A-909"},headers=headers).json["property"]
+        campaign=prop["listings"][0]
+        contact=self.client.post("/api/contacts",json={"name":"Persistent Agent","entities":[{"entity_type":"home_property","entity_id":prop["id"]}]},headers=headers)
+        self.assertEqual(contact.status_code,201,contact.data)
+        self.assertEqual(self.client.post("/api/comments",data={"entity_type":"home_property","entity_id":prop["id"],"body":"Property-specific note"},headers=headers).status_code,201)
+        self.assertEqual(self.client.post("/api/home-purchase-evidence",json={"entity_type":"home_property","entity_id":prop["id"],"title":"Property evidence"},headers=headers).status_code,201)
+        with self.connect() as conn:
+            conn.execute("INSERT INTO listing_discovery_runs(run_id,status,started_at) VALUES('run-delete','succeeded','t0')")
+            conn.execute("INSERT INTO listing_candidates(id,url_hash,source_url,source_domain,first_found_at,last_found_at,first_run_id,last_run_id,review_state,property_id,created_at,updated_at) VALUES('candidate-delete','hash-delete','https://example.com/listing','example.com','t0','t0','run-delete','run-delete','imported',?,'t0','t0')",(prop["id"],))
+        response=self.client.delete(f"/api/home-properties/{prop['id']}",headers=headers)
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(self.client.get(f"/api/home-properties/{prop['id']}").status_code,404)
+        self.assertFalse(any(item["id"]==campaign["id"] for item in self.client.get("/api/home-properties").json["properties"]))
+        self.assertEqual(self.client.get("/api/contacts").status_code,200)
+        with self.connect() as conn:
+            self.assertIsNotNone(conn.execute("SELECT 1 FROM contacts WHERE id=?",(contact.json["contact"]["id"],)).fetchone())
+            self.assertEqual(conn.execute("SELECT property_id FROM listing_candidates WHERE id='candidate-delete'").fetchone()[0],None)
+            for table in ("property_reviews","listing_campaigns","listing_observations","listing_events","purchase_contact_links","home_purchase_evidence"):
+                self.assertEqual(conn.execute(f"SELECT COUNT(*) FROM {table} WHERE "+("entity_id=?" if table in ("purchase_contact_links","home_purchase_evidence") else "1=1"),(prop["id"],) if table in ("purchase_contact_links","home_purchase_evidence") else ()).fetchone()[0],0,table)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM comments WHERE entity_type='home_property' AND entity_id=?",(prop["id"],)).fetchone()[0],0)
+        self.assertEqual(self.client.delete(f"/api/home-properties/{prop['id']}",headers=headers).status_code,404)
+
 
 if __name__ == "__main__":
     unittest.main()

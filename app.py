@@ -1177,6 +1177,25 @@ def create_app(config=None):
     def get_home_property(property_id):
         with db() as c:result=purchase_property_payload(c,property_id)
         return jsonify(property=result) if result else (jsonify(error="Property not found"),404)
+    @app.delete("/api/home-properties/<property_id>")
+    def delete_home_property(property_id):
+        """Remove a property review and its dependent purchase research, preserving discovery candidates."""
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if not c.execute("SELECT 1 FROM home_properties WHERE id=?",(property_id,)).fetchone():
+                return jsonify(error="Property not found"),404
+            campaign_ids=[row[0] for row in c.execute("SELECT id FROM listing_campaigns WHERE property_id=?",(property_id,))]
+            review=c.execute("SELECT id FROM property_reviews WHERE property_id=?",(property_id,)).fetchone()
+            targets=[("home_property",property_id)]
+            if review:targets.append(("property_review",review[0]))
+            targets.extend(("listing",campaign_id) for campaign_id in campaign_ids)
+            for entity_type,entity_id in targets:
+                c.execute("DELETE FROM comments WHERE entity_type=? AND entity_id=?",(entity_type,entity_id))
+                c.execute("DELETE FROM home_purchase_evidence WHERE entity_type=? AND entity_id=?",(entity_type,entity_id))
+                c.execute("DELETE FROM purchase_contact_links WHERE entity_type=? AND entity_id=?",(entity_type,entity_id))
+            c.execute("DELETE FROM home_properties WHERE id=?",(property_id,))
+            c.execute("DELETE FROM assets WHERE sha NOT IN (SELECT asset_sha FROM catalogue_assets) AND sha NOT IN (SELECT asset_sha FROM comment_attachments) AND sha NOT IN (SELECT asset_sha FROM r_document WHERE asset_sha IS NOT NULL) AND sha NOT IN (SELECT asset_sha FROM r_user_document WHERE asset_sha IS NOT NULL)")
+        return jsonify(ok=True,deleted_property_id=property_id)
     @app.post("/api/home-properties/<property_id>/exa-import")
     def exa_import_home_property(property_id):
         with db() as c:
@@ -1334,6 +1353,19 @@ def create_app(config=None):
                 notify_manual_listing_event(c,campaign_id,event_id)
             prop_id=old["property_id"];result=purchase_property_payload(c,prop_id)
         return jsonify(property=result)
+    @app.delete("/api/listings/<campaign_id>")
+    def delete_listing_campaign(campaign_id):
+        """Remove one listing campaign while retaining its property review and sibling campaigns."""
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if not c.execute("SELECT 1 FROM listing_campaigns WHERE id=?",(campaign_id,)).fetchone():
+                return jsonify(error="Listing campaign not found"),404
+            c.execute("DELETE FROM comments WHERE entity_type='listing' AND entity_id=?",(campaign_id,))
+            c.execute("DELETE FROM home_purchase_evidence WHERE entity_type='listing' AND entity_id=?",(campaign_id,))
+            c.execute("DELETE FROM purchase_contact_links WHERE entity_type='listing' AND entity_id=?",(campaign_id,))
+            c.execute("DELETE FROM listing_campaigns WHERE id=?",(campaign_id,))
+            c.execute("DELETE FROM assets WHERE sha NOT IN (SELECT asset_sha FROM catalogue_assets) AND sha NOT IN (SELECT asset_sha FROM comment_attachments) AND sha NOT IN (SELECT asset_sha FROM r_document WHERE asset_sha IS NOT NULL) AND sha NOT IN (SELECT asset_sha FROM r_user_document WHERE asset_sha IS NOT NULL)")
+        return jsonify(ok=True,deleted_listing_id=campaign_id)
     @app.route("/api/home-properties/<property_id>/offers",methods=["GET","POST"])
     def property_offers(property_id):
         if request.method=="GET":

@@ -210,6 +210,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert manual_detail["listings"][0]["mls_number"] == "UT-55001", manual_detail
                 assert manual_detail["listings"][0]["asking_price_cents"] == 62500000, manual_detail
                 assert json.loads(manual_detail["listings"][0]["source_snapshot_json"])["exa_import"]["fields"]["bedrooms"] == 3
+                original_campaign_id=manual_detail["listings"][0]["id"]
                 page.get_by_label("Write a shared comment about this property").fill("Confirm the possession date and roof age.")
                 page.locator(".comment-compose:visible button").click()
                 page.get_by_text("Confirm the possession date and roof age.").wait_for()
@@ -246,6 +247,19 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.get_by_text("Listing history (2)").wait_for()
                 listing_snapshots=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property.listings.map(x=>JSON.parse(x.source_snapshot_json))",property_id)
                 assert len(listing_snapshots)==2 and all(snapshot.get("exa_import") for snapshot in listing_snapshots),listing_snapshots
+                campaigns=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property.listings.map(x=>({id:x.id,mls:x.mls_number}))",property_id)
+                disposable=next(item for item in campaigns if item["id"]!=original_campaign_id)
+                delete_listing=detail.get_by_role("button",name=f"Delete MLS {disposable['mls']}")
+                page.once("dialog",lambda dialog:dialog.dismiss())
+                delete_listing.click()
+                assert page.evaluate("async x => (await (await fetch('/api/home-properties/'+x.id)).json()).property.listings.some(y=>y.id===x.cid)",{"id":property_id,"cid":disposable["id"]})
+                page.once("dialog",lambda dialog:dialog.accept())
+                detail.get_by_role("button",name=f"Delete MLS {disposable['mls']}").click()
+                page.get_by_text("Listing history (1)").wait_for()
+                remaining_campaigns=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property.listings.map(x=>x.id)",property_id)
+                assert remaining_campaigns==[original_campaign_id],remaining_campaigns
+                detail.locator("details.evidence-details").filter(has_text="Listing history").locator("summary").click()
+                results.append("listing deletion requires confirmation and removes only the selected listing campaign")
                 listing_status=detail.get_by_label("Market status for MLS UT-55001")
                 listing_status.select_option("pending")
                 listing_status.locator("xpath=ancestor::form").get_by_role("button",name="Record manual update").click()
@@ -299,6 +313,16 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert page.locator("#home-comparison table th").count()>=3
                 page.get_by_text("Core research coverage",exact=True).wait_for()
                 page.screenshot(path=str(OUT/"resale-comparison-desktop.png"),full_page=True)
+                page.goto(base+f"/homes/{second_property_id}",wait_until="networkidle")
+                delete_property=page.get_by_role("button",name="Delete property review")
+                page.once("dialog",lambda dialog:dialog.dismiss())
+                delete_property.click()
+                assert page.evaluate("async id => (await fetch('/api/home-properties/'+id)).status===200",second_property_id)
+                page.once("dialog",lambda dialog:dialog.accept())
+                delete_property.click()
+                page.wait_for_url("**/homes-for-sale")
+                assert page.evaluate("async id => (await fetch('/api/home-properties/'+id)).status===404",second_property_id)
+                results.append("property deletion requires confirmation and removes the review")
                 results.append("manual watch alerts, property comment, editable due diligence, model match, costs, listing observations, and offer transitions")
                 results.append("separate resale comparison compares property facts without using model rankings")
 
