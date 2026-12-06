@@ -625,7 +625,7 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 .lot-map-viewport path{cursor:pointer;vector-effect:non-scaling-stroke}
 .lot-map-viewport path:not([fill-opacity]){fill-opacity:.82}
 .lot-map-viewport path:hover,.lot-map-viewport path:focus{stroke:#183d31!important;stroke-width:2.5!important;filter:brightness(1.12);outline:none}
-.lot-map-viewport path.selected{stroke:#173e30!important;stroke-width:3!important}
+.lot-map-viewport path.selected{stroke:#bd8a17!important;stroke-width:3.5!important;filter:drop-shadow(0 0 2px #fff)}
 .lot-map-detail{padding:16px;border:1px solid #d9ded6;border-radius:14px;background:#fbfaf3;align-self:start}
 .lot-map-detail h3{font:600 1.25rem Georgia,serif;color:#153a2f}
 .lot-map-detail p{margin:.4rem 0;color:#47584e}

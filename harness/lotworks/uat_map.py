@@ -110,8 +110,11 @@ def exercise(page, base, out, width, features, stub_tiles=True):
         search = component.get_by_role("searchbox")
         search.fill(address)
         search.press("Enter")
-        page.wait_for_timeout(250)  # allow the reduced map transform transition to settle
+        page.wait_for_timeout(360)  # allow the map transform transition to settle
         checks["address_selects_expected_lot"] = component.get_attribute("data-selected-lot") == lot_id
+        selected_path = component.locator(f'[data-lot-id="{lot_id}"]')
+        checks["selected_lot_drawn_above_neighbors"] = selected_path.evaluate("path=>path.parentElement===path.ownerSVGElement.lastElementChild")
+        checks["selected_lot_uses_visible_highlight"] = selected_path.evaluate("path=>getComputedStyle(path).stroke==='rgb(189, 138, 23)' && getComputedStyle(path).strokeWidth==='3.5px'")
         checks["selection_centers_and_zooms"] = float(viewport.get_attribute("data-view").split(":")[0]) >= 3
         checks["selection_center_delta"] = center_delta(lot_id)
         checks["selection_is_centered"] = (abs(checks["selection_center_delta"]["x"])<45
@@ -134,13 +137,18 @@ def exercise(page, base, out, width, features, stub_tiles=True):
         page.wait_for_timeout(360)
         checks["changing_lot_preserves_zoom"] = (component.get_attribute("data-selected-lot") == str(alternate["id"])
                                                    and float(viewport.get_attribute("data-view").split(":")[0]) == selected_zoom)
+        checks["new_selection_drawn_above_neighbors"] = component.locator(f'[data-lot-id="{alternate["id"]}"]').evaluate("path=>path.parentElement===path.ownerSVGElement.lastElementChild")
         alternate_delta = center_delta(str(alternate["id"]))
         checks["changed_lot_recenters_smoothly"] = abs(alternate_delta["x"]) < 45 and abs(alternate_delta["y"]) < 45
         search.fill(address)
         search.press("Enter")
         page.wait_for_timeout(360)
         path = component.locator(f'[data-lot-id="{lot_id}"]')
+        search.fill("")
         path.click(force=True)
+        page.wait_for_timeout(360)
+        viewport.scroll_into_view_if_needed()
+        page.screenshot(path=str(out/f"lots-{width}-selected.png"))
         search.fill(lot_id)
         search.press("Enter")
         checks["click_and_keyboard_selection"] = component.get_attribute("data-selected-lot") == lot_id
