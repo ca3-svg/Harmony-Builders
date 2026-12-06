@@ -24,6 +24,8 @@ git-ignored.
 
 The app now uses Exa for public-web Harmony listing discovery and page import. When a family member adds a candidate or a manual listing URL, Exa Contents retrieves structured address, MLS, price, status, property facts, description, and image links. The app fills blank fields, preserves family-entered values, and exposes disagreements for review. Page import is available for a user-provided public HTTPS URL without a domain allowlist.
 
+The browser UAT stubs the Exa network response so it can run offline and without consuming credits; it verifies app behavior, not the live provider's request validation. Run `python harness/exa_provider_smoke.py` with `EXA_API_KEY` and `EXA_SMOKE_LISTING_URL` set to check the actual Exa Contents request against one public listing URL. The smoke output never prints the API key or full listing URL. Current app code keeps each structured summary schema to ten fields or fewer and includes Exa's validation diagnostic when a provider rejects a schema.
+
 A licensed MLS feed remains a separate P5A integration and is still gated on the relevant account-level agreement, permitted fields, photo rules, and credentials. This feed gate does not block Exa search or Contents imports. Listing search and import require the app-side `EXA_API_KEY`; the one-shot Railway trigger uses the app endpoint and a separate job token. See `LISTING-DISCOVERY-DESIGN.md` for the import contract and verification plan.
 
 Review evidence includes a source fingerprint. `plan_gate.py` rejects stale

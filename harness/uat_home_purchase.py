@@ -180,7 +180,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 candidate_snapshot=json.loads(candidate_detail["listings"][0]["source_snapshot_json"])
                 assert candidate_snapshot["exa_import"]["fields"]["bedrooms"] == 4
                 assert candidate_snapshot["exa_import"]["photos"][0]["alt"] == "Front exterior"
-                results.append("candidate import retrieves address, MLS, price, status, house facts, description, features, and photos before approval")
+                results.append("mocked Exa response fills address, MLS, price, status, house facts, description, features, and photos before approval")
                 page.goto(base+"/homes-for-sale",wait_until="networkidle")
                 before_manual_failure=page.evaluate("async()=> (await (await fetch('/api/home-properties')).json()).properties.length")
                 page.get_by_role("button", name="Add a home").click()
@@ -354,7 +354,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 server.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 server.kill()
-        report = {"status": "pass" if not errors and results else "fail", "run_at": datetime.now(timezone.utc).isoformat(), "isolated_data_dir": True, "steps": results, "page_errors": errors, "screenshots": [p.name for p in OUT.glob("*.png")]}
+        report = {"status": "pass" if not errors and results else "fail", "run_at": datetime.now(timezone.utc).isoformat(), "isolated_data_dir": True, "exa_provider_mode": "mocked; run harness/exa_provider_smoke.py with credentials for live request validation", "steps": results, "page_errors": errors, "screenshots": [p.name for p in OUT.glob("*.png")]}
         (OUT / "uat-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(report, indent=2))
         return 0 if report["status"] == "pass" else 1

@@ -1,4 +1,5 @@
 """Tests for Exa-backed extraction of known property listing pages."""
+import io
 import json
 import unittest
 import exa_listing_import
@@ -25,20 +26,21 @@ class ExaListingImportTests(unittest.TestCase):
             def __enter__(self):return self
             def __exit__(self,*args):return False
             def read(self,_size):return json.dumps(payload).encode()
-        captured={}
+        captured=[]
         def opener(request,timeout):
-            captured["url"]=request.full_url
-            captured["header"]=request.get_header("X-api-key")
-            captured["payload"]=json.loads(request.data)
-            captured["timeout"]=timeout
+            captured.append({"url":request.full_url,"header":request.get_header("X-api-key"),"payload":json.loads(request.data),"timeout":timeout})
             return Response()
         result=exa_listing_import.fetch_listing("server-key",page_fields_url:="https://www.realtor.ca/real-estate/1234",opener=opener)
-        self.assertEqual(captured["url"],exa_listing_import.EXA_CONTENTS_URL)
-        self.assertEqual(captured["header"],"server-key")
-        self.assertEqual(captured["payload"]["urls"],[page_fields_url])
-        self.assertEqual(captured["payload"]["maxAgeHours"],0)
-        self.assertNotIn("includeDomains",captured["payload"])
-        self.assertEqual(captured["timeout"],40)
+        self.assertEqual(len(captured),len(exa_listing_import.SCHEMA_GROUPS))
+        self.assertTrue(all(item["url"]==exa_listing_import.EXA_CONTENTS_URL for item in captured))
+        self.assertTrue(all(item["header"]=="server-key" for item in captured))
+        self.assertTrue(all(item["payload"]["urls"]==[page_fields_url] for item in captured))
+        self.assertTrue(all(item["payload"]["maxAgeHours"]==0 for item in captured))
+        self.assertTrue(all(len(item["payload"]["summary"]["schema"]["properties"])<=10 for item in captured))
+        self.assertEqual(set().union(*(set(item["payload"]["summary"]["schema"]["properties"]) for item in captured)),set(exa_listing_import.SCHEMA["properties"]))
+        self.assertEqual(sum("extras" in item["payload"] for item in captured),1)
+        self.assertTrue(all("includeDomains" not in item["payload"] for item in captured))
+        self.assertTrue(all(item["timeout"]==40 for item in captured))
         self.assertEqual(result["fields"]["address_line"],"123 Example Rise")
         self.assertEqual(result["fields"]["asking_price"],725000)
         self.assertEqual(result["fields"]["market_status"],"listed")
@@ -54,6 +56,17 @@ class ExaListingImportTests(unittest.TestCase):
             exa_listing_import.fetch_listing("secret-key","https://example.com/listing",opener=opener)
         self.assertNotIn("secret-key",str(exc.exception))
         self.assertNotIn("secret provider detail",str(exc.exception))
+
+    def test_schema_rejection_includes_safe_exa_diagnostic(self):
+        import urllib.error
+        def opener(_request,timeout):
+            raise urllib.error.HTTPError("https://api.exa.ai/contents",400,"bad request",{},io.BytesIO(b'{"requestId":"req-123","tag":"INVALID_JSON_SCHEMA","error":"schema exceeds output limit"}'))
+        with self.assertRaises(exa_listing_import.ExaImportError) as exc:
+            exa_listing_import.fetch_listing("server-key","https://example.com/listing",opener=opener)
+        self.assertIn("INVALID_JSON_SCHEMA",str(exc.exception))
+        self.assertIn("schema exceeds output limit",str(exc.exception))
+        self.assertIn("req-123",str(exc.exception))
+        self.assertNotIn("server-key",str(exc.exception))
 
 
 if __name__=="__main__":
