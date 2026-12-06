@@ -147,11 +147,11 @@ If no agent command is supplied, the harness never mutates code and performs one
 
 The harness stores raw command output and derived scores separately so summaries never replace the original evidence.
 
-## Homepage visual design gate
+## Munzil Overview dashboard visual gate
 
-The information-architecture harness does not measure resemblance to the homepage mockup. Use the separate visual plan and independent screenshot gate for presentation work:
+The information-architecture harness does not measure dashboard composition. Use the separate Overview plan and independent screenshot gate for presentation work:
 
-- [`HOMEPAGE-DESIGN-PLAN.md`](../HOMEPAGE-DESIGN-PLAN.md) defines the visual hierarchy, responsive targets, design tokens, and implementation sequence.
+- [`HOMEPAGE-DESIGN-PLAN.md`](../HOMEPAGE-DESIGN-PLAN.md) defines the Overview dashboard hierarchy, data contract, responsive targets, and acceptance criteria.
 - [`DESIGN-WORKFLOW.md`](DESIGN-WORKFLOW.md) defines capture, independent review, and iteration responsibilities.
 - [`design-rubric.json`](design-rubric.json) sets the scored criteria and hard accessibility/responsive checks.
 
@@ -159,7 +159,7 @@ The visual gate requires screenshots at 1280×800 and 390×844, fingerprints the
 
 ```bash
 python harness/design_gate.py --fingerprint
-python harness/design_gate.py --manifest .harness/design-review.json
+python harness/design_gate.py --manifest /tmp/munzil-overview-dashboard-review.json
 ```
 
 ## Model description research gate

@@ -5,39 +5,75 @@
     "name": "",
     "independent": false
   },
+  "capture_route": "/",
   "screenshots": {
-    "desktop": {"path": ".harness/design-evidence/desktop.png", "sha256": ""},
-    "mobile": {"path": ".harness/design-evidence/mobile.png", "sha256": ""}
+    "desktop": {
+      "path": ".harness/design-evidence/overview-dashboard-desktop.png",
+      "sha256": ""
+    },
+    "mobile": {
+      "path": ".harness/design-evidence/overview-dashboard-mobile.png",
+      "sha256": ""
+    }
   },
   "scores": {
     "composition": 0,
-    "navigation_and_hero": 0,
-    "destination_cards": 0,
-    "results_and_inspector": 0,
+    "brand_and_search": 0,
+    "primary_paths": 0,
+    "live_summary": 0,
+    "attention_and_recent_updates": 0,
     "design_system": 0,
     "responsive_behavior": 0,
     "accessibility": 0
   },
   "hard_checks": {
-    "reference_mockup_compared": true,
-    "desktop_screenshot_matches_reviewed_commit": false,
-    "mobile_screenshot_matches_reviewed_commit": false,
+    "overview_dashboard_requirements_reviewed": false,
+    "desktop_screenshot_matches_reviewed_source": false,
+    "mobile_screenshot_matches_reviewed_source": false,
     "reviewer_is_independent_of_implementation": false,
     "no_horizontal_overflow_at_mobile_target": false,
     "keyboard_focus_visible": false,
     "wcag_aa_contrast_checked": false,
     "200_percent_zoom_checked": false,
     "reduced_motion_checked": false,
-    "live_database_content_and_actions_preserved": false
+    "live_database_content_and_actions_preserved": false,
+    "candidate_links_are_not_mislabeled_as_confirmed_listings": false,
+    "build_and_resale_ratings_remain_separate": false,
+    "unavailable_data_is_not_rendered_as_zero": false
   },
   "blockers": [],
   "findings": [
-    {"dimension": "composition", "evidence": ""},
-    {"dimension": "navigation_and_hero", "evidence": ""},
-    {"dimension": "destination_cards", "evidence": ""},
-    {"dimension": "results_and_inspector", "evidence": ""},
-    {"dimension": "design_system", "evidence": ""},
-    {"dimension": "responsive_behavior", "evidence": ""},
-    {"dimension": "accessibility", "evidence": ""}
+    {
+      "dimension": "composition",
+      "evidence": ""
+    },
+    {
+      "dimension": "brand_and_search",
+      "evidence": ""
+    },
+    {
+      "dimension": "primary_paths",
+      "evidence": ""
+    },
+    {
+      "dimension": "live_summary",
+      "evidence": ""
+    },
+    {
+      "dimension": "attention_and_recent_updates",
+      "evidence": ""
+    },
+    {
+      "dimension": "design_system",
+      "evidence": ""
+    },
+    {
+      "dimension": "responsive_behavior",
+      "evidence": ""
+    },
+    {
+      "dimension": "accessibility",
+      "evidence": ""
+    }
   ]
 }

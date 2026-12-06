@@ -32,6 +32,16 @@
       "hard": true
     },
     {
+      "name": "homepage-js-syntax",
+      "command": "node --check static/homepage.js",
+      "hard": true
+    },
+    {
+      "name": "home-purchase-js-syntax",
+      "command": "node --check static/home_purchase.js",
+      "hard": true
+    },
+    {
       "name": "schedule-acceptance-gate",
       "command": "python harness/schedule_gate.py",
       "hard": true
@@ -82,6 +92,43 @@
       "path": "templates/index.html",
       "contains": [
         "details"
+      ]
+    },
+    {
+      "name": "overview-dashboard-markup",
+      "path": "templates/index.html",
+      "contains": [
+        "id=\"overview-dashboard\"",
+        "dashboard-metrics",
+        "dashboard-attention",
+        "dashboard-recent"
+      ]
+    },
+    {
+      "name": "live-dashboard-data",
+      "path": "static/home_purchase.js",
+      "contains": [
+        "renderMunzilDashboard",
+        "/api/home-properties",
+        "/api/build-projects",
+        "/api/listing-candidates",
+        "/api/listing-notifications"
+      ]
+    },
+    {
+      "name": "overview-dashboard-routing",
+      "path": "static/app.js",
+      "contains": [
+        "overview-dashboard",
+        "renderMunzilDashboard"
+      ]
+    },
+    {
+      "name": "complete-unreviewed-link-count",
+      "path": "app.py",
+      "contains": [
+        "total_count=total",
+        "COUNT(DISTINCT x.id)"
       ]
     }
   ],

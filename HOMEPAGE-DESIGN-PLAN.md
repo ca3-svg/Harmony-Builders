@@ -1,63 +1,51 @@
-# Harmony homepage visual-fidelity plan
+# Munzil Homebook overview dashboard plan
 
 ## Goal
 
-Bring the homepage closer to the supplied Harmony Property mockup. This is a visual-design pass: retain the live catalogue and existing actions, while treating the reference as the authority for composition, hierarchy, and styling. Data names, result counts, prices, and photos may differ from the mockup because the page uses the database.
+Make the Overview route a calm, useful dashboard for the Munzil household. It should answer three questions at a glance: which path should I take, what needs attention, and what changed recently? Keep the live database and all existing routes and actions. The dashboard must not imply that a discovered listing link is a verified active listing, or combine model and resale ratings into one score.
 
-## Reference hierarchy
+## Overview hierarchy
 
-1. **Evergreen navigation bar** — compact brand and short descriptor at left; Explore highlighted in gold; Builders, Models, Favorites, Compare, and account navigation aligned in one row with one consistent icon style.
-2. **Editorial hero** — warm paper background, calm home-and-landscape atmosphere, centered family-focused headline, concise supporting copy, and a prominent global search field.
-3. **Four destination cards** — Builders, Models, Purchase quotes, and Actual addresses. Use matching outline icons, concise descriptions, aligned arrows, and a restrained sage surface.
-4. **Research workspace** — three aligned columns: filters, model results, selected-model inspector. The selected home and primary facts should be understandable without opening another screen.
-5. **Evidence and decision actions** — the inspector leads with a large exterior, model identity and score, then key facts, confidence-grouped evidence, and two clear actions. Detailed evidence remains expandable.
+1. **Munzil Homebook navigation** — compact evergreen brand lockup, short family tagline, predictable route navigation, visible focus.
+2. **Editorial welcome and global search** — warm paper surface, household-specific headline, concise explanation, prominent search.
+3. **Two primary paths** — Build a new home and Review homes for sale remain the main actions.
+4. **Research snapshot** — four clickable counts based on live records: saved models, homes under review, unreviewed listing links, and active build projects. A failed source must read Unavailable rather than zero.
+5. **Needs attention** — only current actionable items: candidate links requiring source review, homes still in Inbox, and unread property updates. Candidate links are explicitly identified as unverified search leads. Show the most recent discovery check when available.
+6. **Recent updates** — up to four recently edited model preferences, home reviews, or build projects, with the actual update date. Do not label this as recently viewed.
+7. **Secondary destinations** — builders, home models, and Munzil favorites remain available without competing with the two main paths.
 
-## Visual decisions
+## Data contract
 
-- Use the existing local serif and sans-serif stacks. Do not add external font, image, or JavaScript dependencies for decoration.
-- Define homepage tokens for evergreen, paper, sage, gold, ink, muted text, spacing, radii, and shadows. Use an 8px spacing rhythm and one medium radius family consistently.
-- Keep evergreen concentrated in navigation and selected/primary controls. Use gold for active navigation, focus, and decision emphasis. Keep body copy on paper or white surfaces.
-- Replace text-symbol icons with a consistent inline SVG icon set or existing local assets. Preserve accessible names for icon-only controls.
-- Use a locally available, appropriately licensed exterior/landscape image for the hero atmosphere if one exists. Keep essential text on the paper surface, not over complex artwork. If no suitable local image exists, keep the background treatment quiet and CSS-only.
-- Use soft shadows only to separate the workspace cards from the paper surface. Avoid adding decoration that competes with the home imagery or evidence.
+- Saved models are distinct model IDs with a saved favorite preference.
+- Homes under review exclude terminal purchased, declined, and archived stages.
+- Active build projects exclude complete, paused, and declined stages.
+- Unreviewed listing links come from the candidate endpoint. Counts are leads, not verified listings or confirmed new-listing events.
+- Recent updates use each source record's `updated_at` timestamp. The dashboard does not invent a last-viewed history.
+- If one endpoint fails, preserve the other dashboard values and label that source unavailable. Do not convert partial failures into zero counts.
+- Model scores and resale property ratings remain separate.
 
-## Layout targets
+## Responsive behavior
 
-At **1280 × 800**:
+At **1280 × 800**, keep the navigation compact; center the hero and search; place the two primary paths together; use four clear summary cards; and align Needs attention and Recent updates in two readable panels.
 
-- Keep the navigation to one compact row.
-- Center the hero content and search; show the four destination cards as one row.
-- Give the three-column workspace enough room to read: approximately 300px for filters, 490px for results, and 450px for the inspector, with flexible adjustment for the real viewport.
-- Keep the model list independently scrollable only when its content exceeds the viewport; do not clip the selected home or filter controls.
-- Model cards should consistently align an exterior thumbnail, name and builder, compact facts, favorite affordance, and priority score.
-- The inspector should align the exterior image, score, concise facts, confidence groups, and actions as in the reference.
+At **390 × 844**, avoid horizontal scrolling. Keep search usable, stack the two paths, arrange summary cards in a readable two-column grid, and stack the attention and recent-update panels. Preserve keyboard focus and readable status labels.
 
-At **390 × 844**:
+The detailed model explorer remains on `/models` with its existing adaptive desktop workspace and mobile drill-down behavior. This dashboard change does not replace or duplicate that workflow.
 
-- Preserve a readable hero and usable search field without horizontal scrolling.
-- Let destination cards wrap to two columns.
-- Collapse the workspace to drill-down: filters/results first, then selected-model detail with a clear back action. Keep the selected model and its actions easy to find.
-- Keep keyboard focus, controls, and text usable at 200% zoom; do not rely on color alone for saved or evidence status.
+## Visual and accessibility rules
 
-## Implementation sequence
-
-1. Capture the current homepage at the two target viewports and record the current commit as the visual baseline.
-2. Consolidate homepage tokens and remove conflicting one-off styling before tuning individual components.
-3. Rebuild the navigation and hero composition to match the reference hierarchy.
-4. Refine destination cards and the three-column workspace proportions.
-5. Refine model cards and the selected-model inspector, including favorite affordance and confidence-grouped evidence presentation.
-6. Rework responsive transitions and visual states: selected, saved, empty, unknown, loading, and unavailable.
-7. Capture screenshots at both target sizes, run the design gate, and request an independent visual review against the mockup. Repeat only on specifically failed criteria.
+- Use the existing local serif/sans-serif stacks, evergreen, paper, sage, gold, spacing, radius, and shadow tokens.
+- Keep one clear primary action per panel. Make the full summary card clickable with a visible keyboard focus state.
+- Convey attention status through text and shape as well as color. Use explicit loading, unavailable, and empty states.
+- Keep text on solid paper/card surfaces, meet WCAG 2.2 AA contrast, support keyboard navigation and 200% zoom, and respect reduced-motion preferences.
+- Do not add dependencies or remote decorative assets.
 
 ## Completion criteria
 
-- The live database still supplies model, builder, address, quote, score, evidence, and favorite state.
-- At desktop, the page follows the mockup’s navigation → hero/search → destination cards → three-column workspace hierarchy.
-- At mobile, the hierarchy remains clear and usable without horizontal overflow.
-- Homepage styles use the declared design tokens; icons, radii, spacing, and evidence status styling are consistent.
-- Independent review scores at least 85/100, no dimension scores below 70, all hard checks pass, and screenshot evidence is tied to the reviewed commit.
-- Functional or data changes outside what is necessary for the visual presentation are excluded from this design pass.
-
-## Deliberate exclusions
-
-This plan does not change the app’s information architecture, filtering rules, sorting rules, data model, evidence semantics, authentication, or deployment setup. It does not require sample data to match the mockup.
+- Counts and recent updates are populated from the live app APIs and catalogue preferences.
+- Every count links to its relevant workflow; attention items link to the action needed.
+- Candidate links are clearly distinguished from verified active listings, including their last-check time when available.
+- API failures are explicit and never displayed as a misleading zero.
+- Build and resale stages/ratings remain independent.
+- Desktop and 390px captures are reviewed against this plan; no horizontal overflow, missing focus, or unreadable content remains.
+- The independent visual design gate scores at least 85/100, no dimension below 70, and every hard check passes.

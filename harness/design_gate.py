@@ -16,9 +16,13 @@ SOURCE_FILES = [
     "templates/index.html",
     "templates/home_filters.html",
     "templates/workspace_header.html",
+    "static/app.js",
+    "app.py",
+    "static/home_purchase.js",
     "static/homepage.css",
     "static/homepage.js",
     "static/style.css",
+    "static/munzil-homebook-mark.svg",
 ]
 
 

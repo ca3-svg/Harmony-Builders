@@ -106,8 +106,10 @@ class ListingDiscoveryApiTests(unittest.TestCase):
         self.assertEqual(first.json["new_count"], 1)
         self.assertEqual(second.json["new_count"], 0)
         self.assertEqual(search.call_count, 2)
-        candidates = self.client.get("/api/listing-candidates").json["candidates"]
+        candidate_response = self.client.get("/api/listing-candidates").json
+        candidates = candidate_response["candidates"]
         self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidate_response["total_count"], 1)
         candidate_id = candidates[0]["id"]
         imported = self.client.post(f"/api/listing-candidates/{candidate_id}/import", json={}, headers={"X-CSRF-Token": self.csrf})
         self.assertEqual(imported.status_code, 201, imported.data)
@@ -115,6 +117,7 @@ class ListingDiscoveryApiTests(unittest.TestCase):
         replay = self.client.post(f"/api/listing-candidates/{candidate_id}/import", json={}, headers={"X-CSRF-Token": self.csrf})
         self.assertEqual(replay.status_code, 200)
         self.assertEqual(replay.json["property"]["id"], imported.json["property"]["id"])
+        self.assertEqual(self.client.get("/api/listing-candidates").json["total_count"], 0)
         with self.db() as conn:
             row = conn.execute("SELECT source_url,first_found_at,review_state FROM listing_candidates WHERE id=?", (candidate_id,)).fetchone()
             self.assertEqual(row["review_state"], "imported")
@@ -132,7 +135,9 @@ class ListingDiscoveryApiTests(unittest.TestCase):
         with patch("app.listing_discovery.search", side_effect=listing_discovery.DiscoveryError("Exa rate limit reached; retry later")):
             failed = self.client.post("/api/listing-discovery/run", json={}, headers={"X-CSRF-Token": self.csrf})
         self.assertEqual(failed.status_code, 502)
-        self.assertEqual(len(self.client.get("/api/listing-candidates").json["candidates"]), 1)
+        candidates = self.client.get("/api/listing-candidates").json
+        self.assertEqual(len(candidates["candidates"]), 1)
+        self.assertEqual(candidates["total_count"], 1)
         status = self.client.get("/api/listing-discovery/status").json
         self.assertTrue(status["last_success_at"])
         self.assertIn("rate limit", status["last_error"])

@@ -107,7 +107,9 @@ function changeView(view) {
  document.body.classList.toggle("overview-active", overview);
  document.querySelectorAll("main > section").forEach(section => section.hidden = section.id !== activeSection);
  if ($("overview-intro")) $("overview-intro").hidden = !overview;
+ if ($("overview-dashboard")) $("overview-dashboard").hidden = !overview;
  if ($("model-explorer")) $("model-explorer").hidden = !modelWorkspace;
+ if (overview && window.renderMunzilDashboard) window.renderMunzilDashboard(data);
  if (modelWorkspace) renderHome();
  if (view === "compare") renderCompare();
  if (view === "compare" && window.renderPurchaseView) window.renderPurchaseView("compare");

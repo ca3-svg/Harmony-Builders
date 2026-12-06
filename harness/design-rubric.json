@@ -1,6 +1,6 @@
 {
-  "name": "Harmony homepage visual fidelity",
-  "reference": "User-provided Harmony Property homepage mockup",
+  "name": "Munzil Homebook overview dashboard",
+  "reference": "Action-first Overview requirements in HOMEPAGE-DESIGN-PLAN.md",
   "viewports": [
     {"id": "desktop", "width": 1280, "height": 800},
     {"id": "mobile", "width": 390, "height": 844}
@@ -10,77 +10,84 @@
   "dimensions": [
     {
       "id": "composition",
-      "weight": 25,
-      "checks": [
-        "The navigation, centered hero/search, destination cards, and three-column workspace appear in the reference order.",
-        "The workspace column proportions feel balanced at 1280px; the filter column is not cramped.",
-        "The hero and content surfaces retain clear separation without hiding essential text over artwork."
-      ]
-    },
-    {
-      "id": "navigation_and_hero",
-      "weight": 15,
-      "checks": [
-        "Brand, tagline, nav labels, icon style, and active Explore treatment form one compact header.",
-        "The headline is centered and expressive, the supporting copy is concise, and search is prominent.",
-        "The background atmosphere has restrained warmth and does not compete with content."
-      ]
-    },
-    {
-      "id": "destination_cards",
-      "weight": 10,
-      "checks": [
-        "The four destination cards align as a coherent row on desktop and a usable two-column grid on mobile.",
-        "Icons share one visual language; titles, descriptions, and arrows align consistently."
-      ]
-    },
-    {
-      "id": "results_and_inspector",
       "weight": 20,
       "checks": [
-        "Model cards have consistent image size, model/builder hierarchy, facts, favorite affordance, and priority treatment.",
-        "The selected-model panel gives the exterior image and identity clear priority.",
-        "Key facts, confidence-grouped evidence, and decision actions are easy to scan."
+        "At desktop, navigation, hero/search, two primary paths, summary cards, and dashboard panels appear in a clear order.",
+        "The page fills the available space with useful orientation while retaining calm whitespace.",
+        "The dashboard is a distinct Overview route and does not duplicate the detailed model explorer."
+      ]
+    },
+    {
+      "id": "brand_and_search",
+      "weight": 10,
+      "checks": [
+        "Munzil Homebook brand, tagline, and household-specific welcome copy are consistent.",
+        "Global search is prominent, readable, and works with keyboard focus."
+      ]
+    },
+    {
+      "id": "primary_paths",
+      "weight": 10,
+      "checks": [
+        "Build new and homes-for-sale actions are easy to distinguish and navigate.",
+        "Secondary destinations remain available without competing with the primary paths."
+      ]
+    },
+    {
+      "id": "live_summary",
+      "weight": 20,
+      "checks": [
+        "Saved models, homes under review, candidate links, and build projects are sourced from current app data.",
+        "Each summary card opens the relevant workflow and has a clear definition.",
+        "Unavailable data is not presented as a zero count."
+      ]
+    },
+    {
+      "id": "attention_and_recent_updates",
+      "weight": 20,
+      "checks": [
+        "Needs attention contains real actionable items and offers a useful empty state.",
+        "Discovered candidate links are explicitly unverified, with last source-check time when available.",
+        "Recent updates use actual saved-change timestamps and do not claim to be last viewed."
       ]
     },
     {
       "id": "design_system",
       "weight": 10,
       "checks": [
-        "Evergreen, paper, sage, gold, typography, spacing, radii, and shadow tokens are used consistently.",
-        "The visual system feels editorial and calm rather than like a generic dashboard.",
-        "Repeated controls and cards look like members of the same component family."
+        "Evergreen, paper, sage, gold, typography, spacing, radii, and shadows remain consistent.",
+        "Cards, links, status labels, and empty states form a coherent family of components."
       ]
     },
     {
       "id": "responsive_behavior",
-      "weight": 10,
+      "weight": 5,
       "checks": [
-        "390px layout has no horizontal overflow and preserves a readable search and content hierarchy.",
-        "Workspace changes to clear mobile drill-down with an obvious return path.",
-        "Card content, scores, controls, and evidence remain legible at the target width."
+        "390px layout has no horizontal overflow; metrics use a readable grid and panels stack clearly."
       ]
     },
     {
       "id": "accessibility",
-      "weight": 10,
+      "weight": 5,
       "checks": [
-        "Keyboard focus is visible on navigation, controls, favorites, and card selection.",
-        "Text and status indicators remain understandable without color alone and meet AA contrast.",
+        "Keyboard focus is visible; text and status remain understandable without color alone.",
         "200% zoom, keyboard-only use, and reduced-motion preferences remain usable."
       ]
     }
   ],
   "hard_checks": [
-    "reference_mockup_compared",
-    "desktop_screenshot_matches_reviewed_commit",
-    "mobile_screenshot_matches_reviewed_commit",
+    "overview_dashboard_requirements_reviewed",
+    "desktop_screenshot_matches_reviewed_source",
+    "mobile_screenshot_matches_reviewed_source",
     "reviewer_is_independent_of_implementation",
     "no_horizontal_overflow_at_mobile_target",
     "keyboard_focus_visible",
     "wcag_aa_contrast_checked",
     "200_percent_zoom_checked",
     "reduced_motion_checked",
-    "live_database_content_and_actions_preserved"
+    "live_database_content_and_actions_preserved",
+    "candidate_links_are_not_mislabeled_as_confirmed_listings",
+    "build_and_resale_ratings_remain_separate",
+    "unavailable_data_is_not_rendered_as_zero"
   ]
 }

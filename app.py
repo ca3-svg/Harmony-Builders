@@ -908,8 +908,9 @@ def create_app(config=None):
     def list_listing_candidates_api():
         with db() as c:
             rows=c.execute("SELECT x.id,x.source_url,x.source_domain,x.first_found_at,x.last_found_at,x.review_state,x.property_id,n.id AS notification_id,n.created_at AS notified_at,n.read_at,n.dismissed_at FROM listing_candidates x LEFT JOIN listing_candidate_notifications n ON n.candidate_id=x.id WHERE x.review_state='unverified' AND COALESCE(n.dismissed_at,'')='' ORDER BY x.first_found_at DESC LIMIT 50")
+            total=c.execute("SELECT COUNT(DISTINCT x.id) FROM listing_candidates x LEFT JOIN listing_candidate_notifications n ON n.candidate_id=x.id WHERE x.review_state='unverified' AND COALESCE(n.dismissed_at,'')=''").fetchone()[0]
             last=c.execute("SELECT run_id,status,started_at,completed_at,result_count,new_count,error_message FROM listing_discovery_runs ORDER BY started_at DESC LIMIT 1").fetchone()
-            return jsonify(candidates=[dict(r) for r in rows],last_run=dict(last) if last else None)
+            return jsonify(candidates=[dict(r) for r in rows],total_count=total,last_run=dict(last) if last else None)
     @app.put("/api/listing-candidates/<candidate_id>")
     def update_listing_candidate_api(candidate_id):
         action=(request.get_json(silent=True) or {}).get("action")
