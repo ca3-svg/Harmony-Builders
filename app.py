@@ -711,6 +711,13 @@ def create_app(config=None):
         result["attachments"]=[dict(x,url="/media/"+x["asset_sha"],is_image=x["mime"].startswith("image/")) for x in c.execute("SELECT id,asset_sha,name,mime,size,created_at FROM comment_attachments WHERE comment_id=? ORDER BY id",(row["id"],))]
         result["contacts"]=[dict(x) for x in c.execute("SELECT p.id,p.name,p.organization,p.role,p.phone,p.email FROM comment_contacts cc JOIN contacts p ON p.id=cc.contact_id WHERE cc.comment_id=? ORDER BY p.name COLLATE NOCASE",(row["id"],))]
         return result
+    def prune_unreferenced_assets(c):
+        c.execute("""DELETE FROM assets WHERE
+            NOT EXISTS (SELECT 1 FROM catalogue_assets a WHERE a.asset_sha=assets.sha) AND
+            NOT EXISTS (SELECT 1 FROM comment_attachments a WHERE a.asset_sha=assets.sha) AND
+            NOT EXISTS (SELECT 1 FROM r_document d WHERE d.asset_sha=assets.sha) AND
+            NOT EXISTS (SELECT 1 FROM r_user_document d WHERE d.asset_sha=assets.sha) AND
+            NOT EXISTS (SELECT 1 FROM r_media_cache m WHERE m.sha=assets.sha)""")
     def contact_payload(c,row):
         result=dict(row)
         result["links"]=[dict(x) for x in c.execute("SELECT category,label,url FROM contact_links WHERE contact_id=? ORDER BY id",(row["id"],))]
@@ -1194,7 +1201,7 @@ def create_app(config=None):
                 c.execute("DELETE FROM home_purchase_evidence WHERE entity_type=? AND entity_id=?",(entity_type,entity_id))
                 c.execute("DELETE FROM purchase_contact_links WHERE entity_type=? AND entity_id=?",(entity_type,entity_id))
             c.execute("DELETE FROM home_properties WHERE id=?",(property_id,))
-            c.execute("DELETE FROM assets WHERE sha NOT IN (SELECT asset_sha FROM catalogue_assets) AND sha NOT IN (SELECT asset_sha FROM comment_attachments) AND sha NOT IN (SELECT asset_sha FROM r_document WHERE asset_sha IS NOT NULL) AND sha NOT IN (SELECT asset_sha FROM r_user_document WHERE asset_sha IS NOT NULL)")
+            prune_unreferenced_assets(c)
         return jsonify(ok=True,deleted_property_id=property_id)
     @app.post("/api/home-properties/<property_id>/exa-import")
     def exa_import_home_property(property_id):
@@ -1364,7 +1371,7 @@ def create_app(config=None):
             c.execute("DELETE FROM home_purchase_evidence WHERE entity_type='listing' AND entity_id=?",(campaign_id,))
             c.execute("DELETE FROM purchase_contact_links WHERE entity_type='listing' AND entity_id=?",(campaign_id,))
             c.execute("DELETE FROM listing_campaigns WHERE id=?",(campaign_id,))
-            c.execute("DELETE FROM assets WHERE sha NOT IN (SELECT asset_sha FROM catalogue_assets) AND sha NOT IN (SELECT asset_sha FROM comment_attachments) AND sha NOT IN (SELECT asset_sha FROM r_document WHERE asset_sha IS NOT NULL) AND sha NOT IN (SELECT asset_sha FROM r_user_document WHERE asset_sha IS NOT NULL)")
+            prune_unreferenced_assets(c)
         return jsonify(ok=True,deleted_listing_id=campaign_id)
     @app.route("/api/home-properties/<property_id>/offers",methods=["GET","POST"])
     def property_offers(property_id):
@@ -1601,7 +1608,7 @@ def create_app(config=None):
             c.execute("DELETE FROM comments WHERE entity_type='contact' AND entity_id=?",(contact_id,))
             result=c.execute("DELETE FROM contacts WHERE id=?",(contact_id,))
             if not result.rowcount:return jsonify(error="Contact not found"),404
-            c.execute("DELETE FROM assets WHERE sha NOT IN (SELECT asset_sha FROM catalogue_assets) AND sha NOT IN (SELECT asset_sha FROM comment_attachments) AND sha NOT IN (SELECT asset_sha FROM r_document WHERE asset_sha IS NOT NULL) AND sha NOT IN (SELECT asset_sha FROM r_user_document WHERE asset_sha IS NOT NULL)")
+            prune_unreferenced_assets(c)
         return jsonify(ok=True)
     @app.get("/api/catalogue")
     def get_catalogue():

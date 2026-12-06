@@ -296,9 +296,15 @@ class HomePurchaseSchemaTests(unittest.TestCase):
         campaign=prop["listings"][0]
         contact=self.client.post("/api/contacts",json={"name":"Persistent Agent","entities":[{"entity_type":"home_property","entity_id":prop["id"]}]},headers=headers)
         self.assertEqual(contact.status_code,201,contact.data)
-        self.assertEqual(self.client.post("/api/comments",data={"entity_type":"home_property","entity_id":prop["id"],"body":"Property-specific note"},headers=headers).status_code,201)
+        comment=self.client.post("/api/comments",data={"entity_type":"home_property","entity_id":prop["id"],"body":"Property-specific note"},headers=headers)
+        self.assertEqual(comment.status_code,201)
         self.assertEqual(self.client.post("/api/home-purchase-evidence",json={"entity_type":"home_property","entity_id":prop["id"],"title":"Property evidence"},headers=headers).status_code,201)
         with self.connect() as conn:
+            orphan_sha="b"*64;cached_sha="c"*64
+            conn.execute("INSERT INTO assets(sha,name,data) VALUES(?,?,?)",(orphan_sha,"property-note.png",b"attachment"))
+            conn.execute("INSERT INTO comment_attachments(comment_id,asset_sha,name,mime,size,created_at) VALUES(?,?,?,?,?,?)",(comment.json["comment"]["id"],orphan_sha,"property-note.png","image/png",10,"t0"))
+            conn.execute("INSERT INTO assets(sha,name,data) VALUES(?,?,?)",(cached_sha,"shared-model-photo.jpg",b"cached"))
+            conn.execute("INSERT INTO r_media_cache(url,sha,status,updated_at) VALUES(?,?,?,?)",("https://images.example.test/shared-model-photo.jpg",cached_sha,"stored","t0"))
             conn.execute("INSERT INTO listing_discovery_runs(run_id,status,started_at) VALUES('run-delete','succeeded','t0')")
             conn.execute("INSERT INTO listing_candidates(id,url_hash,source_url,source_domain,first_found_at,last_found_at,first_run_id,last_run_id,review_state,property_id,created_at,updated_at) VALUES('candidate-delete','hash-delete','https://example.com/listing','example.com','t0','t0','run-delete','run-delete','imported',?,'t0','t0')",(prop["id"],))
         response=self.client.delete(f"/api/home-properties/{prop['id']}",headers=headers)
@@ -309,6 +315,8 @@ class HomePurchaseSchemaTests(unittest.TestCase):
         with self.connect() as conn:
             self.assertIsNotNone(conn.execute("SELECT 1 FROM contacts WHERE id=?",(contact.json["contact"]["id"],)).fetchone())
             self.assertEqual(conn.execute("SELECT property_id FROM listing_candidates WHERE id='candidate-delete'").fetchone()[0],None)
+            self.assertIsNone(conn.execute("SELECT 1 FROM assets WHERE sha=?",(orphan_sha,)).fetchone())
+            self.assertIsNotNone(conn.execute("SELECT 1 FROM assets WHERE sha=?",(cached_sha,)).fetchone())
             for table in ("property_reviews","listing_campaigns","listing_observations","listing_events","purchase_contact_links","home_purchase_evidence"):
                 self.assertEqual(conn.execute(f"SELECT COUNT(*) FROM {table} WHERE "+("entity_id=?" if table in ("purchase_contact_links","home_purchase_evidence") else "1=1"),(prop["id"],) if table in ("purchase_contact_links","home_purchase_evidence") else ()).fetchone()[0],0,table)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM comments WHERE entity_type='home_property' AND entity_id=?",(prop["id"],)).fetchone()[0],0)
