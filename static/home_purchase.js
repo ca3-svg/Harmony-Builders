@@ -223,7 +223,7 @@
       const alertSummary=$("listing-alerts")?.querySelector("summary .muted");if(alertSummary)alertSummary.textContent=discovery.configured?`${candidateData.candidates.length} new link${candidateData.candidates.length===1?"":"s"} · Exa web search` :"Manual links · add a public URL to retrieve its details with Exa";
       const discoveryPanel=node("section",undefined,"build-project-card");
       discoveryPanel.append(node("h3","Harmony listing discovery"));
-      const mode=node("p",discovery.configured?`Approved sources: ${discovery.allowed_domains.join(", ")}`:discovery.reason,"muted");discoveryPanel.append(mode);
+      const mode=node("p",discovery.reason||"Exa searches the public web for Harmony listings and retrieves page details when a link is added.","muted");discoveryPanel.append(mode);
       if(discovery.last_success_at)discoveryPanel.append(node("p",`Last successful check: ${new Date(discovery.last_success_at).toLocaleString()}. Search results are candidate links, not confirmed active listings.`,"muted"));
       if(discovery.last_error)discoveryPanel.append(node("p",`Last check issue: ${discovery.last_error}`,"error-message"));
       const run=node("button","Find new listings","btn btn-primary");run.type="button";run.disabled=!discovery.configured;run.title=discovery.configured?"Search the web for Harmony listings with Exa":"Configure the app's Exa API key to search and retrieve listing details";

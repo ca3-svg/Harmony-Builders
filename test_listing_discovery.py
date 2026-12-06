@@ -97,6 +97,15 @@ class ListingDiscoveryApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json["status"], "blocked")
 
+    def test_discovery_status_contract_uses_reason_without_domain_allowlist(self):
+        self.login()
+        self.app.config["EXA_API_KEY"] = "test-only"
+        response = self.client.get("/api/listing-discovery/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json["configured"])
+        self.assertIn("Exa searches the public web", response.json["reason"])
+        self.assertNotIn("allowed_domains", response.json)
+
     def test_run_dedup_notification_and_user_confirmed_import(self):
         self.csrf = self.login()
         self.app.config.update({"EXA_API_KEY": "test-only", "LISTING_DISCOVERY_ALLOWED_DOMAINS": "broker.example", "LISTING_DISCOVERY_AUTHORIZATION_REF": "permission-record-1"})
