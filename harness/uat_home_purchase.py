@@ -92,8 +92,11 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert focus_visible,focus_path
                 more=page.locator(".workspace-more summary");more.focus();page.keyboard.press("Enter")
                 assert page.locator(".workspace-more").evaluate("e=>e.open")
-                page.locator(".workspace-more-links").get_by_role("link",name="Builders",exact=True).wait_for()
-                results.append("keyboard reaches both journey cards and More; visible focus and expandable nav verified")
+                more_builder=page.locator(".workspace-more-links").get_by_role("link",name="Builders",exact=True)
+                more_builder.wait_for()
+                assert more_builder.locator("svg.workspace-icon").count()==1
+                assert page.get_by_role("button",name="Search",exact=True).locator("svg.workspace-icon").count()==1
+                results.append("keyboard reaches both journey cards and More; nav and search icons preserve accessible labels")
                 page.set_viewport_size({"width":390,"height":844})
                 page.goto(base+"/",wait_until="networkidle");page.wait_for_selector(".journey-cards a")
                 mobile_overview=page.evaluate("({viewport:innerWidth,scroll:document.documentElement.scrollWidth})")
@@ -402,6 +405,8 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.wait_for_url("**/homes/**")
                 assert page.url.endswith(property_id)
                 page.wait_for_selector(".property-detail-heading h1")
+                action_probe=page.evaluate("()=>{const b=document.createElement('button');b.className='btn btn-outline-danger';window.decorateHarmonyAction(b,'Delete property review');return b.querySelectorAll('svg.action-icon').length}")
+                assert action_probe==1
                 mobile_source_details=page.locator(".exa-listing-details")
                 mobile_source_details.locator("summary").wait_for()
                 assert mobile_source_details.evaluate("e=>!e.open")

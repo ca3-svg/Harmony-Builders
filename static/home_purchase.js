@@ -6,6 +6,7 @@
     const el = document.createElement(tag);
     if (text !== undefined && text !== null) el.textContent = String(text);
     if (cls) el.className = cls;
+    if (tag.toLowerCase() === "button" && window.decorateHarmonyAction) window.decorateHarmonyAction(el, text);
     return el;
   };
   const money = cents => cents == null ? "Price not provided" : new Intl.NumberFormat("en-CA", {style:"currency",currency:"CAD",maximumFractionDigits:0}).format(cents/100);

@@ -73,6 +73,8 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
 .workspace-more > summary.workspace-current { color: #f4edda; border-color: rgba(217,173,67,.55); }
 .workspace-more-links { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; display: grid; min-width: 205px; gap: 3px; padding: 7px; border: 1px solid var(--home-line); border-radius: 12px; background: var(--home-card); box-shadow: var(--home-shadow); }
 .workspace-more-links a { padding: 9px 11px; border-radius: 8px; color: var(--home-evergreen); font-size: .88rem; text-decoration: none; }
+.workspace-more-links a { display:flex; align-items:center; gap:9px; }
+.workspace-more-links .workspace-icon { width:18px; height:18px; }
 .workspace-more-links a:hover,
 .workspace-more-links a[aria-current] { background: var(--home-sage); }
 .workspace-account { justify-self: end; }
@@ -665,6 +667,9 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
 .comment-empty { margin:0; padding:12px; border-radius:10px; color:var(--home-muted); background:#f3f3eb; font-size:.875rem; }
 .comment-edit-actions { display:flex; gap:8px; flex-wrap:wrap; }
 .comment-panel :is(button,select,textarea,a):focus-visible { outline:3px solid var(--home-gold-dark); outline-offset:2px; }
+/* Small line icons clarify repeated actions while keeping their labels visible. */
+.action-icon { display:inline-block; width:16px; height:16px; margin:0 6px 0 0; vertical-align:-.2em; flex:0 0 auto; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.workspace-search button .workspace-icon, #home-search-form button .workspace-icon { width:17px; height:17px; margin-right:6px; vertical-align:-.2em; }
 @media(max-width:600px) {
   .comment-panel { gap:10px; margin-top:14px; padding:14px; }
   .comment-panel-heading { align-items:flex-start; }
