@@ -1,8 +1,4 @@
-"""Bounded Exa URL discovery for approved Harmony listing sources.
-
-This module intentionally keeps only source URLs and hostnames. It does not
-fetch pages, request page contents, or extract listing facts or images.
-"""
+"""Bounded Exa web search for Harmony listings; page extraction is in exa_listing_import."""
 from __future__ import annotations
 
 import hashlib
@@ -15,13 +11,13 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 EXA_SEARCH_URL = "https://api.exa.ai/search"
 HARMONY_QUERY = (
-    "Homes currently offered for sale in the Harmony community in Springbank, "
-    "Alberta, Canada; prefer current individual property listing pages from "
-    "approved local real estate brokerages. Return candidate page links only."
+    "Find current homes for sale in the Harmony community in Springbank, Alberta, Canada. "
+    "Return individual public property listing pages from REALTOR.ca, local brokerages, "
+    "real estate portals, and other relevant property sites. Do not restrict results to a "
+    "preconfigured domain list. Return candidate page links only."
 )
 MAX_RESULTS = 10
 MAX_RESPONSE_BYTES = 1_000_000
-BLOCKED_DOMAINS = ("realtor.ca",)
 TRACKING_KEYS = {"fbclid", "gclid", "mc_cid", "mc_eid"}
 
 
@@ -29,13 +25,8 @@ class DiscoveryError(RuntimeError):
     """Safe-to-display listing discovery failure."""
 
 
-def _is_blocked(host: str) -> bool:
-    host = (host or "").lower().rstrip(".")
-    return any(host == domain or host.endswith("." + domain) for domain in BLOCKED_DOMAINS)
-
-
 def normalize_domains(raw: str | None) -> list[str]:
-    """Parse an explicit operator allowlist; invalid tokens fail closed."""
+    """Parse optional domain narrowing. An empty list means unrestricted Exa web search."""
     values = []
     for token in (raw or "").split(","):
         token = token.strip().lower().rstrip(".")
@@ -49,20 +40,18 @@ def normalize_domains(raw: str | None) -> list[str]:
             raise DiscoveryError("An allowed source domain is invalid") from exc
         if len(token) > 253 or not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", token):
             raise DiscoveryError("An allowed source domain is invalid")
-        if _is_blocked(token):
-            raise DiscoveryError("REALTOR.ca cannot be enabled for automated discovery")
         if token not in values:
             values.append(token)
     return sorted(values)
 
 
 def enabled(api_key: str | None, allowed_domains: list[str], authorization_ref: str | None) -> bool:
-    """Require credentials, an explicit allowed domain set, and a policy record."""
-    return bool((api_key or "").strip() and allowed_domains and (authorization_ref or "").strip())
+    """An Exa key is sufficient; domains can narrow search but are not a prerequisite."""
+    return bool((api_key or "").strip())
 
 
-def safe_candidate_url(value: str, allowed_domains: list[str]) -> tuple[str, str] | None:
-    """Validate and normalize a public HTTPS URL, returning URL + hostname."""
+def safe_candidate_url(value: str, allowed_domains: list[str] | None = None) -> tuple[str, str] | None:
+    """Validate a public HTTPS URL; apply optional operator domain narrowing when present."""
     if not isinstance(value, str) or len(value) > 2048:
         return None
     try:
@@ -71,15 +60,13 @@ def safe_candidate_url(value: str, allowed_domains: list[str]) -> tuple[str, str
         if parsed.scheme.lower() != "https" or not host or parsed.username or parsed.password:
             return None
         host = host.encode("idna").decode("ascii")
-        if _is_blocked(host):
-            return None
         try:
             ip = __import__("ipaddress").ip_address(host)
             if not ip.is_global:
                 return None
         except ValueError:
             pass
-        if not any(host == domain or host.endswith("." + domain) for domain in allowed_domains):
+        if allowed_domains and not any(host == domain or host.endswith("." + domain) for domain in allowed_domains):
             return None
         query_pairs = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
                        if not k.lower().startswith("utm_") and k.lower() not in TRACKING_KEYS]
@@ -94,20 +81,21 @@ def url_key(url: str) -> str:
 
 
 def search(api_key: str, allowed_domains: list[str], *, opener=None) -> list[dict[str, str]]:
-    """Run one low-volume Exa Search request and return permitted URL candidates.
+    """Run one low-volume Exa Search request and return public URL candidates.
 
     The API response is treated as untrusted. We request no text, highlights,
     summaries, or image fields and discard all fields except validated URLs.
     """
-    if not api_key or not allowed_domains:
+    if not api_key:
         raise DiscoveryError("Automated discovery is not configured")
-    payload = json.dumps({
+    payload_data = {
         "query": HARMONY_QUERY,
         "type": "auto",
         "numResults": MAX_RESULTS,
-        "includeDomains": allowed_domains,
-        "excludeDomains": ["realtor.ca"],
-    }).encode("utf-8")
+    }
+    if allowed_domains:
+        payload_data["includeDomains"] = allowed_domains
+    payload = json.dumps(payload_data).encode("utf-8")
     request = urllib.request.Request(
         EXA_SEARCH_URL,
         data=payload,
@@ -152,11 +140,6 @@ def search(api_key: str, allowed_domains: list[str], *, opener=None) -> list[dic
 
 
 def config_from_env(config) -> tuple[str, list[str], str]:
-    """Read secrets and source permissions without ever returning raw key data."""
-    try:
-        domains = normalize_domains(config.get("LISTING_DISCOVERY_ALLOWED_DOMAINS", ""))
-    except DiscoveryError:
-        domains = []
+    """Read the server-side Exa key. Search and page import are not domain-gated."""
     key = str(config.get("EXA_API_KEY", "") or "").strip()
-    auth_ref = str(config.get("LISTING_DISCOVERY_AUTHORIZATION_REF", "") or "").strip()
-    return key, domains, auth_ref
+    return key, [], ""

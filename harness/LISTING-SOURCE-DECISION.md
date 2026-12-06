@@ -1,28 +1,15 @@
 # Listing data source and identity decision
 
-Decision date: 2026-12-05
-Scope: local product design and implementation; no production feed is enabled.
+Decision date: 2026-12-06
+Scope: Exa public-web search and user-selected page imports; no licensed MLS feed is enabled.
 
-## Source authorization
+## Exa page imports
 
-**Decision: manual-only source entry for the initial release.** The presence of
-public DDF API documentation does not establish this account's eligibility,
-permitted display/retention fields, photo rights, or permission to poll. No
-scraper, DDF client, scheduled feed job, or redistribution of listing images is
-to be enabled until an authorized agreement and account-level eligibility have
-been confirmed and recorded. Consumer-facing REALTOR.ca and CREB pages may be
-opened by the user as external links; the app must not scrape them.
+Exa is used as the page retrieval and extraction service. Discovery searches the public web, and when a family member adds a candidate or listing URL the app calls Exa Contents to extract structured listing fields and page image URLs. This path has no application domain allowlist and does not block REALTOR.ca. The app does not fetch pages directly, bypass login/access controls, or mirror image files; image URLs remain linked to their source.
 
-The interface may store a user-entered MLS system, MLS number, public listing
-URL, observed time, price/status as manually reported, and user-owned notes.
-Photos may be uploaded by the user or linked only when the user has permission;
-do not mirror or re-host third-party listing photos by default. The manual
-workflow remains usable without an MLS number or photo.
+Exa results fill blank canonical fields. Existing family-entered values are retained and disagreements remain visible on the property review. The original listing URL and retrieval timestamp are kept with the result, and the source page remains linked for review. Missing values remain missing.
 
-Before any future feed integration, record the account eligibility decision,
-contract/license, allowed fields, cache/retention window, image treatment,
-attribution/link requirements, rate limits, and deletion process. If any of
-these remain unclear, keep manual-only mode.
+A licensed MLS/DDF feed is a separate integration. Its account eligibility, contract, field rights, photo treatment, polling, and retention rules still need to be established before that feed is enabled; those feed requirements do not gate Exa search or Contents page imports.
 
 ## Identity rules
 

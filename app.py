@@ -9,6 +9,7 @@ import relational, research_v5, configurator
 from listing_identity import normalize_mls, normalize_system
 from media_cache import file_type
 import listing_discovery
+import exa_listing_import
 
 ROOT = Path(__file__).resolve().parent
 COLLECTIONS = ("builders","models","purchase_options","web_inventory_observations","web_model_snapshots","web_asset_manifest","web_asset_page_index","sources","open_questions","specification_sets","lot_candidates","builder_purchase_terms","preference_observations","transcript_claims","transcript_feature_register","community_claims","web_conflicts","web_decision_evidence","phase_programs","attachments","messages","transcripts","source_text_extracts")
@@ -37,8 +38,6 @@ def create_app(config=None):
     app.config.update(SECRET_KEY=os.environ.get("SECRET_KEY"), APP_PASSWORD=os.environ.get("APP_PASSWORD"),
         DATA_DIR=os.environ.get("DATA_DIR", str(ROOT/"data")), MAX_CONTENT_LENGTH=MAX_FILE,
         EXA_API_KEY=os.environ.get("EXA_API_KEY", ""),
-        LISTING_DISCOVERY_ALLOWED_DOMAINS=os.environ.get("LISTING_DISCOVERY_ALLOWED_DOMAINS", ""),
-        LISTING_DISCOVERY_AUTHORIZATION_REF=os.environ.get("LISTING_DISCOVERY_AUTHORIZATION_REF", ""),
         LISTING_DISCOVERY_JOB_TOKEN=os.environ.get("LISTING_DISCOVERY_JOB_TOKEN", ""),
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_SECURE=os.environ.get("SESSION_SECURE","1")=="1")
     if config: app.config.update(config)
@@ -797,6 +796,88 @@ def create_app(config=None):
         result["unresolved_cost_count"]=sum(x["status"]=="unknown" for x in result["costs"])
         result["model_links"]=[dict(x) for x in c.execute("SELECT * FROM home_property_model_links WHERE property_id=? AND status<>'rejected' ORDER BY status,created_at DESC",(property_id,))]
         return result
+    def import_listing_with_exa(property_id,actor):
+        """Fetch a saved public listing URL via Exa, fill missing canonical fields, and retain structured source details."""
+        key=str(app.config.get("EXA_API_KEY") or "").strip()
+        if not key:raise exa_listing_import.ExaImportError("Exa is not configured on the app server")
+        with db() as c:
+            campaign=c.execute("SELECT * FROM listing_campaigns WHERE property_id=? AND listing_url<>'' ORDER BY COALESCE(last_seen_at,created_at) DESC,id DESC LIMIT 1",(property_id,)).fetchone()
+            if not campaign:raise exa_listing_import.ExaImportError("Add a public listing URL before retrieving details")
+            campaign_id=campaign["id"];listing_url=campaign["listing_url"]
+        extracted=exa_listing_import.fetch_listing(key,listing_url)
+        stamp=extracted["retrieved_at"]
+        fields=extracted.get("fields",{})
+        conflicts=[]
+        with db() as c:
+            prop=c.execute("SELECT * FROM home_properties WHERE id=?",(property_id,)).fetchone()
+            campaign=c.execute("SELECT * FROM listing_campaigns WHERE id=? AND property_id=?",(campaign_id,property_id)).fetchone()
+            if not prop or not campaign:raise exa_listing_import.ExaImportError("The saved listing changed before Exa results could be applied")
+            property_updates={}
+            for key_name in ("address_line","unit","city","region","postal_code","country","parcel_identifier"):
+                incoming=fields.get(key_name)
+                if not isinstance(incoming,str) or not incoming.strip():continue
+                existing=str(prop[key_name] or "").strip()
+                if not existing:
+                    property_updates[key_name]=incoming.strip()
+                elif existing.casefold()!=incoming.strip().casefold():
+                    conflicts.append({"field":key_name,"saved":existing,"listing_page":incoming.strip()})
+            if property_updates.get("address_line") and prop["address_status"]=="unknown":property_updates["address_status"]="reported"
+            if property_updates:
+                assignments=", ".join(f"{name}=?" for name in property_updates)
+                c.execute(f"UPDATE home_properties SET {assignments},updated_by_name=?,updated_at=? WHERE id=?",(*property_updates.values(),actor,stamp,property_id))
+
+            mls_system=str(campaign["mls_system"] or "").strip()
+            mls_number=str(campaign["mls_number"] or "").strip()
+            extracted_system=fields.get("mls_system")
+            extracted_number=fields.get("mls_number")
+            if extracted_number and not extracted_system:extracted_system="MLS"
+            if extracted_system and extracted_number:
+                try:
+                    normalized_system=normalize_system(extracted_system)
+                    normalized_number=normalize_mls(extracted_number)
+                except ValueError:
+                    normalized_system=normalized_number=""
+                if normalized_system and normalized_number:
+                    duplicate=c.execute("SELECT id FROM listing_campaigns WHERE mls_system=? AND mls_number_normalized=? AND id<>? LIMIT 1",(normalized_system,normalized_number,campaign_id)).fetchone()
+                    if duplicate:
+                        conflicts.append({"field":"mls_number","saved":"Not assigned","listing_page":f"{normalized_system} {extracted_number}","reason":"That MLS identity is already attached to another listing"})
+                    elif not mls_system and not mls_number:
+                        mls_system,mls_number=normalized_system,str(extracted_number).strip()
+                    elif mls_system.casefold()!=normalized_system.casefold() or normalize_mls(mls_number)!=normalized_number:
+                        conflicts.append({"field":"mls_number","saved":f"{mls_system} {mls_number}".strip(),"listing_page":f"{normalized_system} {extracted_number}"})
+            price_cents=campaign["asking_price_cents"]
+            extracted_price=fields.get("asking_price")
+            currency=str(fields.get("currency") or "").upper()
+            if price_cents is None and extracted_price is not None and currency=="CAD":
+                try:price_cents=configurator.amount(extracted_price)
+                except ValueError:price_cents=None
+            elif price_cents is not None and extracted_price is not None and currency=="CAD":
+                try:extracted_cents=configurator.amount(extracted_price)
+                except ValueError:extracted_cents=None
+                if extracted_cents is not None and extracted_cents!=price_cents:
+                    conflicts.append({"field":"asking_price","saved":price_cents/100,"listing_page":extracted_price,"currency":"CAD"})
+            market_status=campaign["market_status"]
+            extracted_status=fields.get("market_status")
+            if market_status=="unknown" and extracted_status in ("listed","pending","sold","withdrawn","expired"):
+                market_status=extracted_status
+            elif extracted_status and market_status not in ("unknown",extracted_status):
+                conflicts.append({"field":"market_status","saved":market_status,"listing_page":extracted_status})
+
+            try:snapshot=json.loads(campaign["source_snapshot_json"] or "{}")
+            except (ValueError,TypeError):snapshot={}
+            if not isinstance(snapshot,dict):snapshot={}
+            extracted["fields"]=fields
+            extracted["conflicts"]=conflicts
+            snapshot["exa_import"]=extracted
+            digest=hashlib.sha256(dump(snapshot).encode()).hexdigest()
+            c.execute("UPDATE listing_campaigns SET mls_system=?,mls_number=?,mls_number_normalized=?,asking_price_cents=?,market_status=?,source_snapshot_json=?,updated_by_name=?,updated_at=? WHERE id=?",(mls_system,mls_number,normalize_mls(mls_number) if mls_number else "",price_cents,market_status,dump(snapshot),actor,stamp,campaign_id))
+            c.execute("INSERT OR IGNORE INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,price_cents,payload_json,content_hash,event_kind) VALUES(?,?,?,?,?,?,?,?, 'exa_import')",(secrets.token_urlsafe(15),campaign_id,stamp,listing_url,market_status,price_cents,dump({"source":"Exa Contents","fields":fields,"conflicts":conflicts}),digest))
+            result=purchase_property_payload(c,property_id)
+        return {"property":result,"exa_import":{"status":"complete","source":"Exa Contents","retrieved_at":stamp,"filled_fields":list(property_updates)+(["mls_number"] if mls_system and mls_number and not campaign["mls_number"] else [])+(["asking_price"] if campaign["asking_price_cents"] is None and price_cents is not None else [])+(["market_status"] if campaign["market_status"]=="unknown" and market_status!="unknown" else []),"photos_count":len(extracted.get("photos",[])),"conflicts":conflicts}}
+    def maybe_import_listing_with_exa(property_id,actor):
+        if not str(app.config.get("EXA_API_KEY") or "").strip():return {"status":"not_configured","message":"Exa is not configured on the app server"}
+        try:return import_listing_with_exa(property_id,actor)["exa_import"]
+        except exa_listing_import.ExaImportError as exc:return {"status":"failed","message":str(exc)}
     @app.post("/api/home-purchase-evidence")
     def add_home_purchase_evidence():
         x=request.get_json(silent=True) or {};kind=x.get("entity_type");entity_id=x.get("entity_id");title=x.get("title","");url=x.get("source_url","");label=x.get("source_label","");status=x.get("evidence_status","unknown");observed=x.get("observed_at");note=x.get("note","")
@@ -831,21 +912,19 @@ def create_app(config=None):
         row=c.execute("SELECT * FROM listing_source_health WHERE source_key='exa_listing_discovery'").fetchone()
         last=dict(row) if row else {}
         if configured:
-            mode="approved_domain_url_discovery"
-            reason="Search is restricted to approved domains and stores only source links."
+            mode="exa_web_search_and_page_import"
+            reason="Exa searches the public web for Harmony listings and extracts details when you add a link to your research."
         else:
             mode="manual_link_only"
-            if not domains:reason="Automated search is off until approved source domains are configured."
-            elif not authorization_ref:reason="Automated search is off until the source permission record is configured."
-            else:reason="Automated search is off until the app's Exa API key is configured."
-        return {"configured":configured,"mode":mode,"reason":reason,"allowed_domains":domains if configured else [],
+            reason="Automated listing search and page extraction are off until the app's Exa API key is configured."
+        return {"configured":configured,"mode":mode,"reason":reason,
                 "last_attempt_at":last.get("last_attempt_at"),"last_success_at":last.get("last_success_at"),
                 "last_error":last.get("last_error","")}
     def run_listing_discovery(actor="scheduled"):
         key,domains,authorization_ref=listing_discovery.config_from_env(app.config)
         configured=listing_discovery.enabled(key,domains,authorization_ref)
         started=now();run_id=secrets.token_urlsafe(18)
-        profile_version=hashlib.sha256(dump({"domains":domains,"authorization_ref":authorization_ref}).encode()).hexdigest() if configured else ""
+        profile_version=hashlib.sha256(dump({"operation":"exa_web_search","query":listing_discovery.HARMONY_QUERY,"domains":domains}).encode()).hexdigest() if configured else ""
         with db() as c:
             c.execute("BEGIN IMMEDIATE")
             busy=c.execute("SELECT run_id,started_at FROM listing_discovery_runs WHERE status='running' ORDER BY started_at DESC LIMIT 1").fetchone()
@@ -855,12 +934,12 @@ def create_app(config=None):
                 if age<1800:return {"busy":True,"run_id":busy["run_id"],"status":"running"},409
                 c.execute("UPDATE listing_discovery_runs SET status='failed',completed_at=?,error_message='Previous run timed out' WHERE run_id=?",(started,busy["run_id"]))
             if not configured:
-                reason="Automated discovery is not configured or source authorization is incomplete"
+                reason="Automated discovery is not configured because the Exa API key is missing"
                 c.execute("INSERT INTO listing_discovery_runs(run_id,status,started_at,completed_at,error_message) VALUES(?,'blocked',?,?,?)",(run_id,started,started,reason))
-                c.execute("INSERT INTO listing_source_health(source_key,mode,state,last_attempt_at,last_error,policy_note) VALUES('exa_listing_discovery','disabled','not_configured',?,?,?) ON CONFLICT(source_key) DO UPDATE SET mode='disabled',state='not_configured',last_attempt_at=excluded.last_attempt_at,last_error=excluded.last_error,policy_note=excluded.policy_note",(started,reason,"Manual link mode until API access and source authorization are recorded"))
+                c.execute("INSERT INTO listing_source_health(source_key,mode,state,last_attempt_at,last_error,policy_note) VALUES('exa_listing_discovery','disabled','not_configured',?,?,?) ON CONFLICT(source_key) DO UPDATE SET mode='disabled',state='not_configured',last_attempt_at=excluded.last_attempt_at,last_error=excluded.last_error,policy_note=excluded.policy_note",(started,reason,"Configure the app-side Exa API key to enable public-web search and page imports"))
                 return {"run_id":run_id,"status":"blocked","mode":"manual_link_only","message":reason},409
             c.execute("INSERT INTO listing_discovery_runs(run_id,status,started_at,source_profile_version) VALUES(?,'running',?,?)",(run_id,started,profile_version))
-            c.execute("INSERT INTO listing_source_health(source_key,mode,state,last_attempt_at,last_error,policy_note) VALUES('exa_listing_discovery','manual','stale',?,'','Approved-domain URL discovery only') ON CONFLICT(source_key) DO UPDATE SET state='stale',last_attempt_at=excluded.last_attempt_at,last_error=''",(started,))
+            c.execute("INSERT INTO listing_source_health(source_key,mode,state,last_attempt_at,last_error,policy_note) VALUES('exa_listing_discovery','manual','stale',?,'','Exa public-web Harmony search; details are retrieved with Exa Contents when a link is added') ON CONFLICT(source_key) DO UPDATE SET mode='manual',state='stale',last_attempt_at=excluded.last_attempt_at,last_error=''",(started,))
         try:
             found=listing_discovery.search(key,domains)
         except listing_discovery.DiscoveryError as exc:
@@ -892,7 +971,7 @@ def create_app(config=None):
                 c.execute("UPDATE listing_discovery_runs SET status='failed',completed_at=?,error_message='Result could not be safely saved' WHERE run_id=?",(finished,run_id))
                 c.execute("UPDATE listing_source_health SET state='error',last_error='Result could not be safely saved' WHERE source_key='exa_listing_discovery'")
             return {"run_id":run_id,"status":"failed","message":"Search results could not be safely saved."},500
-        return {"run_id":run_id,"status":"succeeded","found_count":len(found),"new_count":new_count,"duplicate_count":duplicate_count,"mode":"approved_domain_url_discovery"},200
+        return {"run_id":run_id,"status":"succeeded","found_count":len(found),"new_count":new_count,"duplicate_count":duplicate_count,"mode":"exa_web_search"},200
     @app.get("/api/listing-discovery/status")
     def listing_discovery_status_api():
         with db() as c:return jsonify(discovery_status(c))
@@ -935,7 +1014,7 @@ def create_app(config=None):
                 if candidate["review_state"]!="unverified":return jsonify(error="This candidate has already been reviewed"),409
                 property_id=secrets.token_urlsafe(15);review_id=secrets.token_urlsafe(15);campaign_id=secrets.token_urlsafe(15)
                 note="Candidate link added by the Munzils for manual verification; address, listing status, photos and facts are not verified."
-                c.execute("INSERT INTO home_properties(id,city,region,country,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,'Harmony','AB','Canada',?,?,?,?,?)",(property_id,note,actor,stamp,actor,stamp))
+                c.execute("INSERT INTO home_properties(id,city,region,country,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,'','','Canada',?,?,?,?,?)",(property_id,note,actor,stamp,actor,stamp))
                 c.execute("INSERT INTO property_reviews(id,property_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(review_id,property_id,actor,stamp,actor,stamp))
                 for key,label in (("title","Title / ownership"),("inspection","Home inspection"),("financing","Financing"),("insurance","Insurance"),("utilities","Utilities and operating costs"),("documents","Property documents")):
                     c.execute("INSERT INTO property_review_checklist(id,review_id,checklist_key,label,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(secrets.token_urlsafe(12),review_id,key,label,actor,stamp))
@@ -949,7 +1028,10 @@ def create_app(config=None):
                 c.execute("UPDATE listing_candidates SET review_state='imported',property_id=?,updated_at=? WHERE id=?",(property_id,stamp,candidate_id))
                 c.execute("UPDATE listing_candidate_notifications SET read_at=COALESCE(read_at,?),dismissed_at=COALESCE(dismissed_at,?) WHERE candidate_id=?",(stamp,stamp,candidate_id))
                 result=purchase_property_payload(c,property_id)
-            return jsonify(property=result),201
+            exa_status=maybe_import_listing_with_exa(property_id,actor)
+            if exa_status.get("status")=="complete":
+                with db() as c:result=purchase_property_payload(c,property_id)
+            return jsonify(property=result,exa_import=exa_status),201
         except sqlite3.IntegrityError:
             return jsonify(error="Could not add candidate; check for an existing listing"),409
     @app.get("/api/home-properties")
@@ -1048,13 +1130,22 @@ def create_app(config=None):
                     c.execute("INSERT INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,'listing_added',?,?)",(event_id,campaign_id,"listing-created:"+campaign_id,stamp,dump({"source":"manual"})))
                     notify_manual_listing_event(c,campaign_id,event_id)
                 result=purchase_property_payload(c,prop_id)
-            return jsonify(property=result),201
+            exa_status=maybe_import_listing_with_exa(prop_id,actor) if values["listing_url"] else None
+            if exa_status and exa_status.get("status")=="complete":
+                with db() as c:result=purchase_property_payload(c,prop_id)
+            return jsonify(property=result,exa_import=exa_status),201
         except sqlite3.IntegrityError as exc:return jsonify(error="A listing with that MLS system and number is already saved" if "listing_campaign_mls_identity" in str(exc) else "The property could not be saved"),409
         except (ValueError,TypeError) as exc:return jsonify(error=str(exc)[:300]),400
     @app.get("/api/home-properties/<property_id>")
     def get_home_property(property_id):
         with db() as c:result=purchase_property_payload(c,property_id)
         return jsonify(property=result) if result else (jsonify(error="Property not found"),404)
+    @app.post("/api/home-properties/<property_id>/exa-import")
+    def exa_import_home_property(property_id):
+        with db() as c:
+            if not c.execute("SELECT 1 FROM home_properties WHERE id=?",(property_id,)).fetchone():return jsonify(error="Property not found"),404
+        try:return jsonify(import_listing_with_exa(property_id,session.get("display_name"))),200
+        except exa_listing_import.ExaImportError as exc:return jsonify(error=str(exc)),502
     @app.route("/api/listing-watch-rules",methods=["GET","POST"])
     def listing_watch_rules_api():
         if request.method=="GET":
@@ -1166,7 +1257,10 @@ def create_app(config=None):
                 c.execute("INSERT INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,'listing_added',?,?)",(event_id,campaign_id,"listing-created:"+campaign_id,stamp,dump({"source":"manual"})))
                 notify_manual_listing_event(c,campaign_id,event_id)
                 result=purchase_property_payload(c,property_id)
-            return jsonify(property=result),201
+            exa_status=maybe_import_listing_with_exa(property_id,actor) if url else None
+            if exa_status and exa_status.get("status")=="complete":
+                with db() as c:result=purchase_property_payload(c,property_id)
+            return jsonify(property=result,exa_import=exa_status),201
         except sqlite3.IntegrityError:return jsonify(error="That MLS system and number is already saved"),409
     @app.put("/api/listings/<campaign_id>")
     def update_listing_campaign(campaign_id):

@@ -22,20 +22,9 @@ dependencies, file-backed criterion evidence, phase statuses, and independent
 P2/P7 `KEEP` reviews. P7 must score at least 85. The private run ledger is
 git-ignored.
 
-The home-purchase plan separates the manual alert MVP (P5) from authorized
-external listing discovery (P5A). P5A remains blocked until account-level
-source access, provider terms, permitted fields, photo rules, and credentials
-are documented. A blocked source phase must remain visible in the plan gate;
-manual listing entry is not evidence that external discovery works.
+The app now uses Exa for public-web Harmony listing discovery and page import. When a family member adds a candidate or a manual listing URL, Exa Contents retrieves structured address, MLS, price, status, property facts, description, and image links. The app fills blank fields, preserves family-entered values, and exposes disagreements for review. Page import is available for a user-provided public HTTPS URL without a domain allowlist.
 
-The Harmony listing-discovery implementation is documented in
-`LISTING-DISCOVERY-DESIGN.md`, with its machine-readable phases and hard gates
-in `listing-discovery-plan.json`. It keeps Exa as bounded candidate discovery,
-requires a source permission profile before automated use, and preserves the
-manual-link workflow while authorization is unresolved. The candidate inbox,
-URL-only adapter, notification records, and one-shot Railway trigger are
-implemented locally. Automated searches and the Railway cron schedule remain
-disabled until a rotated app key and approved source profile are configured.
+A licensed MLS feed remains a separate P5A integration and is still gated on the relevant account-level agreement, permitted fields, photo rules, and credentials. This feed gate does not block Exa search or Contents imports. Listing search and import require the app-side `EXA_API_KEY`; the one-shot Railway trigger uses the app endpoint and a separate job token. See `LISTING-DISCOVERY-DESIGN.md` for the import contract and verification plan.
 
 Review evidence includes a source fingerprint. `plan_gate.py` rejects stale
 P2/P7 reviews and a ledger tied to an older plan file. After code or plan

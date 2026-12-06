@@ -423,6 +423,23 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
 .dashboard-clear>strong{font-size:.85rem}
 .dashboard-clear>.muted,.dashboard-empty{font-size:.75rem;line-height:1.45}
 .dashboard-clear .btn{margin-top:4px}
+.exa-listing-details{margin:12px 0 16px;padding:16px;border:1px solid var(--home-line);border-radius:var(--home-radius);background:var(--home-card);box-shadow:var(--home-shadow)}
+.exa-listing-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.exa-listing-heading h2{margin:0;color:var(--home-evergreen);font:700 1.2rem/1.25 Georgia,"Times New Roman",serif}
+.exa-listing-details>p{margin:8px 0;color:var(--home-muted)}
+.exa-listing-facts{display:grid;grid-template-columns:minmax(130px,.8fr) minmax(0,1.2fr);gap:0;margin:12px 0;border:1px solid var(--home-line);border-radius:10px;overflow:hidden}
+.exa-listing-facts dt,.exa-listing-facts dd{margin:0;padding:8px 10px;border-bottom:1px solid var(--home-line);overflow-wrap:anywhere}
+.exa-listing-facts dt{background:#f2f4ec;color:var(--home-ink);font-weight:650}
+.exa-listing-source-title{font:700 1rem Georgia,"Times New Roman",serif;color:var(--home-evergreen)}
+.exa-listing-description{max-width:82ch;line-height:1.55;white-space:normal}
+.exa-listing-features{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:10px 0;list-style:none}
+.exa-listing-features li{padding:5px 9px;border-radius:999px;background:var(--home-sage);color:#284a3a;font-size:.82rem}
+.exa-listing-gallery{display:flex;gap:10px;overflow-x:auto;padding:4px 0 10px;scroll-snap-type:x mandatory}
+.exa-listing-photo{display:block;flex:0 0 min(280px,72vw);height:190px;overflow:hidden;border-radius:12px;background:#edf0e8;scroll-snap-align:start}
+.exa-listing-photo img{display:block;width:100%;height:100%;object-fit:cover}
+.exa-listing-conflicts{margin:12px 0;padding:10px 12px;border:1px solid #c9962d;border-radius:10px;background:#fff8e5;color:var(--home-ink)}
+.exa-listing-conflicts summary{cursor:pointer;font-weight:700}
+.exa-listing-conflicts p{margin:8px 0 0;overflow-wrap:anywhere}
 @media(max-width:900px){.munzil-dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.munzil-dashboard-columns{grid-template-columns:1fr}}
 @media(max-width:700px){.munzil-dashboard{margin:18px auto 28px;padding:0 2px}.munzil-dashboard-heading{align-items:flex-start;flex-direction:column;gap:4px}.munzil-dashboard-heading h2{font-size:1.4rem}.munzil-dashboard-metrics{gap:8px}.munzil-dashboard-metric{min-height:100px;padding:11px}.dashboard-metric-label{font-size:.73rem}.dashboard-metric-detail{font-size:.65rem}.munzil-dashboard-columns{gap:9px}.munzil-dashboard-panel{padding:12px}.dashboard-action{gap:7px}.dashboard-action-status{max-width:36%;font-size:.61rem}}
 .global-search-results{position:relative;z-index:2;max-width:880px;margin:12px auto;padding:16px;background:#fffdf7;border:1px solid #d8d3c5;border-radius:14px;box-shadow:0 8px 28px #16382718;text-align:left}

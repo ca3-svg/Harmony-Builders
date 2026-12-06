@@ -18,16 +18,17 @@ BASE_CONFIG = {
 
 
 class ListingDiscoveryValidationTests(unittest.TestCase):
-    def test_allowlist_rejects_realtor_and_invalid_patterns(self):
-        self.assertEqual(listing_discovery.normalize_domains("homes.example, www.homes.example"), ["homes.example", "www.homes.example"])
-        for value in ("realtor.ca", "sub.realtor.ca", "https://homes.example", "*.example.com"):
+    def test_optional_domain_filter_accepts_realtor_and_rejects_invalid_patterns(self):
+        self.assertEqual(listing_discovery.normalize_domains("homes.example, www.homes.example, realtor.ca"), ["homes.example", "realtor.ca", "www.homes.example"])
+        for value in ("https://homes.example", "*.example.com"):
             with self.subTest(value=value), self.assertRaises(listing_discovery.DiscoveryError):
                 listing_discovery.normalize_domains(value)
 
     def test_candidate_url_is_https_allowlisted_and_tracking_stripped(self):
         allowed = ["broker.example"]
         self.assertEqual(listing_discovery.safe_candidate_url("https://www.broker.example/a?utm_source=x&id=4#photo", allowed), ("https://www.broker.example/a?id=4", "www.broker.example"))
-        for value in ("http://broker.example/a", "https://realtor.ca/a", "https://other.example/a", "https://127.0.0.1/a", "https://user@broker.example/a"):
+        self.assertEqual(listing_discovery.safe_candidate_url("https://www.realtor.ca/a", ["realtor.ca"]), ("https://www.realtor.ca/a", "www.realtor.ca"))
+        for value in ("http://broker.example/a", "https://other.example/a", "https://127.0.0.1/a", "https://user@broker.example/a"):
             with self.subTest(value=value):
                 self.assertIsNone(listing_discovery.safe_candidate_url(value, allowed))
 
@@ -39,7 +40,7 @@ class ListingDiscoveryValidationTests(unittest.TestCase):
             def read(self, _size):
                 return json.dumps({"results": [
                     {"url": "https://broker.example/listing/1?utm_campaign=x", "title": "must not persist"},
-                    {"url": "https://realtor.ca/listing/2"},
+                    {"url": "https://www.realtor.ca/listing/2"},
                     {"url": "http://broker.example/listing/3"},
                     {"url": "https://broker.example/listing/1"},
                 ]}).encode()
@@ -48,11 +49,12 @@ class ListingDiscoveryValidationTests(unittest.TestCase):
             captured["payload"] = json.loads(request.data)
             captured["timeout"] = timeout
             return Response()
-        found = listing_discovery.search("test-key", ["broker.example"], opener=opener)
-        self.assertEqual(len(found), 1)
+        found = listing_discovery.search("test-key", [], opener=opener)
+        self.assertEqual(len(found), 2)
         self.assertEqual(found[0]["url"], "https://broker.example/listing/1")
-        self.assertEqual(captured["payload"]["includeDomains"], ["broker.example"])
-        self.assertEqual(captured["payload"]["excludeDomains"], ["realtor.ca"])
+        self.assertEqual(found[1]["url"], "https://www.realtor.ca/listing/2")
+        self.assertNotIn("includeDomains", captured["payload"])
+        self.assertNotIn("excludeDomains", captured["payload"])
         self.assertNotIn("contents", captured["payload"])
         self.assertEqual(captured["timeout"], 20)
 
@@ -111,9 +113,17 @@ class ListingDiscoveryApiTests(unittest.TestCase):
         self.assertEqual(len(candidates), 1)
         self.assertEqual(candidate_response["total_count"], 1)
         candidate_id = candidates[0]["id"]
-        imported = self.client.post(f"/api/listing-candidates/{candidate_id}/import", json={}, headers={"X-CSRF-Token": self.csrf})
+        exa_page={"source":"Exa Contents","source_url":result[0]["url"],"retrieved_at":"2026-12-06T10:00:00+00:00","title":"Test listing","fields":{"address_line":"123 Harmony Way","city":"Springbank","region":"AB","postal_code":"T3Z 0A1","mls_system":"CREB","mls_number":"A1234567","asking_price":725000,"currency":"CAD","market_status":"listed","bedrooms":4,"bathrooms":3,"floor_area_sqft":2480,"description":"A four-bedroom home."},"photos":[{"url":"https://images.example.test/front.jpg","alt":"Front exterior"}]}
+        with patch("app.exa_listing_import.fetch_listing",return_value=exa_page) as fetch:
+            imported = self.client.post(f"/api/listing-candidates/{candidate_id}/import", json={}, headers={"X-CSRF-Token": self.csrf})
         self.assertEqual(imported.status_code, 201, imported.data)
-        self.assertEqual(imported.json["property"]["listings"][0]["market_status"], "unknown")
+        fetch.assert_called_once_with("test-only","https://broker.example/harmony/home-1")
+        self.assertEqual(imported.json["exa_import"]["status"],"complete")
+        self.assertEqual(imported.json["property"]["address_line"],"123 Harmony Way")
+        self.assertEqual(imported.json["property"]["city"],"Springbank")
+        self.assertEqual(imported.json["property"]["address_status"],"reported")
+        self.assertEqual(imported.json["property"]["listings"][0]["market_status"], "listed")
+        self.assertEqual(imported.json["property"]["listings"][0]["asking_price_cents"],72500000)
         replay = self.client.post(f"/api/listing-candidates/{candidate_id}/import", json={}, headers={"X-CSRF-Token": self.csrf})
         self.assertEqual(replay.status_code, 200)
         self.assertEqual(replay.json["property"]["id"], imported.json["property"]["id"])
@@ -122,8 +132,8 @@ class ListingDiscoveryApiTests(unittest.TestCase):
             row = conn.execute("SELECT source_url,first_found_at,review_state FROM listing_candidates WHERE id=?", (candidate_id,)).fetchone()
             self.assertEqual(row["review_state"], "imported")
             listing = conn.execute("SELECT market_status,source_kind,source_snapshot_json FROM listing_campaigns WHERE property_id=?", (imported.json["property"]["id"],)).fetchone()
-            self.assertEqual((listing["market_status"], listing["source_kind"]), ("unknown", "manual"))
-            self.assertNotIn("title", listing["source_snapshot_json"])
+            self.assertEqual((listing["market_status"], listing["source_kind"]), ("listed", "manual"))
+            self.assertEqual(json.loads(listing["source_snapshot_json"])["exa_import"]["source"],"Exa Contents")
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM listing_candidate_notifications WHERE candidate_id=?", (candidate_id,)).fetchone()[0], 1)
 
     def test_failed_run_keeps_prior_candidates_and_exposes_error(self):
@@ -141,6 +151,52 @@ class ListingDiscoveryApiTests(unittest.TestCase):
         status = self.client.get("/api/listing-discovery/status").json
         self.assertTrue(status["last_success_at"])
         self.assertIn("rate limit", status["last_error"])
+
+    def test_user_added_listing_is_enriched_by_exa_and_conflicts_are_visible(self):
+        self.csrf = self.login()
+        created=self.client.post("/api/home-properties",json={"address_line":"Family research home","city":"Harmony","region":"AB","listing_url":"https://www.realtor.ca/real-estate/example","asking_price":"650000"},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(created.status_code,201,created.data)
+        property_id=created.json["property"]["id"]
+        self.app.config.update({"EXA_API_KEY":"test-only"})
+        imported={"source":"Exa Contents","source_url":"https://www.realtor.ca/real-estate/example","retrieved_at":"2026-12-06T10:00:00+00:00","title":"Harmony family home","fields":{"address_line":"123 Example Rise","city":"Calgary","region":"AB","postal_code":"T3Z 0A1","mls_system":"CREB","mls_number":"A1234567","asking_price":725000,"currency":"CAD","market_status":"listed","bedrooms":4,"bathrooms":3,"floor_area_sqft":2480,"description":"A spacious home in Harmony.","features":["Open kitchen"]},"photos":[{"url":"https://images.example.net/front.jpg","alt":"Front exterior"}]}
+        with patch("app.exa_listing_import.fetch_listing",return_value=imported) as fetch:
+            response=self.client.post(f"/api/home-properties/{property_id}/exa-import",json={},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(response.status_code,200,response.data)
+        fetch.assert_called_once_with("test-only","https://www.realtor.ca/real-estate/example")
+        prop=response.json["property"]
+        self.assertEqual(prop["address_line"],"Family research home")
+        self.assertEqual(prop["city"],"Harmony")
+        self.assertEqual(prop["listings"][0]["mls_number"],"A1234567")
+        self.assertEqual(prop["listings"][0]["mls_system"],"CREB")
+        self.assertEqual(prop["listings"][0]["asking_price_cents"],65000000)
+        self.assertEqual(prop["listings"][0]["market_status"],"listed")
+        snapshot=json.loads(prop["listings"][0]["source_snapshot_json"])
+        self.assertEqual(snapshot["exa_import"]["fields"]["bedrooms"],4)
+        self.assertEqual(snapshot["exa_import"]["photos"][0]["alt"],"Front exterior")
+        conflict_fields={item["field"] for item in snapshot["exa_import"]["conflicts"]}
+        self.assertIn("address_line",conflict_fields)
+        self.assertIn("city",conflict_fields)
+        self.assertIn("asking_price",conflict_fields)
+
+    def test_exa_import_fails_clearly_when_app_key_is_missing(self):
+        self.csrf=self.login()
+        created=self.client.post("/api/home-properties",json={"listing_url":"https://www.realtor.ca/real-estate/example"},headers={"X-CSRF-Token":self.csrf})
+        property_id=created.json["property"]["id"]
+        response=self.client.post(f"/api/home-properties/{property_id}/exa-import",json={},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(response.status_code,502)
+        self.assertIn("not configured",response.json["error"])
+
+    def test_manual_listing_url_automatically_imports_exa_fields(self):
+        self.csrf=self.login();self.app.config.update({"EXA_API_KEY":"test-only"})
+        page={"source":"Exa Contents","source_url":"https://www.realtor.ca/real-estate/manual-fixture","retrieved_at":"2026-12-06T10:00:00+00:00","title":"Manual listing","fields":{"address_line":"45 Sample Bend","city":"Springbank","region":"AB","postal_code":"T3Z 0B1","mls_system":"CREB","mls_number":"C7654321","asking_price":800000,"currency":"CAD","market_status":"listed","bedrooms":5,"bathrooms":4,"description":"Five bedroom family home."},"photos":[]}
+        with patch("app.exa_listing_import.fetch_listing",return_value=page) as fetch:
+            response=self.client.post("/api/home-properties",json={"listing_url":"https://www.realtor.ca/real-estate/manual-fixture"},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(response.status_code,201,response.data);fetch.assert_called_once()
+        self.assertEqual(response.json["exa_import"]["status"],"complete")
+        prop=response.json["property"]
+        self.assertEqual((prop["address_line"],prop["city"],prop["postal_code"]),("45 Sample Bend","Springbank","T3Z 0B1"))
+        self.assertEqual(prop["listings"][0]["mls_number"],"C7654321")
+        self.assertEqual(prop["listings"][0]["asking_price_cents"],80000000)
 
 
 if __name__ == "__main__":
