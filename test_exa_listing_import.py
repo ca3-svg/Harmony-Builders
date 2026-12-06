@@ -19,7 +19,7 @@ class ExaListingImportTests(unittest.TestCase):
             "mls_system":"CREB","mls_number":"A1234567","asking_price":725000,"currency":"CAD",
             "market_status":"listed","property_type":"Detached","bedrooms":4,"bathrooms":3,
             "floor_area_sqft":2480,"lot_area_sqft":5200,"stories":2,"year_built":2022,
-            "description":"A four-bedroom family home in Harmony.","features":["Open kitchen","Mountain views"],
+            "description":"A four-bedroom family home in Harmony.","features":"Open kitchen; Mountain views",
         }
         payload={"results":[{"title":"123 Example Rise | Listing","url":"https://www.realtor.ca/real-estate/1234","summary":json.dumps(page_fields),"extras":{"richImageLinks":[{"url":"https://images.example.net/home/front.jpg","alt":"Front exterior"},{"url":"http://images.example.net/unsafe.jpg","alt":"Unsafe"}]}}],"statuses":[{"id":"https://www.realtor.ca/real-estate/1234","status":"success","source":"crawled"}]}
         class Response:
@@ -31,19 +31,22 @@ class ExaListingImportTests(unittest.TestCase):
             captured.append({"url":request.full_url,"header":request.get_header("X-api-key"),"payload":json.loads(request.data),"timeout":timeout})
             return Response()
         result=exa_listing_import.fetch_listing("server-key",page_fields_url:="https://www.realtor.ca/real-estate/1234",opener=opener)
-        self.assertEqual(len(captured),len(exa_listing_import.SCHEMA_GROUPS))
-        self.assertTrue(all(item["url"]==exa_listing_import.EXA_CONTENTS_URL for item in captured))
-        self.assertTrue(all(item["header"]=="server-key" for item in captured))
-        self.assertTrue(all(item["payload"]["urls"]==[page_fields_url] for item in captured))
-        self.assertTrue(all(item["payload"]["maxAgeHours"]==0 for item in captured))
-        self.assertTrue(all(len(item["payload"]["summary"]["schema"]["properties"])<=10 for item in captured))
-        self.assertEqual(set().union(*(set(item["payload"]["summary"]["schema"]["properties"]) for item in captured)),set(exa_listing_import.SCHEMA["properties"]))
-        self.assertEqual(sum("extras" in item["payload"] for item in captured),1)
-        self.assertTrue(all("includeDomains" not in item["payload"] for item in captured))
-        self.assertTrue(all(item["timeout"]==40 for item in captured))
+        self.assertEqual(len(captured),1)
+        self.assertEqual(captured[0]["url"],exa_listing_import.EXA_CONTENTS_URL)
+        self.assertEqual(captured[0]["header"],"server-key")
+        self.assertEqual(captured[0]["payload"]["urls"],[page_fields_url])
+        self.assertEqual(captured[0]["payload"]["maxAgeHours"],0)
+        self.assertEqual(set(captured[0]["payload"]["summary"]["schema"]["properties"]),set(exa_listing_import.SCHEMA["properties"]))
+        for definition in captured[0]["payload"]["summary"]["schema"]["properties"].values():
+            self.assertIsInstance(definition["type"],str)
+            self.assertIn(definition["type"],{"string","number","integer"})
+        self.assertEqual(captured[0]["payload"]["extras"],{"richImageLinks":exa_listing_import.MAX_IMAGES,"imageLinks":exa_listing_import.MAX_IMAGES})
+        self.assertNotIn("includeDomains",captured[0]["payload"])
+        self.assertEqual(captured[0]["timeout"],40)
         self.assertEqual(result["fields"]["address_line"],"123 Example Rise")
         self.assertEqual(result["fields"]["asking_price"],725000)
         self.assertEqual(result["fields"]["market_status"],"listed")
+        self.assertEqual(result["fields"]["features"],["Open kitchen","Mountain views"])
         self.assertEqual(result["photos"],[{"url":"https://images.example.net/home/front.jpg","alt":"Front exterior"}])
 
     def test_missing_key_and_page_failure_return_safe_messages(self):
