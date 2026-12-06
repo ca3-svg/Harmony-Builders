@@ -226,6 +226,10 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert page.locator(".property-photo-stage img").is_visible()
                 assert page.locator(".property-photo-thumb").count()==4
                 assert page.locator(".property-favorite-toggle svg").evaluate("e=>e.namespaceURI==='http://www.w3.org/2000/svg'")
+                direct_mls_link=page.locator(".realtor-listing-link")
+                assert direct_mls_link.inner_text()=="Open on REALTOR.ca"
+                assert direct_mls_link.get_attribute("href")=="https://www.realtor.ca/real-estate/harness-fixture"
+                assert direct_mls_link.get_attribute("target")=="_blank"
                 assert page.get_by_text("1 / 4",exact=True).is_visible()
                 page.get_by_role("button",name="Next listing photo").click()
                 assert page.get_by_text("2 / 4",exact=True).is_visible()
@@ -297,8 +301,14 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 detail=page.locator("#home-property-detail-content")
                 detail.get_by_label("MLS system",exact=True).fill("CREB")
                 detail.get_by_label("MLS number",exact=True).fill("UT-55002")
-                detail.get_by_label("Original listing URL").fill("https://www.realtor.ca/real-estate/harness-relist")
+                detail.get_by_label("Original listing URL").fill("https://example.org/listing/harness-relist")
                 page.get_by_role("button",name="Add listing campaign").click()
+                search_mls=page.locator(".realtor-listing-link")
+                page.wait_for_function("() => document.querySelector('.realtor-listing-link')?.href.includes('UT-55002')")
+                assert search_mls.inner_text()=="Search this MLS on REALTOR.ca"
+                assert search_mls.get_attribute("href")=="https://www.realtor.ca/map#view=list&SearchText=UT-55002"
+                assert page.get_by_role("link",name="Open original listing").get_attribute("href")=="https://example.org/listing/harness-relist"
+                results.append("MLS links open Realtor.ca listings directly or search by the MLS number")
                 page.locator("details.evidence-details").filter(has_text="Listing history").locator("summary").click()
                 page.get_by_text("Listing history (2)").wait_for()
                 listing_snapshots=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property.listings.map(x=>JSON.parse(x.source_snapshot_json))",property_id)

@@ -30,6 +30,20 @@
     const form=node("form",undefined,"cost-entry-form"),title=node("input",undefined,"form-control");title.required=true;title.maxLength=160;title.placeholder="Evidence title or claim";title.setAttribute("aria-label","Evidence title");const label=node("input",undefined,"form-control");label.maxLength=160;label.placeholder="Source name";label.setAttribute("aria-label","Evidence source name");const url=node("input",undefined,"form-control");url.type="url";url.placeholder="Source URL (optional)";url.setAttribute("aria-label","Evidence source URL");const observed=node("input",undefined,"form-control");observed.type="date";observed.setAttribute("aria-label","Source observation date");const status=node("select",undefined,"form-select");for(const v of ["unknown","confirmed","estimated","conflict"]){const o=node("option",v);o.value=v;status.append(o)}status.setAttribute("aria-label","Evidence confidence");const note=node("textarea",undefined,"form-control");note.maxLength=3000;note.placeholder="What this source supports, limits, or conflicts with";note.setAttribute("aria-label","Evidence note");const save=node("button","Add evidence","btn btn-outline-secondary");save.type="submit";const feedback=node("span",undefined,"muted");form.append(title,label,url,observed,status,note,save,feedback);form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await api("/api/home-purchase-evidence",{method:"POST",body:JSON.stringify({entity_type:entityType,entity_id:entityId,title:title.value,source_label:label.value,source_url:url.value,observed_at:observed.value||null,evidence_status:status.value,note:note.value})});onSaved()}catch(error){feedback.textContent=error.message}finally{save.disabled=false}};panel.append(form);return panel
   }
   const listingTitle = p => p.address_line || (p.listings?.[0]?.mls_number ? `MLS ${p.listings[0].mls_number}` : "Home without a confirmed address");
+  const realtorListingTarget = campaign => {
+    if (!campaign) return null;
+    if (campaign.listing_url) {
+      try {
+        const source = new URL(campaign.listing_url);
+        if (source.protocol === "https:" && (source.hostname === "realtor.ca" || source.hostname.endsWith(".realtor.ca"))) {
+          return {href: source.href, label: "Open on REALTOR.ca", direct: true};
+        }
+      } catch (_) {}
+    }
+    const mls = String(campaign.mls_number || "").trim();
+    if (!mls) return null;
+    return {href: `https://www.realtor.ca/map#view=list&SearchText=${encodeURIComponent(mls)}`, label: "Search this MLS on REALTOR.ca", direct: false};
+  };
   const stages = [["inbox","Inbox"],["researching","Researching"],["shortlisted","Shortlisted"],["viewing","Viewing"],["due_diligence","Due diligence"],["offer","Offer"],["purchased","Purchased"],["declined","Declined"],["archived","Archived"]];
   const propertyIconPaths={
     pin:"M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z M12 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
@@ -225,7 +239,9 @@
       else ppsfCopy.append(node("strong","Price per sq ft unavailable"),node("span","Needs a current CAD asking price and interior area."));
       valueCard.append(ppsf);
       const mls=node("p",campaign?.mls_number?`MLS ${campaign.mls_system} · ${campaign.mls_number}`:"MLS number not provided","property-mls-line");valueCard.append(mls);
-      if(campaign?.listing_url){const listingLink=node("a","Open original listing","external-listing-link");listingLink.href=campaign.listing_url;listingLink.target="_blank";listingLink.rel="noopener noreferrer";valueCard.append(listingLink)}
+      const realtorTarget=realtorListingTarget(campaign);
+      if(realtorTarget){const realtorLink=node("a",realtorTarget.label,"external-listing-link realtor-listing-link");realtorLink.href=realtorTarget.href;realtorLink.target="_blank";realtorLink.rel="noopener noreferrer";valueCard.append(realtorLink)}
+      if(campaign?.listing_url&&!realtorTarget?.direct){const listingLink=node("a","Open original listing","external-listing-link");listingLink.href=campaign.listing_url;listingLink.target="_blank";listingLink.rel="noopener noreferrer";valueCard.append(listingLink)}
       valueCard.append(propertyDuplicatePanel(p.duplicate_check));
       const photoColumn=node("div",undefined,"property-photo-column");photoColumn.append(photoGallery);
       const factsStrip=node("section",undefined,"property-facts-strip");factsStrip.setAttribute("aria-label","Key property facts");
