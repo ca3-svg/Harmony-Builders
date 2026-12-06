@@ -101,6 +101,10 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.goto(base+"/",wait_until="networkidle");page.wait_for_selector(".journey-cards a")
                 mobile_overview=page.evaluate("({viewport:innerWidth,scroll:document.documentElement.scrollWidth})")
                 assert mobile_overview["scroll"]<=mobile_overview["viewport"],mobile_overview
+                page.locator(".workspace-more summary").click()
+                mobile_menu=page.evaluate("()=>{const menu=document.querySelector('.workspace-more-links'),nav=document.querySelector('.workspace-nav'),r=menu.getBoundingClientRect(),n=nav.getBoundingClientRect();return {menuBottom:r.bottom,navTop:n.top,menuWidth:r.width,viewport:innerWidth,links:menu.querySelectorAll('a').length,iconless:[...menu.querySelectorAll('a')].filter(a=>!a.querySelector('svg.workspace-icon')).length}}")
+                assert mobile_menu["menuBottom"]<=mobile_menu["navTop"]+1 and mobile_menu["menuWidth"]<=mobile_menu["viewport"] and mobile_menu["links"]==9 and mobile_menu["iconless"]==0,mobile_menu
+                page.locator(".workspace-more summary").click()
                 page.screenshot(path=str(OUT/"overview-mobile-390.png"),full_page=True)
                 page.set_viewport_size({"width":1280,"height":800})
                 for route,expected in [("/build-new","build-new"),("/homes-for-sale","homes-for-sale"),("/compare","compare"),("/builders","builders"),("/models","models"),("/favorites","favorites"),("/contacts","contacts"),("/configure",None),("/community","community"),("/lots","lots"),("/records","records"),("/research","research")]:

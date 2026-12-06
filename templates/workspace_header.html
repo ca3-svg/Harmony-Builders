@@ -33,7 +33,7 @@
     <nav class="workspace-nav" aria-label="Workspace">
       {% for key, href, label in [("explore", "/", "Overview"), ("build-new", "/build-new", "Build new"), ("homes-for-sale", "/homes-for-sale", "Homes for sale"), ("compare", "/compare", "Compare")] %}
       <a href="{{ href }}"{% if section == key %} aria-current="{% if section == active_view %}page{% else %}location{% endif %}"{% endif %}>
-        {{ icon(key) }}<span>{{ label }}</span>{% if key == "compare" and active_view != "planner" %}<span id="compare-count">0</span>{% endif %}
+        {{ icon(key) }}<span class="desktop-nav-label">{{ label }}</span><span class="mobile-nav-label">{{ "Build" if key == "build-new" else "For sale" if key == "homes-for-sale" else label }}</span>{% if key == "compare" and active_view != "planner" %}<span id="compare-count">0</span>{% endif %}
       </a>
       {% endfor %}
       <details class="workspace-more">
