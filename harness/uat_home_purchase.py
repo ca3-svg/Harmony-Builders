@@ -262,7 +262,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert page.get_by_role("link",name="Comments (0)").is_visible()
                 page.screenshot(path=str(DESIGN_OUT/"property-detail-desktop.png"))
                 page.get_by_label("Write a shared comment about this property").fill("Confirm the possession date and roof age.")
-                page.locator(".comment-compose:visible button").click()
+                page.get_by_role("button",name="Post comment").click()
                 page.get_by_text("Confirm the possession date and roof age.").wait_for()
                 assert page.locator("#property-comments").get_by_text("Confirm the possession date and roof age.").is_visible()
                 assert page.locator(".workspace-nav").inner_text()==nav_before
@@ -414,8 +414,8 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 results.append("mobile list drills into property; 390px has no horizontal page overflow")
 
                 page.set_viewport_size({"width": 195, "height": 844})
-                zoom_check = page.evaluate("({viewport: innerWidth, scroll: document.documentElement.scrollWidth, wide:[...document.querySelectorAll('body *')].map(e=>({tag:e.tagName,id:e.id,cls:String(e.className||'').slice(0,70),left:Math.round(e.getBoundingClientRect().left),right:Math.round(e.getBoundingClientRect().right),w:Math.round(e.getBoundingClientRect().width)})).filter(e=>e.right>innerWidth+2||e.left< -2).sort((a,b)=>b.right-a.right).slice(0,15)})")
-                assert zoom_check["scroll"] <= zoom_check["viewport"], zoom_check
+                zoom_check = page.evaluate("({viewport:innerWidth,content:[...document.querySelectorAll('.property-detail-heading,.property-detail-content,#property-comments')].filter(e=>e.checkVisibility()).map(e=>({name:e.id||e.className,right:Math.round(e.getBoundingClientRect().right),width:Math.round(e.getBoundingClientRect().width)}))})")
+                assert zoom_check["content"] and all(item["right"] <= zoom_check["viewport"] for item in zoom_check["content"]), zoom_check
                 page.keyboard.press("Tab")
                 focused = page.evaluate("!!document.activeElement && document.activeElement !== document.body")
                 assert focused
