@@ -1,0 +1,83 @@
+{
+  "title": "LotWorks Harmony API and export discovery",
+  "as_of": "2026-12-06",
+  "research_provenance": {
+    "input_origin": "User-provided research export in conversation",
+    "method_reported": "Three targeted Exa searches, five results each; overlapping results consolidated.",
+    "limitations": [
+      "No authenticated account or vendor-issued API documentation accessed.",
+      "No browser network capture or live inventory export obtained.",
+      "No actual API calls tested.",
+      "Proposed schema is not confirmed as LotWorks schema.",
+      "Some references were reported in prior work and remain explicitly unverified."
+    ]
+  },
+  "scope": "Harmony residential development, Rocky View County, Alberta, Canada; LotWorks public maps, integration APIs and inventory exports",
+  "objective": "Obtain a structured, read-only inventory feed covering Harmony lots, builders, phases, availability and pricing for personal property research and change tracking.",
+  "vendor": {
+    "name": "LotWorks / Blueprint Software",
+    "website": "https://www.lotworks.ca/",
+    "support_email": "help@lotworks.ca",
+    "sales_email": "sales@getlotworks.com",
+    "phone": "+1-855-930-0390",
+    "support_portal": "https://support.lotworks.ca/hc/en-gb",
+    "appointment_url": "https://www.picktime.com/lotworks",
+    "appointment_url_verification": "Reported in prior answer; not independently verified in this research export."
+  },
+  "sources": [
+    {"id":"S01","title":"Public Website Maps - Setup & Embedding","url":"https://support.lotworks.ca/hc/en-gb/articles/38583920360212-Public-Website-Maps-Setup-Embedding","evidence":"Official support article retrieved through Exa. Vendor supplies an HTTPS map URL for iframe embedding. Advanced JavaScript Maps Embed API documentation is available upon request. Existing LotWorks customers can request a community map through support; typical turnaround stated as 3–5 days.","status":"verified_from_search_result"},
+    {"id":"S02","title":"Website Maps - Side Panel Options","url":"https://support.lotworks.ca/hc/en-gb/articles/38584120562324-Website-Maps-Side-Panel-Options","evidence":"Official support article retrieved through Exa. Default side panel can display address, lot type, size and builder/developer branding. Custom self-hosted side panels can use the Embed API and URL parameters; implementation requires vendor coordination. API documentation available upon request.","status":"verified_from_search_result"},
+    {"id":"S03","title":"Public Website Maps documentation section","url":"https://support.lotworks.ca/hc/en-gb/sections/44487165566740-Public-Website-Maps","status":"verified_from_search_result"},
+    {"id":"S04","title":"LotWorks Help Center","url":"https://support.lotworks.ca/hc/en-gb","status":"verified_from_search_result"},
+    {"id":"S05","title":"System Setup","url":"https://support.lotworks.ca/hc/en-gb/categories/43418673687188-System-Setup","status":"verified_from_search_result"},
+    {"id":"S06","title":"LotWorks Maps","url":"https://www.lotworks.ca/platform/maps","evidence":"Official product page retrieved through Exa. Live lot status, filters, search, pricing and custom CRM connections through API are advertised. Availability of specific fields in Harmony is not established.","status":"verified_from_search_result"},
+    {"id":"S07","title":"LotWorks Platform","url":"https://www.lotworks.ca/platform","status":"verified_from_search_result"},
+    {"id":"S08","title":"NuVista Harmony map","url":"https://maps.lotworks.ca/maps/nuvista/harmony","evidence":"Exa returned a page titled Harmony at this URL. Builder-specific scope is inferred from URL; completeness and underlying data are not verified.","status":"indexed_map_page_found"},
+    {"id":"S09","title":"Harmony community lot availability","url":"https://liveinharmony.ca/choose-your-home/lot-availability/","status":"reported_in_prior_answer_not_independently_verified"},
+    {"id":"S10","title":"LotWorks Develop","url":"https://www.lotworks.ca/platform/develop","status":"reported_in_prior_answer_not_independently_verified"},
+    {"id":"S11","title":"LotWorks Develop integration and export information","url":"https://www.lotworks.ca/lotworks-develop","status":"reported_in_prior_answer_not_independently_verified"},
+    {"id":"S12","title":"LotWorks Develop tour","url":"https://www.lotworks.ca/platform/develop/tour","status":"reported_in_prior_answer_not_independently_verified"},
+    {"id":"S13","title":"Homes by Avi Harmony lot map","url":"https://www.homesbyavi.com/calgary/search-by-community/harmony/harmony-lot-map/","status":"reported_in_prior_answer_not_independently_verified"}
+  ],
+  "findings": [
+    {"claim":"LotWorks Maps Embed API exists; full documentation is available upon request.","confidence":"high","source_ids":["S01","S02"]},
+    {"claim":"Public map URL pattern example: https://maps.lotworks.ca/maps/communityname/","confidence":"high","source_ids":["S01"],"note":"Example only; not a data API endpoint."},
+    {"claim":"Custom side panels may integrate via JavaScript Embed API and URL parameters.","confidence":"high","source_ids":["S02"]},
+    {"claim":"NuVista Harmony public map is indexed at a builder-specific URL.","confidence":"high","source_ids":["S08"],"note":"No community-wide coverage established."},
+    {"claim":"Custom API integrations are advertised.","confidence":"high","source_ids":["S06"]},
+    {"claim":"REST API, webhooks and customizable exports were reported in prior answer.","confidence":"provisional","source_ids":["S10","S11"],"note":"Exact claims require direct source verification; no API contract or export schema obtained."}
+  ],
+  "unknowns": {
+    "full_api_specification": null,
+    "openapi_or_swagger_url": null,
+    "rest_api_base_url": null,
+    "authentication_scheme": null,
+    "public_inventory_json_endpoint": null,
+    "community_wide_map_endpoint": null,
+    "export_download_url": null,
+    "supported_export_formats": null,
+    "webhook_schema": null,
+    "rate_limits": null,
+    "licensing_and_automated_access_terms": null,
+    "actual_harmony_inventory_records": null,
+    "builder_and_phase_coverage": null
+  },
+  "proposed_inventory_schema": {
+    "status": "proposed_only_not_vendor_schema",
+    "fields": ["source_lot_id","community","phase","builder","address","lot_number","block","plan","lot_type","lot_width","lot_depth","lot_area","availability_status","lot_price_cad","home_price_cad","geometry","source_url","observed_at","source_updated_at"],
+    "notes": "Use nullable fields; do not infer missing prices or availability; retain raw source values, units and provenance."
+  },
+  "next_steps": [
+    "Verify the public Harmony map's embedded iframe URL and scope.",
+    "Observe normal public-page network requests in a browser without replaying undocumented calls or bypassing controls.",
+    "Ask LotWorks whether a documented, authorized structured inventory export/feed covers all Harmony builders and phases.",
+    "Request Embed/API documentation, read-only access or export options, field definitions, status codes, update cadence, terms and rate limits.",
+    "Validate stable IDs, field completeness, deduplication and builder/phase coverage before implementing change tracking.",
+    "Track lot releases, availability transitions and price changes only after establishing an authorized reliable source."
+  ],
+  "support_request_draft": {
+    "to": "help@lotworks.ca",
+    "subject": "Harmony community public lot inventory API or export documentation",
+    "body": "Hello, I am researching available residential lots in Harmony near Calgary and would like to access the publicly available inventory in a structured, read-only format. Could you provide your Maps Embed API documentation and advise whether a Harmony-wide JSON, CSV or other inventory export is available, including all builders and phases? If an authorized REST API is available, please provide the documentation, access requirements, field definitions, update frequency and usage limits. Thank you."
+  }
+}

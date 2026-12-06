@@ -178,3 +178,25 @@ The gate compares all catalogue model IDs, requires source attribution and struc
 The gate currently reports 55 published and 9 pending out of 64 local catalogue models. The pending records are Daytona pages with only generic boilerplate, unresolved NuVista model identities or spec conflicts, Birchwood (gallery imagery but no plan description), and Baywest Ernest (no exact model page located). Those are not counted as completed descriptions. Re-run after resolving each identity or finding an attributable model-specific source. A passing result means every catalogue model has a source-backed entry; it does not replace review that each claim is supported by its source.
 
 Start a review manifest from `harness/design-review.template.json`. Captures and the completed local manifest are ignored by git; do not submit personal or environment-specific screenshot evidence as source files.
+
+## LotWorks Harmony map research
+
+The [public inventory tracker](lotworks/README.md#public-inventory-tracker)
+captures Harmony's map through Chromium and keeps an observed lot history in
+local SQLite. It exports lot polygons and status as GeoJSON and compares
+availability and supplied prices across snapshots.
+
+The separate LotWorks workstream is defined in [`lotworks/RESEARCH-PLAN.md`](lotworks/RESEARCH-PLAN.md) and `lotworks/lotworks-research-plan.json`. It documents permission/source requirements, a lot-specific data contract, map behavior review, immutable capture, status/geometry/duplicate checks, independent spot checks, snapshot diffs, and accuracy/freshness gates. It does not write to the app database or change the `/lots` page.
+
+LotWorks' published guidance describes a public HTTPS map embed and says the JavaScript Embed API docs are available from support on request. Begin by obtaining the Harmony community's approved export/API contract and image retention rules. The bundled script deliberately does not call undocumented endpoints. It can analyze a user-exported, sanitized browser HAR, normalize a LotWorks-approved GeoJSON file without dropping original source fields, report coverage/geometry/duplicate issues, and compare snapshots:
+
+```bash
+python harness/lotworks/lotworks_harness.py analyze-har --har /path/to/redacted.har --output .harness/lotworks/har-inventory.json
+python harness/lotworks/lotworks_harness.py normalize --geojson /path/to/authorized-export.geojson --field-map harness/lotworks/field-map.example.json --source-url 'https://maps.lotworks.ca/maps/...' --output .harness/lotworks/snapshot-001.geojson
+python harness/lotworks/lotworks_harness.py report --geojson .harness/lotworks/snapshot-001.geojson --output .harness/lotworks/report-001.json
+python harness/lotworks/lotworks_harness.py diff --before .harness/lotworks/snapshot-001.geojson --after .harness/lotworks/snapshot-002.geojson
+```
+
+The example field map is only a starter and must be aligned to the exact authorized export fields. A passing report checks structure, not factual correctness; phase/status reconciliation and an independent visual/data review are still required. Private captures and reports under `.harness/lotworks/` are git-ignored.
+
+The reusable map module is now mounted on the Lots directory and saved-property details. It renders the locally captured 1,572 lot polygons and offers lot search, filters, selection, map navigation, exact-address matching, and saved-property links. Its automated browser acceptance workflow runs with `python harness/lotworks/uat_map.py` through `uat_inventory.py converge`; review `interactive_map_state` and the retained private screenshots.

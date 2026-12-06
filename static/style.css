@@ -608,3 +608,32 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .form-actions{display:flex;gap:12px;align-items:center}
 @media(max-width:700px){.journey-cards{grid-template-columns:1fr}.journey-cards>a{min-height:72px;padding:12px}.journey-start{grid-template-columns:1fr}.journey-toolbar{align-items:flex-start;flex-direction:column}.property-workspace{grid-template-columns:1fr}.journey-inspector{position:static}.workspace-heading{margin:8px 4px 18px}.form-grid{grid-template-columns:1fr 1fr}.cost-entry-form{grid-template-columns:1fr 1fr}.cost-entry-form h3,.cost-entry-form button,.cost-entry-form span{grid-column:1/-1}}
+/* Reusable Harmony lot map */
+.lot-map-panel{margin:24px 0;padding:clamp(14px,2vw,24px);border:1px solid var(--line,#d9ded6);border-radius:18px;background:var(--paper,#fffdf7)}
+.munzil-lot-map{display:grid;gap:12px}
+.lot-map-tools{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.lot-map-tools input,.lot-map-tools select{min-height:42px;border:1px solid #aeb8ad;border-radius:10px;background:#fff;padding:8px 11px;color:#183b30}
+.lot-map-tools input{flex:1 1 230px}
+.lot-map-tools button{min-height:42px;padding:8px 12px;border:1px solid #587364;border-radius:10px;background:#f6f5ed;color:#14392d;font-weight:700}
+.lot-map-count{font-size:.9rem;color:#53635a}
+.lot-map-layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(220px,.7fr);gap:12px}
+.lot-map-viewport{position:relative;min-height:480px;overflow:hidden;border:1px solid #c9d1c7;border-radius:14px;background:radial-gradient(ellipse at center,#edf0e5,#dce5dc);touch-action:none;cursor:grab}
+.lot-map-viewport:active{cursor:grabbing}
+.lot-map-viewport svg{width:100%;height:100%;min-height:480px;transform-origin:center;transition:transform .12s ease-out}
+.lot-map-viewport path{cursor:pointer;vector-effect:non-scaling-stroke}
+.lot-map-viewport path:hover,.lot-map-viewport path:focus{stroke:#183d31!important;stroke-width:2.5!important;filter:brightness(1.12);outline:none}
+.lot-map-viewport path.selected{stroke:#173e30!important;stroke-width:3!important}
+.lot-map-detail{padding:16px;border:1px solid #d9ded6;border-radius:14px;background:#fbfaf3;align-self:start}
+.lot-map-detail h3{font:600 1.25rem Georgia,serif;color:#153a2f}
+.lot-map-detail p{margin:.4rem 0;color:#47584e}
+.lot-map-detail a{display:inline-block;margin:12px 8px 0 0;color:#164b3a;font-weight:700}
+.lot-map-legend{display:flex;flex-wrap:wrap;gap:8px 16px}
+.lot-map-legend span{display:inline-flex;align-items:center;gap:6px;font-size:.85rem}
+.lot-map-legend i{width:12px;height:12px;border-radius:50%}
+.lot-map-detail details{margin-top:12px;padding:10px;border:1px solid #d9ded6;border-radius:10px;background:#fff}
+.lot-map-detail summary{cursor:pointer;font-weight:700;color:#183b30}
+.lot-map-record-grid{display:grid;grid-template-columns:minmax(100px,.7fr) minmax(0,1.3fr);gap:6px 10px;margin:12px 0 0;font-size:.88rem}
+.lot-map-record-grid dt{font-weight:700;text-transform:capitalize;overflow-wrap:anywhere}
+.lot-map-record-grid dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:760px){.lot-map-layout{grid-template-columns:1fr}.lot-map-viewport,.lot-map-viewport svg{min-height:360px}.lot-map-tools input{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){.lot-map-viewport svg{transition:none}}

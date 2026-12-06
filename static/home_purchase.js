@@ -268,7 +268,10 @@
       if(!(p.evidence||[]).length)statusList.append(node("p","No source notes have been reviewed yet.","muted"));researchCard.append(statusList);
       const evidenceEditor=evidencePanel("home_property",id,p.evidence,()=>renderHomePropertyDetail(id));evidenceEditor.classList.add("property-evidence-editor");researchCard.append(evidenceEditor);
       const summaryGrid=node("div",undefined,"property-detail-summary-grid");summaryGrid.append(descriptionCard,researchCard);
-      root.append(back,heading,hero,factsStrip,summaryGrid);
+      root.append(back,heading,hero,factsStrip);
+      const map=node("section",undefined,"lot-map-panel");map.append(node("h2","Location in Harmony"));root.append(map);
+      if(window.MunzilLotMap){try{const list=await api("/api/home-properties");window.__munzilProperties=list.properties||[];window.MunzilLotMap.mount(map,p.address_line||"")}catch(_){window.MunzilLotMap.mount(map,p.address_line||"")}}
+      root.append(summaryGrid);
       const exaPanel=exaListingDetailsPanel(id,campaign);if(exaPanel)root.append(exaPanel);
       const decision=node("section",undefined,"journey-panel mb-3");
       decision.append(node("h2","Munzil decision"));

@@ -1,0 +1,180 @@
+"""Probe the real local app and retain evidence for each required map journey."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+from threading import Thread
+
+from playwright.sync_api import sync_playwright, Error as BrowserError
+from werkzeug.serving import make_server
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def exercise(page, base, out, width, features):
+    # Select a fixture with values for every filter so the journey exercises
+    # real options rather than null/blank LotWorks fields.
+    sample = next(f for f in features if all(f["properties"].get(k) not in (None, "")
+                                              for k in ("status", "phase", "lottype")))
+    address, lot_id = sample["properties"]["address"], str(sample["id"])
+    checks = {}
+    errors = []
+    page.on("response", lambda r: errors.append(f"HTTP {r.status} {r.url}") if r.url.startswith(base) and r.status >= 400 else None)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(base + "/login")
+    page.locator("#display_name").select_option("Shaun")
+    page.locator("#password").fill("local-map-uat")
+    page.locator("button[type=submit]").click()
+    page.wait_for_url(base + "/")
+    page.goto(base + "/lots")
+    page.locator("#lot-content a").first.wait_for()
+    component = page.locator("[data-lot-map]:visible")
+    checks["in_app_map_visible"] = component.count() == 1
+    page.wait_for_selector("[data-lot-map][data-map-loaded='true']")
+    image = out / f"lots-{width}.png"
+    page.screenshot(path=str(image))
+    property_id = page.evaluate("""async address => {
+        const existing = await fetch('/api/home-properties');
+        const found = (await existing.json()).properties || [];
+        const match = found.find(p => p.address_line === address);
+        if (match) return match.id;
+        const r = await fetch('/api/home-properties', {method:'POST',
+          headers:{'Content-Type':'application/json','X-CSRF-Token':document.querySelector('meta[name=csrf]').content},
+          body:JSON.stringify({address_line:address,city:'Harmony',region:'AB'})});
+        if (!r.ok) throw Error('Fixture creation failed: '+r.status);
+        return (await r.json()).property.id;
+    }""", address)
+    # The property fixture is created after the map first loads. Refresh the
+    # in-page property cache to model the app's normal newly-saved state.
+    page.evaluate("""async () => {
+        const r = await fetch('/api/home-properties');
+        window.__munzilProperties = r.ok ? (await r.json()).properties || [] : [];
+    }""")
+    if checks["in_app_map_visible"]:
+        viewport = component.locator("[data-map-viewport]")
+        def position():
+            return viewport.get_attribute("data-view")
+        original = position()
+        component.get_by_role("button", name="Zoom in", exact=True).click()
+        checks["zoom_in"] = bool(original and position() != original)
+        zoomed = position()
+        viewport.focus()
+        page.keyboard.press("ArrowRight")
+        checks["keyboard_pan"] = position() != zoomed
+        component.get_by_role("button", name="Reset map", exact=True).click()
+        checks["reset"] = position() == original
+        search = component.get_by_role("searchbox")
+        search.fill(address)
+        search.press("Enter")
+        page.wait_for_timeout(250)  # allow the reduced map transform transition to settle
+        checks["address_selects_expected_lot"] = component.get_attribute("data-selected-lot") == lot_id
+        checks["selection_centers_and_zooms"] = float(viewport.get_attribute("data-view").split(":")[0]) >= 3
+        checks["selection_center_delta"] = page.evaluate("""id => {
+            const map=document.querySelector('[data-map-viewport]'), lot=document.querySelector(`[data-lot-id="${CSS.escape(id)}"]`);
+            const a=map.getBoundingClientRect(), b=lot.getBoundingClientRect();
+            return {x:(b.left+b.width/2)-(a.left+a.width/2),y:(b.top+b.height/2)-(a.top+a.height/2)};
+        }""", lot_id)
+        checks["selection_is_centered"] = (abs(checks["selection_center_delta"]["x"])<45
+                                             and abs(checks["selection_center_delta"]["y"])<45)
+        checks["selection_centers_and_zooms"] = float(viewport.get_attribute("data-view").split(":")[0]) >= 3
+        paths = component.locator("[data-lot-id]")
+        checks["community_roster"] = set(paths.evaluate_all("els=>els.map(e=>e.dataset.lotId)")) == {str(f["id"]) for f in features}
+        detail = component.locator("[data-lot-details]")
+        checks["selected_detail"] = address in detail.inner_text()
+        path = component.locator(f'[data-lot-id="{lot_id}"]')
+        path.click(force=True)
+        search.fill(lot_id)
+        search.press("Enter")
+        checks["click_and_keyboard_selection"] = component.get_attribute("data-selected-lot") == lot_id
+        component.get_by_role("button", name="Zoom out", exact=True).click()
+        position_before_drag = position()
+        box = viewport.bounding_box()
+        x, y = box["x"] + 12, box["y"] + 12
+        page.mouse.move(x,y)
+        page.mouse.down()
+        page.mouse.move(x+35,y+20,steps=4)
+        page.mouse.up()
+        checks["drag_pan"] = position() != position_before_drag
+        search.fill("")
+        for label, field in (("Status","status"), ("Phase","phase"), ("Lot type","lottype")):
+            control = component.get_by_label(label, exact=True)
+            value = str(sample["properties"][field])
+            control.select_option(label=value)
+            count = sum(str(f["properties"].get(field)) == value for f in features)
+            checks["filter_"+field] = int(component.locator("[data-result-count]").get_attribute("data-result-count")) == count
+            control.select_option(index=0)
+        checks["legend"] = all(status in component.locator("[data-map-legend]").inner_text()
+                               for status in {f["properties"]["status"] for f in features})
+        search.fill(address)
+        search.press("Enter")
+        prop_link = detail.locator(f'a[href="/homes/{property_id}"]')
+        checks["lot_to_property"] = prop_link.count() == 1 and prop_link.is_visible()
+        page.set_viewport_size({"width": max(320, width // 2), "height": 844})
+        checks["zoom_layout"] = page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.set_viewport_size({"width": width, "height": 844})
+        search.fill("UNMATCHED MAP UAT ADDRESS")
+        search.press("Enter")
+        checks["unmatched_clears_selection"] = not component.get_attribute("data-selected-lot")
+    page.goto(base + "/homes/" + property_id)
+    context_map = page.locator("[data-lot-map]:visible")
+    try:
+        context_map.wait_for(timeout=2500)
+        page.wait_for_selector("[data-lot-map][data-map-loaded='true']", timeout=8000)
+        checks["property_address_selected"] = context_map.get_attribute("data-selected-lot") == lot_id
+    except BrowserError:
+        checks["property_address_selected"] = False
+    if checks["in_app_map_visible"]:
+        # Inject an ambiguous address only in this disposable browser context.
+        duplicate = dict(sample, id="ambiguous-fixture", properties=dict(sample["properties"], lot_key="ambiguous-fixture"))
+        page.route("**/static/harmony-lots.geojson", lambda route: route.fulfill(json={
+            "type": "FeatureCollection", "features": [sample, duplicate]}))
+        page.reload()
+        context_map.wait_for()
+        page.wait_for_selector("[data-lot-map][data-map-loaded='true']", timeout=8000)
+        checks["ambiguous_address"] = (context_map.get_attribute("data-match-state") == "ambiguous"
+                                       and not context_map.get_attribute("data-selected-lot"))
+    checks["layout_fits"] = page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    return {"width": width, "checks": checks, "errors": errors,
+            "screenshot": str(image), "sha256": hashlib.sha256(image.read_bytes()).hexdigest()}
+
+
+def review(chromium, snapshot):
+    import sys
+    sys.path.insert(0, str(ROOT))
+    out = ROOT / ".harness/lotworks/map-uat"
+    out.mkdir(parents=True, exist_ok=True)
+    results = []
+    with tempfile.TemporaryDirectory() as tmp:
+        # app.py creates a default app at import time. Isolate that instance too.
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"DATA_DIR": tmp, "HARMONY_TEST": "1"}):
+            from app import create_app
+            app = create_app({"DATA_DIR": tmp, "APP_PASSWORD": "local-map-uat",
+                              "SECRET_KEY": "local-uat-only", "SESSION_COOKIE_SECURE": False})
+        server = make_server("127.0.0.1", 0, app, threaded=False)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            features = json.loads(snapshot.read_text())["features"]
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(executable_path=chromium)
+                for width in (1280, 390):
+                    page = browser.new_page(viewport={"width": width, "height": 844})
+                    page.set_default_timeout(8000)
+                    try:
+                        results.append(exercise(page, f"http://127.0.0.1:{server.server_port}", out,
+                                                width, features))
+                    except BrowserError as exc:
+                        results.append({"width": width, "error": str(exc)})
+                    finally:
+                        page.close()
+                browser.close()
+        finally:
+            server.shutdown()
+            thread.join()
+            server.server_close()
+    passed = len(results) == 2 and all(
+        row.get("checks", {}).get("ambiguous_address") and all(row["checks"].values())
+        and not row.get("errors") and not row.get("error") for row in results)
+    return {"state": "accepted" if passed else "blocked", "observations": results}

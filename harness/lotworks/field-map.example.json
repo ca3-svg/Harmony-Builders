@@ -1,0 +1,23 @@
+{
+  "description": "Map authorized LotWorks GeoJSON properties to the harness fields. Replace values with exact keys from vendor documentation/export. Unknown source properties are preserved.",
+  "mapping_version": "1",
+  "fields": {
+    "lot_key": ["lot_id", "lotId", "id"],
+    "community": ["community", "community_name"],
+    "status_raw": ["status", "lot_status"],
+    "lot_number": ["lot_number", "lot", "lot_no"],
+    "address": ["address", "municipal_address"],
+    "lot_type": ["lot_type", "unit_type"],
+    "area": ["area", "lot_area", "lot_size"],
+    "price": ["price", "lot_price"],
+    "builder": ["builder", "builder_name"],
+    "model": ["model", "model_name"],
+    "image_refs": ["images", "image_urls", "photo_urls"]
+  },
+  "status_values": {
+    "available": ["available"],
+    "hold": ["hold", "on hold", "reserved"],
+    "sold": ["sold"],
+    "unknown": []
+  }
+}

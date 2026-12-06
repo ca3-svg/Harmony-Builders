@@ -6,3 +6,4 @@ __pycache__/
 .harness/design-review.json
 .harness/production-sync/
 .harness/product-plan/
+.harness/lotworks/

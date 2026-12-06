@@ -1,0 +1,217 @@
+{
+  "plan_id": "munzil-harmony-lotworks-map-research",
+  "version": 1,
+  "created": "2026-12-06",
+  "status": "full_inventory_captured; interactive_map_module_planned_for_implementation",
+  "scope": "Separate local research and validation of the public Harmony LotWorks lot map for personal family use; no application database writes or map UI integration in this workstream.",
+  "target": {
+    "community": "Harmony, Alberta",
+    "public_map_url": "https://liveinharmony.ca/choose-your-home/lot-availability/",
+    "observed_community_embed": "https://qcmaps.lotworks.ca/maps/harmony/",
+    "observed_inventory_format": "UTFGrid JSON with embedded GeoJSON polygons",
+    "indexed_builder_map_lead": "https://maps.lotworks.ca/maps/nuvista/harmony",
+    "indexed_builder_map_lead_status": "reported_in_user_supplied_research; map title found but coverage and data not verified",
+    "vendor": "LotWorks / Blueprint",
+    "documented_delivery": [
+      "public_https_embed",
+      "vendor-provided Embed API documentation on request"
+    ],
+    "known_data_families": [
+      "lot status",
+      "lot identity/address",
+      "lot type",
+      "lot size",
+      "price",
+      "builder assignment",
+      "model association",
+      "images",
+      "geometry",
+      "filter options"
+    ]
+  },
+  "authorization": {
+    "user_reports_personal_use_approval": true,
+    "scope_assumption": "Personal family research only; local private retention. Image downloading/rehosting requires that the approval specifically covers copies and display.",
+    "required_artifacts": [
+      "approval scope record",
+      "vendor API or export permission/documentation",
+      "image retention/display permission when image binaries are copied"
+    ]
+  },
+  "architecture": {
+    "principles": [
+      "separate discovery from verification",
+      "preserve immutable raw snapshots",
+      "normalize deterministically",
+      "retain unknown fields and unknown values",
+      "independent review required",
+      "no database mutation in research harness"
+    ],
+    "entity_hierarchy": "Community -> Lot -> Builder/Model association -> Property or Listing association -> Evidence",
+    "status_values": [
+      "available",
+      "hold",
+      "sold",
+      "unknown"
+    ],
+    "stable_identity": "LotWorks stable ID preferred; otherwise provisional key cannot drive automated merging"
+  },
+  "phases": [
+    {
+      "id": "L0",
+      "name": "Permission and source contract",
+      "status": "pending",
+      "acceptance": [
+        "Personal-use scope recorded",
+        "LotWorks Embed API/export documentation requested or obtained",
+        "Allowed retention and image use recorded",
+        "Stable ID, status definitions, update cadence, and geometry source documented",
+        "All-builder/all-phase coverage verified; builder-specific maps are not treated as complete inventory"
+      ]
+    },
+    {
+      "id": "L1",
+      "name": "Map behavior baseline",
+      "status": "pending",
+      "acceptance": [
+        "Desktop/mobile screenshots captured",
+        "Filters, legend, lot details, controls, and visible counts recorded",
+        "Observation timestamp and map URL stored",
+        "Actual iframe/map URL identified",
+        "Any browser network observation is limited to the normal public map load and is not replayed as an undocumented interface"
+      ]
+    },
+    {
+      "id": "L2",
+      "name": "Authorized structured capture",
+      "status": "pending",
+      "acceptance": [
+        "Vendor export or documented API response preserved immutably",
+        "Raw artifact hash and capture provenance stored",
+        "Lot geometry and source properties retained",
+        "Image references include attribution; binary downloads have explicit permission"
+      ]
+    },
+    {
+      "id": "L3",
+      "name": "Normalization and quality gate",
+      "status": "pending",
+      "acceptance": [
+        "Valid unique IDs and geometry",
+        "Source-to-normalized count reconciliation",
+        "Status counts reconcile to contemporaneous observation",
+        "Coverage, duplicates, unknown fields and unresolved conflicts reported"
+      ]
+    },
+    {
+      "id": "L4",
+      "name": "Independent UAT and spatial verification",
+      "status": "pending",
+      "acceptance": [
+        "Spot checks span every status, phase, and builder",
+        "Lot selections match source details and spatial placement",
+        "Map filters and keyboard interactions checked",
+        "Image references and permitted display checked",
+        "Independent reviewer records KEEP/MODIFY/REJECT"
+      ]
+    },
+    {
+      "id": "L5",
+      "name": "Freshness and integration decision",
+      "status": "pending",
+      "acceptance": [
+        "Second snapshot diff reviewed",
+        "Freshness observed and stated honestly",
+        "Separate integration proposal prepared only after L0-L4 pass",
+        "LotWorks embed remains fallback"
+      ]
+    },
+    {
+      "id": "L6",
+      "name": "Reusable interactive map module",
+      "status": "completed",
+      "acceptance": [
+        "One reusable map component can be mounted on the lots directory and property detail pages",
+        "Map renders all 1,572 captured Harmony lot polygons using source status colors and a visible status legend",
+        "Users can zoom and pan by pointer and keyboard and reset to the full Harmony extent",
+        "Selecting a lot polygon opens its detail summary with address, lot ID, status, phase, builder and source fields",
+        "Status, phase and lot type filters update both visible map features and result count",
+        "Address and lot ID search selects and centers a unique matching lot",
+        "Current property address highlights and centers the exactly matching lot; ambiguous or absent matches are explicit",
+        "Selected lot can link to a matching saved property and link back to its official map source",
+        "Map remains usable at mobile widths and at 200 percent zoom",
+        "No map dependency or external decorative asset is added without necessity"
+      ]
+    },
+    {
+      "id": "L7",
+      "name": "Interactive map browser UAT",
+      "status": "completed",
+      "acceptance": [
+        "Playwright tests run against the actual app with the captured GeoJSON fixture",
+        "Initial render reports captured feature count and renders polygon paths",
+        "Zoom in, zoom out, pan and reset update the viewport and preserve accessible controls",
+        "Clicking a polygon selects the expected lot by stable ID and opens its detail panel",
+        "Keyboard users can search a lot address or ID, select it with Enter, pan with arrow keys, and operate zoom/reset controls",
+        "Status, phase, lot type and text filters produce deterministic feature counts",
+        "Exact address matching selects, zooms to and centers one lot; ambiguous and missing matches do not select the nearest lot",
+        "A property detail route passes its address into the same reusable map component",
+        "Desktop and 390px mobile screenshots are captured and compared against map layout acceptance checks",
+        "Browser console and network failures are recorded and block acceptance when they break core map interactions"
+      ]
+    },
+    {
+      "id": "L8",
+      "name": "Map feature convergence gate",
+      "status": "in_progress",
+      "acceptance": [
+        "Automated data capture gate and interactive map UAT both pass",
+        "Each failure creates a durable finding with the failed case and observed behavior",
+        "A code change invalidates the previous review fingerprint",
+        "Harness loops implementation and UAT until all hard gates pass or a specific external blocker prevents progress",
+        "Final report includes data coverage, desktop/mobile interaction results, findings closed, and remaining map fields unavailable at the source"
+      ]
+    }
+  ],
+  "hard_gates": [
+    "No undocumented/private endpoint use",
+    "No access-control bypass",
+    "No credentials or cookies in artifacts",
+    "No unknown status coerced to available",
+    "No geometry or model association inferred without evidence",
+    "No public redistribution",
+    "No claim of live sync without documented repeatable feed and freshness evidence"
+  ],
+  "metrics": [
+    "source_feature_count",
+    "normalized_feature_count",
+    "status_count_by_raw_and_normalized",
+    "stable_id_coverage",
+    "valid_geometry_rate",
+    "field_coverage_by_field",
+    "duplicate_candidate_count",
+    "source_to_normalized_reconciliation",
+    "image_reference_coverage",
+    "reviewed_sample_match_rate",
+    "snapshot_change_count",
+    "freshness_age"
+  ],
+  "references": [
+    "https://support.lotworks.ca/hc/en-gb/articles/38583920360212-Public-Website-Maps-Setup-Embedding",
+    "https://support.lotworks.ca/hc/en-gb/articles/38584120562324-Website-Maps-Side-Panel-Options",
+    "https://www.lotworks.ca/platform/maps",
+    "https://liveinharmony.ca/choose-your-home/lot-availability/"
+  ],
+  "source_discovery_baseline": "harness/lotworks/source-discovery-2026-12-06.json",
+  "implementation_status": {
+    "interactive_map": "completed",
+    "automated_browser_uat": "accepted",
+    "last_uat": "2026-12-06",
+    "viewport_checks": [
+      1280,
+      390
+    ],
+    "captured_lots_rendered": 1572,
+    "remaining_gate": "Inventory history tracker currently covers 1,468 IDs while the full-detail capture covers 1,572; reconcile full roster history before overall convergence acceptance."
+  }
+}

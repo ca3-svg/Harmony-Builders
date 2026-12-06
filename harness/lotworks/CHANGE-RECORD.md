@@ -1,0 +1,25 @@
+# Harness change record
+
+- **ID/date:** LOTWORKS-HARNESS-001 / 2026-12-06
+- **Issue:** The `/lots` experience currently links out to Harmony's live LotWorks map but does not provide a source-backed lot inventory/geometry feed. A reliable in-app replication needs a documented source contract, provenance, freshness, and an accuracy gate.
+- **Baseline:** No LotWorks-specific research harness, lot map source inventory, or independent acceptance gate existed in the repository. Existing app and product plans remain untouched. On 2026-12-06, the user supplied a source discovery export reporting official embed docs and an indexed NuVista Harmony map; no vendor API contract or complete community inventory was included.
+- **Hypothesis:** A local deterministic capture/normalize/report/diff workflow that consumes only vendor-authorized data will make completeness, provenance, duplicates, and change visible; independent visual and source spot checks will prevent schema-valid data from being misrepresented as accurate.
+- **Smallest change:** Add a separate LotWorks research plan and standard-library CLI for user-exported HAR inventory, authorized GeoJSON normalization, structural quality reports, and stable-ID snapshot diffs. Add usage and permission guidance.
+- **Predicted benefit:** Repeatable research evidence and an explicit stop point before any application data write or map redesign.
+- **Risks/limits:** No LotWorks Embed API docs or authorized structured Harmony export were available in this change. The provided field map uses illustrative keys only. The CLI does not fetch the public map, perform deep polygon topology validation, download images, certify values, or write application data.
+- **Evaluation slice:** No vendor-approved GeoJSON/HAR fixture is included, and this harness has not been run against Harmony source data. Before data ingestion, run deterministic fixture checks for status aliasing, unknown status, duplicate IDs, malformed geometry, query/header redaction, and snapshot diffs; then compare export counts and sampled lots with contemporaneous public map observations.
+- **Versions/config:** Python standard library only; capture output is configured under `.harness/lotworks/` and ignored by Git.
+- **Metrics:** Feature and status count reconciliation, stable ID coverage, geometry shape validity, duplicate keys, per-field coverage, image references, human-verified sample agreement, and snapshot freshness/change count.
+- **Independent review:** Pending. No independent source accuracy review has been performed.
+- **Decision:** MODIFY / provisional. Harness scaffolding is ready; accuracy certification is blocked on LotWorks source documentation/export and independent review.
+- **Approval:** User reports personal-use approval. Scope of API calls, retention, and image copying should be recorded from the approval and confirmed in vendor docs before automated access or copying binaries.
+- **Reconsideration:** Update the harness when LotWorks supplies its Embed API contract, an export, update method, or image policy; remove any field assumptions contradicted by that contract. Verify whether the indexed NuVista map covers one builder or the full community before using it for completeness counts.
+
+## Follow-up LOTWORKS-HARNESS-002
+
+- **Date:** 2026-12-06
+- **Issue:** The user clarified that the target includes an interactive duplicate of the map experience and reusable contextual maps, not only inventory research.
+- **Baseline:** Full community snapshot captured with 1,572 records. The existing app has a text-only lots directory and no reusable map module.
+- **Change:** Extend the plan with implementation, browser UAT, and convergence phases for pan/zoom, selectable polygons, filters, address matching, property-page linking, accessibility, and mobile layout.
+- **Decision:** MODIFIED / product implementation remains outstanding. The inventory UAT cannot certify the interactive map until the L6-L8 acceptance gates pass.
+- **Review:** Pending after map module implementation.

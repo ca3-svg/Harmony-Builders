@@ -266,7 +266,8 @@ function renderLots() {
  for (const lot of data.lots) {
   candidates.append(el("p", [lot.street, lot.map_label, lot.phase ? "Phase " + lot.phase : "", lot.note].filter(Boolean).join(" · "), "research-item"));
  }
- container.append(el("h2", "Recorded addresses"), addresses, candidates,
+ const map=el("section",undefined,"lot-map-panel");window.MunzilLotMap?.mount(map);
+ container.append(el("h2", "Harmony lot map"),map,el("h2", "Recorded addresses"), addresses, candidates,
   link("https://liveinharmony.ca/choose-your-home/lot-availability/", "Open live developer lot map"));
 }
 function searchUrl(query,images=false,engine="google"){if(images)return "https://www.google.com/search?tbm=isch&q="+encodeURIComponent(query);const base=engine==="bing"?"https://www.bing.com/search?q=":"https://www.google.com/search?q=";return base+encodeURIComponent(query)}
