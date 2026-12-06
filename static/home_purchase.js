@@ -149,11 +149,17 @@
         card.type = "button";
         card.setAttribute("aria-label", `Open ${listingTitle(p)} property review`);
         const main = node("span", undefined, "property-result-main");
-        main.append(node("strong", listingTitle(p)), node("span", [p.city,p.region].filter(Boolean).join(", ") || "Location not provided", "muted"));
+        const photo=node("span",undefined,"property-result-photo");
+        if(p.photo_url){const image=node("img");image.src=p.photo_url;image.alt=p.photo_alt||`${listingTitle(p)} listing photo`;image.loading="lazy";image.decoding="async";image.referrerPolicy="strict-origin";image.onerror=()=>{photo.replaceChildren(propertyIcon("area"),node("span","Photo unavailable"));photo.classList.add("is-empty")};photo.append(image)}
+        else {photo.append(propertyIcon("area"),node("span","No photo"));photo.classList.add("is-empty")}
+        const copy=node("span",undefined,"property-result-copy");
+        copy.append(node("strong", listingTitle(p)), node("span", [p.city,p.region].filter(Boolean).join(", ") || "Location not provided", "muted"));
+        main.append(photo,copy);
         const chips = node("span", undefined, "property-result-meta");
         chips.append(node("span", p.stage || "inbox", "status-chip"));
         if (campaign?.mls_number) chips.append(node("span", `MLS ${campaign.mls_number}`, "meta-chip"));
         if (campaign?.asking_price_cents != null) chips.append(node("span", money(campaign.asking_price_cents), "meta-chip"));
+        if (Number.isFinite(p.price_per_sqft_cad)) {const ppsf=node("span",new Intl.NumberFormat("en-CA",{style:"currency",currency:"CAD",maximumFractionDigits:0}).format(p.price_per_sqft_cad)+" / sq ft","meta-chip property-result-ppsf");ppsf.title=`Calculated from ${money(campaign.asking_price_cents)} and ${Number(p.floor_area_sqft).toLocaleString("en-CA")} sq ft interior area`;chips.append(ppsf)}
         card.append(main,chips);
         card.addEventListener("click", () => {
           selected = p.id;

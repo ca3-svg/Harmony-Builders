@@ -1134,7 +1134,24 @@ def create_app(config=None):
             for row in rows:
                 item=dict(row)
                 if favorites_only and not item.get("is_favorite"):continue
-                item["listings"]=[dict(x) for x in c.execute("SELECT id,mls_system,mls_number,listing_url,market_status,asking_price_cents,currency,last_seen_at FROM listing_campaigns WHERE property_id=? ORDER BY COALESCE(last_seen_at,created_at) DESC",(item["id"],))]
+                item["listings"]=[dict(x) for x in c.execute("SELECT id,mls_system,mls_number,listing_url,market_status,asking_price_cents,currency,last_seen_at,source_snapshot_json FROM listing_campaigns WHERE property_id=? ORDER BY COALESCE(last_seen_at,created_at) DESC",(item["id"],))]
+                latest=item["listings"][0] if item["listings"] else {}
+                try: snapshot=json.loads(latest.get("source_snapshot_json") or "{}")
+                except (ValueError,TypeError): snapshot={}
+                if not isinstance(snapshot,dict):snapshot={}
+                imported=snapshot.get("exa_import") if isinstance(snapshot.get("exa_import"),dict) else {}
+                fields={**(imported.get("fields") or {}),**(snapshot.get("manual_overrides") or {})}
+                area=fields.get("floor_area_sqft")
+                price=latest.get("asking_price_cents")
+                item["floor_area_sqft"]=area if isinstance(area,(int,float)) and not isinstance(area,bool) and area>0 else None
+                item["price_per_sqft_cad"]=(round(price/100/area,2) if price is not None and item["floor_area_sqft"] else None)
+                photos=imported.get("photos") if isinstance(imported.get("photos"),list) else []
+                exterior=re.compile(r"\b(exterior|outside|front elevation|facade|façade|front view)\b",re.I)
+                photo=next((p for p in photos if isinstance(p,dict) and isinstance(p.get("url"),str) and p["url"].startswith(("https://","data:image/")) and exterior.search(str(p.get("alt") or ""))),None)
+                if not photo:photo=next((p for p in photos if isinstance(p,dict) and isinstance(p.get("url"),str) and p["url"].startswith(("https://","data:image/"))),None)
+                item["photo_url"]=photo.get("url") if photo else None
+                item["photo_alt"]=photo.get("alt") if photo else None
+                latest.pop("source_snapshot_json",None)
                 searchable=" ".join([item.get("address_line", ""),item.get("unit", ""),item.get("city", ""),item.get("region", ""),*[(x.get("mls_system", "")+" "+x.get("mls_number", "")) for x in item["listings"]]]).casefold()
                 if not query or query in searchable:result.append(item)
         return jsonify(properties=result,source_mode="manual",count=len(result))

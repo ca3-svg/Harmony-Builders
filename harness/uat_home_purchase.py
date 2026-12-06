@@ -200,6 +200,16 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert candidate_snapshot["exa_import"]["photos"][0]["alt"] == "Front exterior"
                 results.append("mocked Exa response fills address, MLS, price, status, house facts, description, features, and photos before approval")
                 page.goto(base+"/homes-for-sale",wait_until="networkidle")
+                candidate_card=page.get_by_role("button",name="Open 66 Candidate Way property review")
+                candidate_summary=page.evaluate("async()=> (await (await fetch('/api/home-properties')).json()).properties.find(p=>p.address_line==='66 Candidate Way')")
+                assert candidate_summary["photo_url"] and candidate_summary["price_per_sqft_cad"]==270,candidate_summary
+                assert candidate_card.locator(".property-result-photo img").count()==1,candidate_card.evaluate("e=>e.outerHTML")
+                assert candidate_card.locator(".property-result-photo img").get_attribute("alt")=="Front exterior"
+                assert candidate_card.get_by_text("$270 / sq ft",exact=True).is_visible()
+                page.set_viewport_size({"width":390,"height":844})
+                page.screenshot(path=str(OUT/"homes-for-sale-list-mobile.png"),full_page=True)
+                page.set_viewport_size({"width":1280,"height":800})
+                results.append("homes-for-sale cards show available listing photo and calculated price per square foot")
                 before_manual_failure=page.evaluate("async()=> (await (await fetch('/api/home-properties')).json()).properties.length")
                 page.get_by_role("button", name="Add a home").click()
                 failed_dialog=page.locator("#home-property-dialog")

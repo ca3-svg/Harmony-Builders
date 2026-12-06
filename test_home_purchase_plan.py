@@ -130,6 +130,12 @@ class HomePurchaseSchemaTests(unittest.TestCase):
             conn.execute("INSERT INTO listing_campaigns(id,property_id,mls_system,mls_number,mls_number_normalized,listing_url,market_status,asking_price_cents,first_seen_at,last_seen_at,source_snapshot_json,created_by_name,created_at,updated_by_name,updated_at) VALUES('lc1','hp1','CREB','001-234','001234','https://example.org/listing/1?utm_source=mail','listed',65000000,?,?,?,'Shaun',?,'Shaun',?)",(stamp,stamp,json.dumps(snapshot),stamp,stamp))
         detail=self.client.get("/api/home-properties/hp1").json["property"]
         self.assertEqual(detail["price_per_sqft_cad"],262.1)
+        summary=next(x for x in self.client.get("/api/home-properties").json["properties"] if x["id"]=="hp1")
+        self.assertEqual(summary["photo_url"],"https://images.example/front.jpg")
+        self.assertEqual(summary["photo_alt"],"Front exterior")
+        self.assertEqual(summary["floor_area_sqft"],2480)
+        self.assertEqual(summary["price_per_sqft_cad"],262.1)
+        self.assertNotIn("source_snapshot_json",summary["listings"][0])
         self.assertEqual(detail["duplicate_check"]["status"],"possible_match")
         self.assertEqual(detail["duplicate_check"]["matches"][0]["property_id"],"hp2")
         self.assertIn("normalized address",detail["duplicate_check"]["matches"][0]["methods"])
