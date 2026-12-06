@@ -1,10 +1,14 @@
 """Probe the real local app and retain evidence for each required map journey."""
 import hashlib
+import argparse
 import json
 import os
+import shutil
+import struct
 from pathlib import Path
 import tempfile
 from threading import Thread
+import zlib
 
 from playwright.sync_api import sync_playwright, Error as BrowserError
 from werkzeug.serving import make_server
@@ -12,7 +16,7 @@ from werkzeug.serving import make_server
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def exercise(page, base, out, width, features):
+def exercise(page, base, out, width, features, stub_tiles=True):
     # Select a fixture with values for every filter so the journey exercises
     # real options rather than null/blank LotWorks fields.
     sample = next(f for f in features if all(f["properties"].get(k) not in (None, "")
@@ -20,6 +24,22 @@ def exercise(page, base, out, width, features):
     address, lot_id = sample["properties"]["address"], str(sample["id"])
     checks = {}
     errors = []
+    tile_requests = []
+    tile_responses = []
+    if stub_tiles:
+        def tile_fixture(route):
+            tile_requests.append(route.request.headers)
+            def chunk(kind, content):
+                return struct.pack(">I",len(content))+kind+content+struct.pack(">I",zlib.crc32(kind+content)&0xffffffff)
+            png=(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",1,1,8,2,0,0,0))
+                 +chunk(b"IDAT",zlib.compress(b"\x00\xe8\xef\xe8"))+chunk(b"IEND",b""))
+            route.fulfill(status=200,content_type="image/png",body=png)
+        page.route("https://tile.openstreetmap.org/**",tile_fixture)
+    else:
+        page.on("request",lambda request: tile_requests.append(request.headers)
+                if request.url.startswith("https://tile.openstreetmap.org/") else None)
+    page.on("response",lambda response: tile_responses.append(response.status)
+            if response.url.startswith("https://tile.openstreetmap.org/") else None)
     page.on("response", lambda r: errors.append(f"HTTP {r.status} {r.url}") if r.url.startswith(base) and r.status >= 400 else None)
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(base + "/login")
@@ -56,12 +76,21 @@ def exercise(page, base, out, width, features):
         def position():
             return viewport.get_attribute("data-view")
         original = position()
+        component.get_by_role("button", name="Rotate clockwise", exact=True).click()
+        checks["rotate_clockwise"] = position().endswith(":15")
+        checks["orientation_status"] = "15° clockwise" in component.locator("[data-map-orientation]").inner_text()
+        component.get_by_role("button", name="Rotate counter-clockwise", exact=True).click()
+        checks["rotate_counter_clockwise"] = position().endswith(":0")
         component.get_by_role("button", name="Zoom in", exact=True).click()
         checks["zoom_in"] = bool(original and position() != original)
         zoomed = position()
         viewport.focus()
         page.keyboard.press("ArrowRight")
         checks["keyboard_pan"] = position() != zoomed
+        viewport.focus()
+        page.keyboard.press("]")
+        checks["keyboard_rotate"] = position().endswith(":15")
+        page.keyboard.press("[")
         component.get_by_role("button", name="Reset map", exact=True).click()
         checks["reset"] = position() == original
         search = component.get_by_role("searchbox")
@@ -89,8 +118,15 @@ def exercise(page, base, out, width, features):
         checks["click_and_keyboard_selection"] = component.get_attribute("data-selected-lot") == lot_id
         component.get_by_role("button", name="Zoom out", exact=True).click()
         position_before_drag = position()
+        point = page.evaluate("""() => {
+            const map=document.querySelector('[data-map-viewport]'),r=map.getBoundingClientRect();
+            for(let y=r.top+12;y<r.bottom-12;y+=24)for(let x=r.left+12;x<r.right-12;x+=24){
+              const e=document.elementFromPoint(x,y);if(e&&e.closest('[data-map-viewport]')&&!e.closest('path,a,button'))return{x,y};
+            }
+            return null;
+        }""")
         box = viewport.bounding_box()
-        x, y = box["x"] + 12, box["y"] + 12
+        x, y = (point["x"],point["y"]) if point else (box["x"]+12,box["y"]+12)
         page.mouse.move(x,y)
         page.mouse.down()
         page.mouse.move(x+35,y+20,steps=4)
@@ -106,6 +142,15 @@ def exercise(page, base, out, width, features):
             control.select_option(index=0)
         checks["legend"] = all(status in component.locator("[data-map-legend]").inner_text()
                                for status in {f["properties"]["status"] for f in features})
+        viewport.scroll_into_view_if_needed()
+        page.wait_for_timeout(200)
+        checks["basemap_attribution"] = "OpenStreetMap contributors" in component.locator(".lot-map-attribution").inner_text()
+        checks["basemap_loaded"] = component.get_attribute("data-basemap-status") == "loaded"
+        checks["basemap_requests"] = len(tile_requests) > 0
+        checks["tile_requests_send_referer"] = bool(tile_requests) and all("referer" in headers for headers in tile_requests)
+        checks["tile_responses_ok"] = bool(tile_responses) and all(status==200 for status in tile_responses)
+        page.wait_for_selector("[data-lot-map][data-basemap-status='loaded']",timeout=12000)
+        page.screenshot(path=str(out/f"lots-{width}-basemap.png"))
         search.fill(address)
         search.press("Enter")
         prop_link = detail.locator(f'a[href="/homes/{property_id}"]')
@@ -139,7 +184,7 @@ def exercise(page, base, out, width, features):
             "screenshot": str(image), "sha256": hashlib.sha256(image.read_bytes()).hexdigest()}
 
 
-def review(chromium, snapshot):
+def review(chromium, snapshot, stub_tiles=True):
     import sys
     sys.path.insert(0, str(ROOT))
     out = ROOT / ".harness/lotworks/map-uat"
@@ -164,7 +209,7 @@ def review(chromium, snapshot):
                     page.set_default_timeout(8000)
                     try:
                         results.append(exercise(page, f"http://127.0.0.1:{server.server_port}", out,
-                                                width, features))
+                                                width, features, stub_tiles=stub_tiles))
                     except BrowserError as exc:
                         results.append({"width": width, "error": str(exc)})
                     finally:
@@ -177,4 +222,21 @@ def review(chromium, snapshot):
     passed = len(results) == 2 and all(
         row.get("checks", {}).get("ambiguous_address") and all(row["checks"].values())
         and not row.get("errors") and not row.get("error") for row in results)
-    return {"state": "accepted" if passed else "blocked", "observations": results}
+    return {"state": "accepted" if passed else "blocked", "tile_mode":"fixture" if stub_tiles else "live OSM", "observations": results}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run desktop and mobile lot-map browser acceptance.")
+    parser.add_argument("--chromium", default=shutil.which("chromium") or "/usr/bin/chromium")
+    parser.add_argument("--snapshot", type=Path, default=ROOT/"static/harmony-lots.geojson")
+    parser.add_argument("--live-tiles", action="store_true", help="Use live OpenStreetMap tiles instead of a deterministic image fixture.")
+    args = parser.parse_args()
+    report = review(args.chromium, args.snapshot, stub_tiles=not args.live_tiles)
+    out = ROOT/".harness/lotworks/map-uat"
+    out.mkdir(parents=True, exist_ok=True)
+    report_path = out/("live-report.json" if args.live_tiles else "fixture-report.json")
+    report_path.write_text(json.dumps(report, indent=2)+"\n")
+    print(json.dumps({"state":report["state"],"tile_mode":report["tile_mode"],"report":str(report_path),
+                      "viewports":[{ "width":x.get("width"),"failed":[k for k,v in x.get("checks",{}).items() if not v],"error":x.get("error")}
+                                    for x in report["observations"]]},indent=2))
+    raise SystemExit(0 if report["state"]=="accepted" else 2)

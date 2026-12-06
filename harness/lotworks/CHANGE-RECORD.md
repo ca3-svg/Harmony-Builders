@@ -23,3 +23,12 @@
 - **Change:** Extend the plan with implementation, browser UAT, and convergence phases for pan/zoom, selectable polygons, filters, address matching, property-page linking, accessibility, and mobile layout.
 - **Decision:** MODIFIED / product implementation remains outstanding. The inventory UAT cannot certify the interactive map until the L6-L8 acceptance gates pass.
 - **Review:** Pending after map module implementation.
+
+## Follow-up LOTWORKS-HARNESS-003
+
+- **Date:** 2026-12-06
+- **Issue:** The initial lot map had no road/water context and users asked whether they could rotate the view.
+- **Change:** Add an OpenStreetMap basemap with visible attribution, issue-report link, in-view tile loading, browser caching, strict-origin tile referrers, a clear unavailable state, and 15-degree 2D rotation buttons/keyboard controls.
+- **Verification:** Fixture and live OpenStreetMap browser UAT both accepted at 1280px and 390px. UAT checked tile responses, Referer, attribution, rotation and keyboard control in addition to the prior lot interactions. A single sample tile request also returned HTTP 200 during research.
+- **Trade-off:** Basemap tiles are a third-party network request. OpenStreetMap's tile provider receives the visitor's network address and the map extent; the raster background is unavailable offline, while lot polygons continue working.
+- **Decision:** ACCEPT for the family map. Standard OSM tiles are best-effort and the map retains a neutral background if they fail.

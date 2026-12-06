@@ -133,14 +133,14 @@
       "acceptance": [
         "One reusable map component can be mounted on the lots directory and property detail pages",
         "Map renders all 1,572 captured Harmony lot polygons using source status colors and a visible status legend",
-        "Users can zoom and pan by pointer and keyboard and reset to the full Harmony extent",
+        "Users can zoom, pan and rotate 2D view by pointer and keyboard and reset to the full Harmony extent",
         "Selecting a lot polygon opens its detail summary with address, lot ID, status, phase, builder and source fields",
         "Status, phase and lot type filters update both visible map features and result count",
         "Address and lot ID search selects and centers a unique matching lot",
         "Current property address highlights and centers the exactly matching lot; ambiguous or absent matches are explicit",
         "Selected lot can link to a matching saved property and link back to its official map source",
         "Map remains usable at mobile widths and at 200 percent zoom",
-        "No map dependency or external decorative asset is added without necessity"
+        "No JavaScript map dependency is added; a visible, attributed OpenStreetMap road-and-water layer loads only when in view and reports failures clearly"
       ]
     },
     {
@@ -157,7 +157,10 @@
         "Exact address matching selects, zooms to and centers one lot; ambiguous and missing matches do not select the nearest lot",
         "A property detail route passes its address into the same reusable map component",
         "Desktop and 390px mobile screenshots are captured and compared against map layout acceptance checks",
-        "Browser console and network failures are recorded and block acceptance when they break core map interactions"
+        "Browser console and network failures are recorded and block acceptance when they break core map interactions",
+        "Rotation controls change orientation in 15 degree increments and keyboard bracket keys rotate both directions",
+        "Basemap tiles load only once the map enters view, send a valid Referer, show OpenStreetMap attribution and degrade clearly when tiles fail",
+        "The live OSM tile service returns successful tile responses in addition to deterministic fixture testing"
       ]
     },
     {
@@ -212,6 +215,10 @@
       390
     ],
     "captured_lots_rendered": 1572,
-    "remaining_gate": "Inventory history tracker currently covers 1,468 IDs while the full-detail capture covers 1,572; reconcile full roster history before overall convergence acceptance."
+    "remaining_gate": "Inventory history tracker currently covers 1,468 IDs while the full-detail capture covers 1,572; reconcile full roster history before overall convergence acceptance.",
+    "basemap": "OpenStreetMap standard raster tiles at zoom 15; requested only when the map enters view; attribution and issue-report links visible; exact Harmony inventory footprint only",
+    "rotation": "2D rotation in 15-degree steps; buttons and bracket-key controls; orientation label; reset restores north-up",
+    "tile_policy": "Uses HTTPS tile URL, browser caching, per-image strict-origin-when-cross-origin referrer policy, and no tile prefetch.",
+    "live_tile_uat": "accepted at 1280px and 390px; all tile requests returned HTTP 200 and included Referer."
   }
 }

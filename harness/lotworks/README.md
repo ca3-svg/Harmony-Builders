@@ -75,7 +75,9 @@ map viewport and retains supported public detail fields for the lot the map
 opens. Use repeated flags for selected lots. Coordinates can select a
 different lot after the map moves or zooms. The tracker associates details by
 the response's lot ID. Available builder or feature image references remain
-URLs. The original map supplies the interactive basemap and artwork.
+URLs. The product map uses OpenStreetMap tiles as a roads-and-water background;
+tile requests are deferred until the map is visible, with visible attribution.
+The LotWorks inventory capture remains separate from those basemap tiles.
 
 For price tracking, supply `capture --prices /private/prices.json` on each
 priced observation. Use an authorized source and a JSON object keyed by the
@@ -170,8 +172,11 @@ and a saved property at 1280px and 390px. Screenshots stay in
 map element identifiers, accessible control names, and a fixture response
 for ambiguous addresses. It verifies all captured lot IDs, filters, pointer
 and keyboard navigation, search/selection, contextual address matching,
-saved-property links, zoomed responsive layout, and browser errors. The shared
-map component is mounted on both the lots directory and property detail pages.
+saved-property links, map centering, 2D rotation, OSM attribution and tile
+loading, zoomed responsive layout, and browser errors. Run with fixture tiles
+for repeatable browser acceptance; `python harness/lotworks/uat_map.py
+--live-tiles` also checks the live OSM tile service. The shared map component
+is mounted on both the lots directory and property detail pages.
 `converge` still remains blocked when the history tracker and full-detail
 capture do not cover the same set of lot IDs; interactive-map acceptance is
 reported separately from that coverage gap.

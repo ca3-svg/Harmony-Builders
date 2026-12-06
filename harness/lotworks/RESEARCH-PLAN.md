@@ -128,22 +128,29 @@ Visual inspection alone is not a complete or live inventory.
 
 The tracked product outcome is a reusable in-app map, not only a data export.
 The interface should use the captured GeoJSON for lot polygons, retain the
-LotWorks status meanings and colors, and provide pan, zoom, reset, filters,
-lot selection, and a detail summary. Mount the same component in the lots
-directory and on individual property pages. A property address should select
-only one exact normalized address match. Ambiguous and unmatched addresses
-must be visible states and must not snap to the nearest lot.
+LotWorks status meanings and colors, and provide pan, zoom, 2D rotation, reset,
+filters, lot selection, and a detail summary. Add a roads-and-water basemap
+with clear OpenStreetMap attribution; request tiles only when the map is
+visible, honor tile caching, and show an explicit fallback when the provider
+is unavailable. Mount the same component in the lots directory and on
+individual property pages. A property address should select only one exact
+normalized address match. Ambiguous and unmatched addresses must be visible
+states and must not snap to the nearest lot.
 
 The automated browser UAT must exercise desktop and 390px mobile layouts,
 pointer and keyboard interactions, search/filter result changes, selection by
-stable lot ID, address-to-lot linking, and property-page initialization.
+stable lot ID, address-to-lot linking, rotation controls, visible attribution,
+deferred tile loading, and property-page initialization. Run a separate live
+tile check as well as deterministic fixture UAT.
 Screenshots, console errors, failed requests, feature counts, and interaction
 results are evidence attached to each code fingerprint. A passing inventory
 capture cannot mark the interactive product phases complete.
 
 The target preserves the online map's core browsing behavior and source
-context. The source map's live pricing or backend-driven status refresh is not
-claimed unless the public source exposes it and the tracker verifies it.
+context. OSM tile requests reveal the map extent and visitor network address to
+the tile provider. The source map's live pricing or backend-driven status
+refresh is not claimed unless the public source exposes it and the tracker
+verifies it.
 
 ## Security, privacy, and operational limits
 
