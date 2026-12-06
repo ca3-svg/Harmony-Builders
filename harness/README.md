@@ -153,6 +153,16 @@ python harness/design_gate.py --fingerprint
 python harness/design_gate.py --manifest /tmp/munzil-overview-dashboard-review.json
 ```
 
+## Property detail page design and behavior
+
+The saved home/listing detail redesign has its own plan, rubric, and source-matched review gate. It preserves the shared top menu and covers price per square foot, duplicate scope, source-preserving manual edits, imagery, and shared comments.
+
+- [`PROPERTY-DETAIL-DESIGN-PLAN.md`](../PROPERTY-DETAIL-DESIGN-PLAN.md) defines page hierarchy and acceptance criteria.
+- [`PROPERTY-DETAIL-DESIGN-WORKFLOW.md`](PROPERTY-DETAIL-DESIGN-WORKFLOW.md) defines implementation UAT and independent visual review.
+- [`property-detail-design-rubric.json`](property-detail-design-rubric.json) contains hard checks and score dimensions.
+
+Run the focused local browser UAT and inspect its desktop/mobile captures in `.harness/design-evidence/`. Then record independent review evidence and validate it with `python harness/design_gate.py --page property-detail --manifest .harness/property-detail-design-review.json`. The gate rejects missing, stale, incomplete, or non-independent reviews.
+
 ## Model description research gate
 
 Model card copy must come from a model-specific builder or other attributable source. The app reads curated records from [`static/model-descriptions.json`](../static/model-descriptions.json); it no longer turns bedroom, bathroom, and floor-area fields into a pretend builder description. Each record contains a readable summary, scannable highlights, source titles and URLs, and an explicit research status. Optional and showhome-specific claims must stay qualified.

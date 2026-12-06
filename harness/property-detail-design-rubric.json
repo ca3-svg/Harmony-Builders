@@ -1,0 +1,76 @@
+{
+  "name": "Munzil Homebook property detail",
+  "reference": "Property detail layout from the approved Munzil mockup; live values and app actions remain authoritative.",
+  "capture_route_pattern": "^/homes/[^/]+$",
+  "viewports": [
+    {"id": "desktop", "width": 1280, "height": 800},
+    {"id": "mobile", "width": 390, "height": 844}
+  ],
+  "acceptance_threshold": 85,
+  "minimum_dimension_score": 70,
+  "dimensions": [
+    {"id": "composition", "weight": 15, "checks": [
+      "The property title, favorite action, review stage, lead photo, asking price, value per square foot, and full-width key facts have a clear scan order.",
+      "Property details and research status appear side by side on desktop and stack in that order on mobile.",
+      "The detail route does not repeat the global search row; global search remains available from the Overview entry point.",
+      "Secondary research, due diligence, cost, offer, and listing history remain available without competing with the property summary.",
+      "The property page feels like a calm Munzil research page rather than a generic listing portal."
+    ]},
+    {"id": "brand_and_navigation", "weight": 10, "checks": [
+      "Evergreen, warm paper, sage, gold, typography, spacing, radii, and shadows match the main site.",
+      "The shared top menu labels, order, destinations, and styling remain unchanged.",
+      "Property facts and actions use one consistent line-icon family."
+    ]},
+    {"id": "photo_and_source", "weight": 15, "checks": [
+      "The first available listing photo is prominent, with keyboard-operable gallery controls when multiple photos exist.",
+      "Every photo remains linked to its original image URL and the listing source stays directly reachable.",
+      "Missing, broken, or unavailable photos have a useful non-misleading fallback."
+    ]},
+    {"id": "facts_and_pricing", "weight": 15, "checks": [
+      "Asking price is distinct from offer, sold, estimated, or user-entered costs.",
+      "Price per square foot is calculated only from a current CAD asking price and positive interior floor area.",
+      "The calculation is labeled and explains its source inputs; absent inputs do not produce a zero or guessed value.",
+      "Property facts use the live listing import and preserve source conflicts."
+    ]},
+    {"id": "duplicate_and_confidence", "weight": 10, "checks": [
+      "Potential matches against saved Munzil properties are surfaced with their match basis and a path to inspect them.",
+      "A clear result is explicitly scoped to saved Munzil homes and is not represented as a global MLS search.",
+      "Insufficient identity data is shown as incomplete rather than as a clean duplicate check."
+    ]},
+    {"id": "editability", "weight": 10, "checks": [
+      "Property address, notes, and listing facts can be edited in a discoverable accessible form.",
+      "Manual corrections are visibly separated from original Exa source values and survive a refresh.",
+      "Listing price, status, and source URL editing remain reachable through listing history."
+    ]},
+    {"id": "comments_and_actions", "weight": 10, "checks": [
+      "Shared property comments are easy to reach from the page and remain visible near the bottom.",
+      "Existing author, date, editing, attachment, contact-link, and live update behavior is preserved.",
+      "Property favorite state persists and appears in the shared Favorites destination.",
+      "Existing stages, evidence, costs, comparison, offers, contacts, and deletion actions remain functional."
+    ]},
+    {"id": "responsive_accessibility", "weight": 15, "checks": [
+      "At 390px the photo, price, facts, duplicate status, edit controls, and comments stack without horizontal page overflow.",
+      "Keyboard focus is visible and photo controls, dialog controls, accordions, and comments are keyboard-operable.",
+      "Contrast meets WCAG 2.2 AA; the page works at 200% zoom and honors reduced motion."
+    ]}
+  ],
+  "hard_checks": [
+    "property_detail_requirements_reviewed",
+    "desktop_screenshot_matches_reviewed_source",
+    "mobile_screenshot_matches_reviewed_source",
+    "reviewer_is_independent_of_implementation",
+    "shared_top_navigation_unchanged",
+    "no_horizontal_overflow_at_mobile_target",
+    "keyboard_focus_visible",
+    "wcag_aa_contrast_checked",
+    "200_percent_zoom_checked",
+    "reduced_motion_checked",
+    "live_property_and_listing_data_preserved",
+    "price_per_sqft_uses_asking_price_and_interior_area_only",
+    "duplicate_result_is_scoped_and_uncertainty_is_explicit",
+    "manual_edits_preserve_original_exa_values",
+    "favorite_state_persists_and_is_listed",
+    "property_comments_remain_usable_and_searchable",
+    "all_existing_property_actions_remain_available"
+  ]
+}

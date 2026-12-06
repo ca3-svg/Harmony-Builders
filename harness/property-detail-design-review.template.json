@@ -1,0 +1,50 @@
+{
+  "reviewed_commit": "",
+  "reviewed_source_fingerprint": "",
+  "reviewer": {"name": "", "independent": false},
+  "capture_route": "/homes/fixture-property-id",
+  "screenshots": {
+    "desktop": {"path": ".harness/design-evidence/property-detail-desktop.png", "sha256": ""},
+    "mobile": {"path": ".harness/design-evidence/property-detail-mobile.png", "sha256": ""}
+  },
+  "scores": {
+    "composition": 0,
+    "brand_and_navigation": 0,
+    "photo_and_source": 0,
+    "facts_and_pricing": 0,
+    "duplicate_and_confidence": 0,
+    "editability": 0,
+    "comments_and_actions": 0,
+    "responsive_accessibility": 0
+  },
+  "hard_checks": {
+    "property_detail_requirements_reviewed": false,
+    "desktop_screenshot_matches_reviewed_source": false,
+    "mobile_screenshot_matches_reviewed_source": false,
+    "reviewer_is_independent_of_implementation": false,
+    "shared_top_navigation_unchanged": false,
+    "no_horizontal_overflow_at_mobile_target": false,
+    "keyboard_focus_visible": false,
+    "wcag_aa_contrast_checked": false,
+    "200_percent_zoom_checked": false,
+    "reduced_motion_checked": false,
+    "live_property_and_listing_data_preserved": false,
+    "price_per_sqft_uses_asking_price_and_interior_area_only": false,
+    "duplicate_result_is_scoped_and_uncertainty_is_explicit": false,
+    "manual_edits_preserve_original_exa_values": false,
+    "favorite_state_persists_and_is_listed": false,
+    "property_comments_remain_usable_and_searchable": false,
+    "all_existing_property_actions_remain_available": false
+  },
+  "blockers": [],
+  "findings": [
+    {"dimension": "composition", "evidence": ""},
+    {"dimension": "brand_and_navigation", "evidence": ""},
+    {"dimension": "photo_and_source", "evidence": ""},
+    {"dimension": "facts_and_pricing", "evidence": ""},
+    {"dimension": "duplicate_and_confidence", "evidence": ""},
+    {"dimension": "editability", "evidence": ""},
+    {"dimension": "comments_and_actions", "evidence": ""},
+    {"dimension": "responsive_accessibility", "evidence": ""}
+  ]
+}

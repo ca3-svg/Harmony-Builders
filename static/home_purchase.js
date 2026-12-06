@@ -31,12 +31,67 @@
   }
   const listingTitle = p => p.address_line || (p.listings?.[0]?.mls_number ? `MLS ${p.listings[0].mls_number}` : "Home without a confirmed address");
   const stages = [["inbox","Inbox"],["researching","Researching"],["shortlisted","Shortlisted"],["viewing","Viewing"],["due_diligence","Due diligence"],["offer","Offer"],["purchased","Purchased"],["declined","Declined"],["archived","Archived"]];
+  const propertyIconPaths={
+    pin:"M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z M12 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
+    bed:"M3 18v-8m0 5h18v5m-18-5V8h6a4 4 0 0 1 4 4v1m-4-1h12a3 3 0 0 1 3 3v2",
+    bath:"M4 12V6a3 3 0 0 1 6 0v2m-6 4h16v3a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-3Zm3 8v2m10-2v2",
+    area:"M4 4h16v16H4zM8 8h8v8H8zM4 9h2m-2 6h2m12-6h2m-2 6h2M9 4v2m6-2v2m-6 12v2m6-2v2",
+    layers:"m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 5 9 5 9-5",
+    garage:"M3 10 12 4l9 6v10H3V10Zm5 10v-7h8v7m-8-4h8",
+    lot:"M4 6h16M6 6v12m12-12v12M4 18h16M9 10h6",
+    heart:"M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z",
+    shield:"M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Zm-3 9 2 2 4-4",
+    dollar:"M12 2v20m5-16c0-2-2-3-5-3S7 4 7 6s2 3 5 4 5 2 5 4-2 4-5 4-5-1-5-3"
+  };
+  function propertyIcon(name){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.classList.add("property-line-icon");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");const path=document.createElementNS(ns,"path");path.setAttribute("d",propertyIconPaths[name]||propertyIconPaths.area);svg.append(path);return svg}
+  function propertyFact(icon,label,value){const item=node("div",undefined,"property-fact-item");item.append(propertyIcon(icon),node("span",label,"property-fact-label"),node("strong",value,"property-fact-value"));return item}
+  function latestSnapshot(campaign){if(campaign?.exa_import)return campaign.exa_import;try{return JSON.parse(campaign?.source_snapshot_json||"{}").exa_import||{}}catch(_){return {}}}
+  function displayFields(campaign){return campaign?.display_fields||{...(latestSnapshot(campaign).fields||{}),...(campaign?.manual_overrides||{})}}
+  function propertyPhotoGallery(campaign){
+    const imported=latestSnapshot(campaign),photos=Array.isArray(imported.photos)?imported.photos.filter(photo=>photo&&typeof photo.url==="string"&&photo.url):[];
+    const gallery=node("section",undefined,"property-photo-gallery");gallery.setAttribute("aria-label","Photos from the original listing");
+    if(!photos.length){const empty=node("div",undefined,"property-photo-empty");empty.append(propertyIcon("area"),node("strong","No listing photo available"),node("span","Open the source listing to view its photos."));if(campaign?.listing_url){const source=node("a","Open original listing");source.href=campaign.listing_url;source.target="_blank";source.rel="noopener noreferrer";empty.append(source)}gallery.append(empty);return gallery}
+    const exterior=/\b(exterior|outside|front elevation|facade|façade|front view)\b/i;
+    photos.sort((a,b)=>Number(exterior.test(b.alt||""))-Number(exterior.test(a.alt||"")));
+    let selected=0;const stage=node("div",undefined,"property-photo-stage"),image=node("img"),counter=node("span",undefined,"property-photo-count"),prev=node("button","‹","property-photo-arrow"),next=node("button","›","property-photo-arrow"),photoLink=node("a","Open full photo","property-photo-source");
+    prev.type=next.type="button";prev.setAttribute("aria-label","Previous listing photo");next.setAttribute("aria-label","Next listing photo");image.loading="eager";image.decoding="async";image.referrerPolicy="strict-origin";stage.append(image,prev,counter,next);photoLink.target="_blank";photoLink.rel="noopener noreferrer";
+    const thumbs=node("div",undefined,"property-photo-thumbnails");thumbs.setAttribute("aria-label","Choose a listing photo");
+    const buttons=photos.map((photo,index)=>{const button=node("button",undefined,"property-photo-thumb"),thumb=node("img");button.type="button";button.setAttribute("aria-label",`Show listing photo ${index+1}${photo.alt?`: ${photo.alt}`:""}`);thumb.src=photo.url;thumb.alt="";thumb.loading="lazy";thumb.referrerPolicy="strict-origin";thumb.onerror=()=>{button.hidden=true};button.append(thumb);button.addEventListener("click",()=>show(index));thumbs.append(button);return button});
+    function show(index){selected=(index+photos.length)%photos.length;const photo=photos[selected];image.src=photo.url;image.alt=photo.alt||`Listing photo ${selected+1}`;image.onerror=()=>{image.hidden=true;stage.classList.add("photo-unavailable")};image.onload=()=>{image.hidden=false;stage.classList.remove("photo-unavailable")};counter.textContent=`${selected+1} / ${photos.length}`;photoLink.href=photo.url;buttons.forEach((button,i)=>{button.setAttribute("aria-pressed",String(i===selected));if(i===selected)button.scrollIntoView({block:"nearest",inline:"nearest"})})}
+    prev.addEventListener("click",()=>show(selected-1));next.addEventListener("click",()=>show(selected+1));
+    if(photos.length<2){prev.hidden=true;next.hidden=true;thumbs.hidden=true}
+    gallery.append(stage,photoLink,thumbs);show(0);return gallery;
+  }
+  function editPropertyDialog(property,campaign,onSaved){
+    const dialog=node("dialog",undefined,"property-edit-dialog"),form=node("form",undefined,"property-edit-form"),heading=node("div",undefined,"property-edit-heading"),address=node("fieldset",undefined,"property-edit-group"),facts=node("fieldset",undefined,"property-edit-group"),actions=node("div",undefined,"property-edit-actions"),status=node("span",undefined,"muted");
+    heading.append(node("p","PROPERTY RECORD","eyebrow"),node("h2","Edit property details"),node("p","Your edits stay separate from the original listing extraction.","muted"));
+    address.append(node("legend","Address and notes"));const addressControls={};
+    for(const [key,label,type,max] of [["address_line","Street address","text",300],["unit","Unit","text",80],["city","City","text",120],["region","Province / state","text",80],["postal_code","Postal code","text",24],["parcel_identifier","Parcel identifier","text",120],["notes","Family notes","textarea",2000]]){
+      const wrap=node("label",undefined,"property-edit-field");wrap.append(node("span",label));const input=node(type==="textarea"?"textarea":"input",undefined,"form-control");if(type!=="textarea")input.type="text";input.maxLength=max;input.value=property[key]||"";input.name=key;wrap.append(input);addressControls[key]=input;address.append(wrap)
+    }
+    facts.append(node("legend","Listing facts"));const fields=displayFields(campaign),factControls={};
+    const factDefinitions=[["property_type","Property type","text"],["bedrooms","Bedrooms","number"],["bathrooms","Bathrooms","number"],["floor_area_sqft","Interior area (sq ft)","number"],["lot_area_sqft","Lot area (sq ft)","number"],["stories","Stories","number"],["garage_spaces","Garage spaces","number"],["garage_type","Garage type","text"],["year_built","Year built","number"],["property_tax_annual","Annual property tax","number"],["condo_fee_monthly","Monthly condo fee","number"],["description","Description","textarea"],["features","Features (separate with semicolons)","textarea"]];
+    for(const [key,label,type] of factDefinitions){const wrap=node("label",undefined,"property-edit-field");wrap.append(node("span",label));const input=node(type==="textarea"?"textarea":"input",undefined,"form-control");if(type!=="textarea")input.type=type==="number"?"number":"text";if(type==="number"){input.min="0";input.step=key==="year_built"||["bedrooms","floor_area_sqft","lot_area_sqft","stories","garage_spaces"].includes(key)?"1":"0.1"}input.name=key;input.value=key==="features"?(Array.isArray(fields[key])?fields[key].join("; "):""):(fields[key]??"");wrap.append(input);factControls[key]=input;facts.append(wrap)}
+    const save=node("button","Save changes","btn btn-primary"),cancel=node("button","Cancel","btn btn-outline-secondary");save.type="submit";cancel.type="button";cancel.addEventListener("click",()=>dialog.close());actions.append(save,cancel,status);form.append(heading,address,facts,actions);dialog.append(form);document.body.append(dialog);
+    form.addEventListener("submit",async event=>{event.preventDefault();save.disabled=true;status.textContent="Saving…";const body={};for(const [key,input] of Object.entries(addressControls))body[key]=input.value.trim();const manual_overrides={};for(const [key,input] of Object.entries(factControls)){let value=input.value.trim();if(input.type==="number"&&value!=="")value=Number(value);if(key==="features"&&value)value=value.split(";").map(item=>item.trim()).filter(Boolean);const original=key==="features"?(Array.isArray(fields[key])?fields[key].join("; "):""):String(fields[key]??"");if(String(key==="features"&&Array.isArray(value)?value.join("; "):value)!==original)manual_overrides[key]=value||null}body.manual_overrides=manual_overrides;try{await api(`/api/home-properties/${encodeURIComponent(property.id)}`,{method:"PUT",body:JSON.stringify(body)});dialog.close();dialog.remove();onSaved()}catch(error){status.textContent=error.message;save.disabled=false}});
+    dialog.addEventListener("close",()=>dialog.remove());dialog.showModal();return dialog
+  }
+  function propertyDuplicatePanel(duplicateCheck){
+    const panel=node("section",undefined,"property-duplicate-check"),matches=duplicateCheck?.matches||[];
+    if(duplicateCheck?.status==="possible_match"){
+      panel.classList.add("has-match");panel.append(propertyIcon("shield"),node("div",undefined,"property-duplicate-copy"));const copy=panel.lastChild;copy.append(node("strong","Possible match in your saved homes"),node("span","Compare the address or MLS before creating another property."));for(const match of matches){const a=node("a",[match.address_line,match.unit,match.city].filter(Boolean).join(" · ")||"Open matching property");a.href=`/homes/${encodeURIComponent(match.property_id)}`;copy.append(a,node("small",`Matched by ${match.methods.join(" and ")}`))}
+    }else if(duplicateCheck?.status==="no_match"){
+      panel.append(propertyIcon("shield"),node("div",undefined,"property-duplicate-copy"));panel.lastChild.append(node("strong","No exact match in saved Munzil homes"),node("span","Checked available MLS number, listing link, and normalized address."));
+    }else{
+      panel.classList.add("is-incomplete");panel.append(propertyIcon("shield"),node("div",undefined,"property-duplicate-copy"));panel.lastChild.append(node("strong","Duplicate check incomplete"),node("span","Add an address, MLS number, or listing link to check against your saved homes."));
+    }return panel
+  }
 
   function exaListingDetailsPanel(propertyId,campaign){
     if(!campaign?.listing_url)return null;
-    let snapshot={};try{snapshot=JSON.parse(campaign.source_snapshot_json||"{}")}catch(_){}
-    const imported=snapshot?.exa_import;
-    const panel=node("section",undefined,"journey-panel exa-listing-details");
+    const imported=latestSnapshot(campaign);
+    const panel=node("details",undefined,"evidence-details exa-listing-details");
+    panel.append(node("summary",`Listing source details${imported?.retrieved_at?` · retrieved ${new Date(imported.retrieved_at).toLocaleDateString()}`:""}`));
     const header=node("div",undefined,"exa-listing-heading");header.append(node("h2","Details retrieved from the listing page"));
     const update=node("button",imported?"Refresh details with Exa":"Retrieve details with Exa","btn btn-outline-secondary");update.type="button";
     const retryNotice=new URLSearchParams(location.search).get("exaImport")==="failed";
@@ -50,7 +105,6 @@
       if(imported.title)panel.append(node("p",imported.title,"exa-listing-source-title"));
       if(fields.description)panel.append(node("p",fields.description,"exa-listing-description"));
       if(Array.isArray(fields.features)&&fields.features.length){const features=node("ul",undefined,"exa-listing-features");for(const item of fields.features)features.append(node("li",item));panel.append(features)}
-      if(Array.isArray(imported.photos)&&imported.photos.length){const gallery=node("div",undefined,"exa-listing-gallery");gallery.setAttribute("aria-label","Photos extracted from the original listing");for(const [index,photo]of imported.photos.entries()){if(!photo?.url)continue;const link=node("a",undefined,"exa-listing-photo");link.href=photo.url;link.target="_blank";link.rel="noopener noreferrer";const image=node("img");image.src=photo.url;image.alt=photo.alt||`Listing photo ${index+1}`;image.loading="lazy";link.append(image);gallery.append(link)}if(gallery.childElementCount)panel.append(gallery)}
       if(Array.isArray(imported.conflicts)&&imported.conflicts.length){const conflicts=node("details",undefined,"exa-listing-conflicts");conflicts.append(node("summary",`Values that differ from saved details (${imported.conflicts.length})`));for(const item of imported.conflicts)conflicts.append(node("p",`${item.field}: saved ${item.saved}; listing page says ${item.listing_page}. The saved value was kept.`));panel.append(conflicts)}
       const source=node("a","Open original listing page","external-listing-link");source.href=campaign.listing_url;source.target="_blank";source.rel="noopener noreferrer";panel.append(source);
     }
@@ -142,28 +196,56 @@
     root.replaceChildren(node("p","Loading property review…","muted"));
     try {
       const {property:p}=await api(`/api/home-properties/${encodeURIComponent(id)}`);
-      root.replaceChildren();
+      root.replaceChildren();root.className="property-detail-page";
       const back=node("a","← Back to homes for sale","back-link");back.href="/homes-for-sale";
       const heading=node("div",undefined,"property-detail-heading");
+      const identity=node("div",undefined,"property-heading-copy");
       const title=node("h1",listingTitle(p));
-      const subtitle=node("p",[p.unit,p.city,p.region,p.postal_code].filter(Boolean).join(" · ") || "Address not yet confirmed","muted");
+      const subtitle=node("p",[p.unit,p.city,p.region,p.postal_code].filter(Boolean).join(" · ") || "Address not yet confirmed","muted");identity.append(title,subtitle);
       const deleteProperty=node("button","Delete property review","btn btn-outline-danger");deleteProperty.type="button";
       deleteProperty.onclick=async()=>{if(!window.confirm("Delete this property review and all of its listings, comments, evidence, ratings, offers, costs, and due diligence records? This cannot be undone."))return;deleteProperty.disabled=true;try{await api(`/api/home-properties/${encodeURIComponent(id)}`,{method:"DELETE"});location.href="/homes-for-sale"}catch(error){window.alert(error.message);deleteProperty.disabled=false}};
-      heading.append(title,subtitle,deleteProperty);
+      const campaign=p.listings?.[0],fields=displayFields(campaign),headingActions=node("div",undefined,"property-heading-actions");
+      const editProperty=node("button","Edit property","btn btn-outline-secondary");editProperty.type="button";editProperty.addEventListener("click",()=>editPropertyDialog(p,campaign,()=>renderHomePropertyDetail(id)));
+      const commentLink=node("a",`Comments (${p.comments?.length||0})`,`btn btn-outline-secondary property-comments-jump`);commentLink.href="#property-comments";commentLink.addEventListener("click",event=>{event.preventDefault();const comments=document.getElementById("property-comments");comments?.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});comments?.querySelector("textarea,button")?.focus({preventScroll:true})});
       const stage=node("select",undefined,"form-select");stage.setAttribute("aria-label","Property review stage");
       for (const [value,label] of stages){const option=node("option",label);option.value=value;stage.append(option)}
       stage.value=p.review?.stage||"inbox";
       stage.onchange=async()=>{try{await api(`/api/home-properties/${encodeURIComponent(id)}/stage`,{method:"PUT",body:JSON.stringify({stage:stage.value})});}catch(e){stage.value=p.review?.stage||"inbox";window.alert(e.message)}};
-      const summary=node("section",undefined,"journey-panel property-summary");summary.append(node("h2","At a glance"),stage);
-      const list=node("ul",undefined,"property-fact-list");
-      const campaign=p.listings?.[0];
-      for (const line of [campaign?.mls_number?`MLS ${campaign.mls_system} · ${campaign.mls_number}`:"MLS number not provided",campaign?money(campaign.asking_price_cents):"Asking price not provided",campaign?`Listing status: ${campaign.market_status}`:"No listing campaign yet"]){list.append(node("li",line));}
-      summary.append(list);
-      if(campaign?.listing_url){const link=node("a","View realtor’s original listing","external-listing-link");link.href=campaign.listing_url;link.target="_blank";link.rel="noopener noreferrer";summary.append(link)}
-      const sources=node("details",undefined,"evidence-details");sources.append(node("summary",`Evidence and source history (${p.evidence?.length||0})`));
-      for(const item of p.evidence||[]){const row=node("p",`${item.title||item.source_label||"Evidence"} · ${item.evidence_status}`);if(item.source_url){const a=node("a",item.source_url);a.href=item.source_url;a.target="_blank";a.rel="noopener noreferrer";row.append(document.createTextNode(" — "),a)}sources.append(row)}
-      if(!p.evidence?.length)sources.append(node("p","No evidence has been attached yet. Add it when a source has been reviewed.","muted"));
-      root.append(back,heading,summary);
+      stage.classList.add("property-stage-select");stage.setAttribute("aria-label","Property review stage");
+      const favorite=node("button",undefined,"property-favorite-toggle btn btn-outline-secondary");favorite.type="button";favorite.setAttribute("aria-pressed",String(Boolean(p.is_favorite)));favorite.setAttribute("aria-label",p.is_favorite?"Remove from favorites":"Add to favorites");favorite.title=p.is_favorite?"Remove from favorites":"Add to favorites";favorite.append(propertyIcon("heart"));if(p.is_favorite)favorite.classList.add("is-favorite");
+      favorite.addEventListener("click",async()=>{favorite.disabled=true;try{await api(`/api/home-properties/${encodeURIComponent(id)}/favorite`,{method:"PUT",body:JSON.stringify({favorite:!p.is_favorite})});renderHomePropertyDetail(id)}catch(error){favorite.disabled=false;favorite.setAttribute("aria-label","Could not update favorite");window.alert(error.message)}});
+      const moreActions=node("details",undefined,"property-more-actions");const moreSummary=node("summary","More actions");moreActions.append(moreSummary,deleteProperty);
+      headingActions.append(favorite,stage,editProperty,commentLink,moreActions);heading.append(identity,headingActions);
+      const photoGallery=propertyPhotoGallery(campaign);
+    const valueCard=node("aside",undefined,"property-value-card");valueCard.append(node("span","Asking price","property-value-label"),node("strong",campaign?money(campaign.asking_price_cents):"Price not provided","property-asking-price"));
+      const statusChip=node("span",campaign?.market_status&&campaign.market_status!=="unknown"?`● ${campaign.market_status[0].toUpperCase()+campaign.market_status.slice(1)} · source reported`:"● Listing status unknown","property-status-chip");valueCard.append(statusChip);
+      const ppsf=node("div",undefined,"property-ppsf");ppsf.append(propertyIcon("area"),node("div",undefined,"property-ppsf-copy"));
+      const ppsfCopy=ppsf.lastChild;
+      if(p.price_per_sqft_cad!=null){ppsfCopy.append(node("strong",new Intl.NumberFormat("en-CA",{style:"currency",currency:"CAD",maximumFractionDigits:0}).format(p.price_per_sqft_cad)+" / sq ft"),node("span",`Calculated from ${money(campaign?.asking_price_cents)} ÷ ${Number(fields.floor_area_sqft).toLocaleString("en-CA")} sq ft`))}
+      else ppsfCopy.append(node("strong","Price per sq ft unavailable"),node("span","Needs a current CAD asking price and interior area."));
+      valueCard.append(ppsf);
+      const mls=node("p",campaign?.mls_number?`MLS ${campaign.mls_system} · ${campaign.mls_number}`:"MLS number not provided","property-mls-line");valueCard.append(mls);
+      if(campaign?.listing_url){const listingLink=node("a","Open original listing","external-listing-link");listingLink.href=campaign.listing_url;listingLink.target="_blank";listingLink.rel="noopener noreferrer";valueCard.append(listingLink)}
+      valueCard.append(propertyDuplicatePanel(p.duplicate_check));
+      const photoColumn=node("div",undefined,"property-photo-column");photoColumn.append(photoGallery);
+      const factsStrip=node("section",undefined,"property-facts-strip");factsStrip.setAttribute("aria-label","Key property facts");
+      const factItems=[["bed","Bedrooms",fields.bedrooms], ["bath","Bathrooms",fields.bathrooms], ["area","Interior area",fields.floor_area_sqft!=null?Number(fields.floor_area_sqft).toLocaleString("en-CA")+" sq ft":null], ["layers","Stories",fields.stories], ["garage","Garage",fields.garage_spaces!=null?`${fields.garage_spaces} ${fields.garage_type||"spaces"}`:fields.garage_type], ["lot","Lot size",fields.lot_area_sqft!=null?Number(fields.lot_area_sqft).toLocaleString("en-CA")+" sq ft":null]];
+      for(const [icon,label,value]of factItems)if(value!==undefined&&value!==null&&value!=="")factsStrip.append(propertyFact(icon,label,String(value)));
+      const hero=node("div",undefined,"property-hero-grid");hero.append(photoColumn,valueCard);
+      const descriptionCard=node("section",undefined,"property-details-card panel");descriptionCard.append(node("h2","Property details"));
+      if(fields.description){for(const paragraph of String(fields.description).split(/\n\s*\n/).map(value=>value.trim()).filter(Boolean))descriptionCard.append(node("p",paragraph,"property-details-description"))}
+      else descriptionCard.append(node("p","The original listing has not provided a description yet.","muted"));
+      const secondaryFacts=[ ["Property type",fields.property_type], ["Year built",fields.year_built], ["Annual property tax",fields.property_tax_annual!=null?money(Number(fields.property_tax_annual)*100):null], ["Monthly condo fee",fields.condo_fee_monthly!=null?money(Number(fields.condo_fee_monthly)*100):null] ].filter(([,value])=>value!==undefined&&value!==null&&value!=="");
+      if(secondaryFacts.length){const dl=node("dl",undefined,"property-details-facts");for(const [label,value] of secondaryFacts)dl.append(node("dt",label),node("dd",String(value)));descriptionCard.append(dl)}
+      if(Array.isArray(fields.features)&&fields.features.length){const featureDetails=node("details",undefined,"property-feature-details");featureDetails.append(node("summary",`Features (${fields.features.length})`));const chips=node("div",undefined,"property-detail-feature-chips");for(const feature of fields.features)chips.append(node("span",feature));featureDetails.append(chips);descriptionCard.append(featureDetails)}
+      const researchCard=node("aside",undefined,"property-research-status panel");researchCard.append(node("div",undefined,"property-research-heading"));researchCard.firstChild.append(node("h2","Research status"),node("span",`${p.core_coverage?.percent||0}% coverage`,"property-coverage-pill"));
+      const progress=node("progress");progress.max=100;progress.value=p.core_coverage?.percent||0;progress.setAttribute("aria-label",`${p.core_coverage?.percent||0}% core record coverage`);researchCard.append(progress,node("p",`${p.core_coverage?.complete||0} of ${p.core_coverage?.total||6} core fields are present. Coverage is not the same as source verification.`,"muted"));
+      const evidenceCounts=[ ["confirmed","Confirmed"], ["estimated","Estimated"], ["unknown","Unknown"], ["conflict","Needs review"] ].map(([status,label])=>[status,label,(p.evidence||[]).filter(item=>item.evidence_status===status).length]).filter(([,label,count])=>label!=="Needs review"||count>0);
+      const statusList=node("div",undefined,"property-evidence-status-list");for(const [status,label,count] of evidenceCounts){const row=node("div",undefined,`property-evidence-status status-${status}`);row.append(node("span",label),node("strong",`${count} item${count===1?"":"s"}`));statusList.append(row)}
+      if(!(p.evidence||[]).length)statusList.append(node("p","No source notes have been reviewed yet.","muted"));researchCard.append(statusList);
+      const evidenceEditor=evidencePanel("home_property",id,p.evidence,()=>renderHomePropertyDetail(id));evidenceEditor.classList.add("property-evidence-editor");researchCard.append(evidenceEditor);
+      const summaryGrid=node("div",undefined,"property-detail-summary-grid");summaryGrid.append(descriptionCard,researchCard);
+      root.append(back,heading,hero,factsStrip,summaryGrid);
       const exaPanel=exaListingDetailsPanel(id,campaign);if(exaPanel)root.append(exaPanel);
       const decision=node("section",undefined,"journey-panel mb-3");
       decision.append(node("h2","Munzil decision"));
@@ -212,9 +294,9 @@
         row.append(editDetails,next,update,history);offers.append(row)
       }
       const offerForm=node("form",undefined,"cost-entry-form");const offerAmount=node("input",undefined,"form-control");offerAmount.type="number";offerAmount.min="0";offerAmount.step="0.01";offerAmount.placeholder="Offer amount CAD";offerAmount.setAttribute("aria-label","Offer amount in CAD");const offerDue=node("input",undefined,"form-control");offerDue.type="date";offerDue.setAttribute("aria-label","Offer response deadline");const offerConditions=node("input",undefined,"form-control");offerConditions.placeholder="Conditions, separated by semicolons";offerConditions.maxLength=2000;offerConditions.setAttribute("aria-label","Offer conditions");const offerButton=node("button","Record draft offer","btn btn-outline-secondary");offerButton.type="submit";const offerStatus=node("span",undefined,"muted");offerForm.append(offerAmount,offerDue,offerConditions,offerButton,offerStatus);offerForm.onsubmit=async e=>{e.preventDefault();offerButton.disabled=true;try{await api(`/api/home-properties/${encodeURIComponent(id)}/offers`,{method:"POST",body:JSON.stringify({status:"draft",amount:offerAmount.value||null,campaign_id:campaign?.id||null,response_due_at:offerDue.value||null,conditions:offerConditions.value.split(";").map(x=>x.trim()).filter(Boolean)})});renderHomePropertyDetail(id)}catch(err){offerStatus.textContent=err.message}finally{offerButton.disabled=false}};offers.append(offerForm);
-      root.append(evidencePanel("home_property",id,p.evidence,()=>renderHomePropertyDetail(id)),decision,checklist,modelSection,costPanel,campaigns,offers);
+      root.append(decision,checklist,modelSection,costPanel,campaigns,offers);
       if(typeof window.contactEntityPanel==="function")root.append(window.contactEntityPanel("home_property",id));
-      if(typeof window.commentPanel==="function")root.append(window.commentPanel("home_property",id));
+      if(typeof window.commentPanel==="function"){const comments=window.commentPanel("home_property",id);comments.id="property-comments";root.append(comments)}
     } catch(error){root.replaceChildren(node("p",error.message,"error-message"));}
   }
 

@@ -120,6 +120,32 @@ class HomePurchaseSchemaTests(unittest.TestCase):
             # Address similarity is deliberately not a database identity constraint.
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM home_properties").fetchone()[0], 3)
 
+    def test_property_detail_price_duplicate_and_manual_edit_layer(self):
+        token=self.login();stamp="2026-12-06T00:00:00Z"
+        snapshot={"exa_import":{"source":"Exa Contents","fields":{"floor_area_sqft":2480,"bedrooms":4,"description":"Original listing description."},"photos":[{"url":"https://images.example/front.jpg","alt":"Front exterior"}]}}
+        with self.connect() as conn:
+            for pid,address,unit in (("hp1","100 Example Way",""),("hp2","100 example way","")):
+                conn.execute("INSERT INTO home_properties(id,address_line,city,region,postal_code,unit,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?, 'Calgary','AB','T3Z 0A1',?,'Shaun',?,'Shaun',?)",(pid,address,unit,stamp,stamp))
+                conn.execute("INSERT INTO property_reviews(id,property_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?, 'Shaun',?,'Shaun',?)",("review-"+pid,pid,stamp,stamp))
+            conn.execute("INSERT INTO listing_campaigns(id,property_id,mls_system,mls_number,mls_number_normalized,listing_url,market_status,asking_price_cents,first_seen_at,last_seen_at,source_snapshot_json,created_by_name,created_at,updated_by_name,updated_at) VALUES('lc1','hp1','CREB','001-234','001234','https://example.org/listing/1?utm_source=mail','listed',65000000,?,?,?,'Shaun',?,'Shaun',?)",(stamp,stamp,json.dumps(snapshot),stamp,stamp))
+        detail=self.client.get("/api/home-properties/hp1").json["property"]
+        self.assertEqual(detail["price_per_sqft_cad"],262.1)
+        self.assertEqual(detail["duplicate_check"]["status"],"possible_match")
+        self.assertEqual(detail["duplicate_check"]["matches"][0]["property_id"],"hp2")
+        self.assertIn("normalized address",detail["duplicate_check"]["matches"][0]["methods"])
+        edited=self.client.put("/api/home-properties/hp1",json={"city":"Calgary","manual_overrides":{"floor_area_sqft":2000,"bedrooms":5,"description":"Family-edited description."}},headers={"X-CSRF-Token":token})
+        self.assertEqual(edited.status_code,200,edited.data)
+        payload=edited.json["property"]
+        self.assertEqual(payload["price_per_sqft_cad"],325)
+        self.assertEqual(payload["listings"][0]["display_fields"]["floor_area_sqft"],2000)
+        self.assertEqual(payload["listings"][0]["exa_import"]["fields"]["floor_area_sqft"],2480)
+        with self.connect() as conn:
+            saved=json.loads(conn.execute("SELECT source_snapshot_json FROM listing_campaigns WHERE id='lc1'").fetchone()[0])
+        self.assertEqual(saved["exa_import"]["fields"]["floor_area_sqft"],2480)
+        self.assertEqual(saved["manual_overrides"]["floor_area_sqft"],2000)
+        self.assertEqual(saved["manual_override_history"][-1]["updated_by_name"],"Shaun")
+        self.assertEqual(self.client.put("/api/home-properties/hp1",json={"manual_overrides":{"stories":-1}},headers={"X-CSRF-Token":token}).status_code,400)
+
     def test_manual_listing_workflow_validation_and_stage_history(self):
         token=self.login()
         bad=self.client.post("/api/home-properties",json={"address_line":"Must roll back","mls_system":"CREB","mls_number":"---"},headers={"X-CSRF-Token":token})
@@ -158,6 +184,30 @@ class HomePurchaseSchemaTests(unittest.TestCase):
         self.assertEqual(self.client.put(f"/api/home-properties/{prop['id']}/stage",json={"stage":"sold"},headers={"X-CSRF-Token":token}).status_code,400)
         self.assertEqual(self.client.get("/homes-for-sale").status_code,200)
         self.assertEqual(self.client.get("/homes/"+prop["id"]).status_code,200)
+
+    def test_home_property_favorite_toggle_and_filtered_favorites(self):
+        token=self.login();headers={"X-CSRF-Token":token}
+        created=self.client.post("/api/home-properties",json={"address_line":"18 Favorite Lane","city":"Calgary","region":"AB"},headers=headers)
+        self.assertEqual(created.status_code,201,created.data)
+        prop_id=created.json["property"]["id"]
+        self.assertFalse(created.json["property"]["is_favorite"])
+        self.assertEqual(self.client.put(f"/api/home-properties/{prop_id}/favorite",json={"favorite":"yes"},headers=headers).status_code,400)
+        saved=self.client.put(f"/api/home-properties/{prop_id}/favorite",json={"favorite":True},headers=headers)
+        self.assertEqual(saved.status_code,200,saved.data)
+        self.assertTrue(self.client.get(f"/api/home-properties/{prop_id}").json["property"]["is_favorite"])
+        self.assertEqual(self.client.get("/api/home-properties?favorites=1").json["count"],1)
+        removed=self.client.put(f"/api/home-properties/{prop_id}/favorite",json={"favorite":False},headers=headers)
+        self.assertEqual(removed.status_code,200,removed.data)
+        self.assertEqual(self.client.get("/api/home-properties?favorites=1").json["count"],0)
+
+    def test_existing_home_property_schema_adds_favorite_flag_safely(self):
+        with self.connect() as conn:
+            conn.execute("INSERT INTO home_properties(id,address_line,created_by_name,created_at,updated_by_name,updated_at) VALUES('hp-legacy','Legacy home','Shaun','t0','Shaun','t0')")
+            conn.execute("ALTER TABLE home_properties DROP COLUMN is_favorite")
+        create_app(self.cfg)
+        with self.connect() as conn:
+            self.assertIn("is_favorite",{row[1] for row in conn.execute("PRAGMA table_info(home_properties)")})
+            self.assertEqual(conn.execute("SELECT is_favorite FROM home_properties WHERE id='hp-legacy'").fetchone()[0],0)
 
     def test_build_project_is_pinned_to_catalogue_model(self):
         token=self.login()

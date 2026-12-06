@@ -20,6 +20,8 @@ OUT = ROOT / ".harness" / "product-plan" / "uat"
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
+    DESIGN_OUT = ROOT / ".harness" / "design-evidence"
+    DESIGN_OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="harmony-product-uat-") as data_dir:
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -27,7 +29,7 @@ def main() -> int:
         env = os.environ.copy()
         env.update({"HARMONY_TEST": "1", "DATA_DIR": data_dir, "APP_PASSWORD": "uat-long-password", "SECRET_KEY": "uat-test-secret", "SESSION_SECURE": "0", "EXA_API_KEY": "uat-test-key"})
         code = '''
-import app, listing_discovery
+import app, listing_discovery, base64
 def fake_listing_search(_key, _domains):
     urls = [
         "https://broker.example/harmony/candidate-fixture",
@@ -39,7 +41,12 @@ def fake_listing_fetch(_key, url):
         raise app.exa_listing_import.ExaImportError("Exa could not access this listing page (HTTP 403)")
     candidate = "candidate-fixture" in url
     fields = ({"address_line":"66 Candidate Way","city":"Calgary","region":"AB","postal_code":"T3Z 0C1","mls_system":"CREB","mls_number":"UT-66001","asking_price":675000,"currency":"CAD","market_status":"listed","property_type":"Detached","bedrooms":4,"bathrooms":3,"floor_area_sqft":2500,"stories":2,"garage_spaces":2,"description":"A four-bedroom home with an open kitchen and a south-facing yard.","features":["Open kitchen","South-facing yard"]} if candidate else {"address_line":"55 Harness Avenue","city":"Calgary","region":"AB","postal_code":"T3Z 0A1","mls_system":"CREB","mls_number":"UT-55001","asking_price":625000,"currency":"CAD","market_status":"listed","property_type":"Detached","bedrooms":3,"bathrooms":2.5,"floor_area_sqft":2100,"stories":2,"garage_spaces":2,"description":"A three-bedroom home with flexible family living space.","features":["Open kitchen","Family room"]})
-    return {"source":"Exa Contents","source_url":url,"retrieved_at":"2026-12-06T12:00:00+00:00","title":"Harmony listing UAT fixture","fields":fields,"photos":[{"url":"https://images.example.test/front.jpg","alt":"Front exterior"}]}
+    photo_svg='<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="672" viewBox="0 0 1280 672"><rect width="1280" height="672" fill="#e7edf0"/><path d="M0 430 260 280l230 120 280-210 510 240v242H0Z" fill="#9aaf91"/><rect x="305" y="285" width="650" height="300" rx="8" fill="#f5f1e7"/><path d="m265 310 365-220 365 220v55H265Z" fill="#315448"/><rect x="390" y="375" width="150" height="210" fill="#283d35"/><rect x="615" y="365" width="120" height="95" fill="#9cc1cc"/><rect x="765" y="365" width="120" height="95" fill="#9cc1cc"/><path d="M0 590h1280v82H0Z" fill="#78896a"/></svg>'
+    photos=[]
+    for background,alt in [('#e7edf0','Front exterior'),('#dbe9eb','Side exterior view'),('#e4ecd9','Rear exterior view'),('#efe3d6','Exterior streetscape')]:
+        svg=photo_svg.replace('#e7edf0',background)
+        photos.append({"url":"data:image/svg+xml;base64,"+base64.b64encode(svg.encode()).decode(),"alt":alt})
+    return {"source":"Exa Contents","source_url":url,"retrieved_at":"2026-12-06T12:00:00+00:00","title":"Harmony listing UAT fixture","fields":fields,"photos":photos}
 app.listing_discovery.search = fake_listing_search
 app.exa_listing_import.fetch_listing = fake_listing_fetch
 app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret','SESSION_COOKIE_SECURE':False}).run(host='127.0.0.1',port=''' + str(port) + ''',debug=False)
@@ -172,6 +179,10 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.wait_for_url("**/homes/**")
                 candidate_property_id=page.url.rstrip("/").split("/")[-1]
                 page.get_by_role("heading",name="66 Candidate Way").wait_for()
+                candidate_source_details=page.locator(".exa-listing-details > summary")
+                candidate_source_details.wait_for()
+                assert "Listing source details" in candidate_source_details.inner_text()
+                candidate_source_details.click()
                 page.get_by_role("heading",name="Details retrieved from the listing page").wait_for()
                 candidate_detail=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property",candidate_property_id)
                 assert candidate_detail["listings"][0]["mls_number"] == "UT-66001", candidate_detail
@@ -205,15 +216,60 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.wait_for_url("**/homes/**")
                 property_id = page.url.rstrip("/").split("/")[-1]
                 page.get_by_role("heading", name="55 Harness Avenue").wait_for()
-                page.get_by_role("heading",name="Details retrieved from the listing page").wait_for()
+                page.locator(".exa-listing-details > summary").wait_for()
+                assert page.locator(".exa-listing-details").evaluate("e=>!e.open")
                 manual_detail=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property",property_id)
                 assert manual_detail["listings"][0]["mls_number"] == "UT-55001", manual_detail
                 assert manual_detail["listings"][0]["asking_price_cents"] == 62500000, manual_detail
                 assert json.loads(manual_detail["listings"][0]["source_snapshot_json"])["exa_import"]["fields"]["bedrooms"] == 3
+                nav_before=page.locator(".workspace-nav").inner_text()
+                assert page.locator(".property-photo-stage img").is_visible()
+                assert page.locator(".property-photo-thumb").count()==4
+                assert page.locator(".property-favorite-toggle svg").evaluate("e=>e.namespaceURI==='http://www.w3.org/2000/svg'")
+                assert page.get_by_text("1 / 4",exact=True).is_visible()
+                page.get_by_role("button",name="Next listing photo").click()
+                assert page.get_by_text("2 / 4",exact=True).is_visible()
+                page.get_by_role("button",name="Show listing photo 1: Front exterior").click()
+                assert page.get_by_text("1 / 4",exact=True).is_visible()
+                page.get_by_role("button",name="Add to favorites").click()
+                page.get_by_role("button",name="Remove from favorites").wait_for()
+                assert page.evaluate("async()=> (await (await fetch('/api/home-properties?favorites=1')).json()).properties.length") == 1
+                page.goto(base+"/favorites",wait_until="networkidle")
+                page.locator(".favorite-property-card").get_by_role("heading",name="55 Harness Avenue").wait_for()
+                page.goto(base+f"/homes/{property_id}",wait_until="networkidle")
+                assert page.locator("body[data-initial-view='home-property-detail'] .workspace-search").is_hidden()
+                assert page.locator(".property-heading-actions [aria-label='Property review stage']").is_visible()
+                assert page.locator(".property-detail-summary-grid h2").all_text_contents()==["Property details","Research status"]
+                assert page.locator(".property-facts-strip").evaluate("e=>e.getBoundingClientRect().width") > page.locator(".property-photo-column").evaluate("e=>e.getBoundingClientRect().width")
+                assert page.get_by_text("$298 / sq ft",exact=True).is_visible()
+                assert page.get_by_text("No exact match in saved Munzil homes",exact=True).is_visible()
+                page.get_by_role("button",name="Edit property").click()
+                edit_dialog=page.locator("dialog.property-edit-dialog")
+                edit_dialog.wait_for(state="visible")
+                edit_dialog.locator('[name="floor_area_sqft"]').fill("2500")
+                edit_dialog.locator('[name="bedrooms"]').fill("5")
+                edit_dialog.get_by_role("button",name="Save changes").click()
+                page.get_by_text("$250 / sq ft",exact=True).wait_for()
+                edited_detail=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property",property_id)
+                assert edited_detail["listings"][0]["exa_import"]["fields"]["floor_area_sqft"] == 2100
+                assert edited_detail["listings"][0]["display_fields"]["floor_area_sqft"] == 2500
                 original_campaign_id=manual_detail["listings"][0]["id"]
+                page.locator("#property-comments").wait_for(state="visible")
+                assert page.get_by_role("link",name="Comments (0)").is_visible()
+                page.screenshot(path=str(DESIGN_OUT/"property-detail-desktop.png"))
                 page.get_by_label("Write a shared comment about this property").fill("Confirm the possession date and roof age.")
                 page.locator(".comment-compose:visible button").click()
                 page.get_by_text("Confirm the possession date and roof age.").wait_for()
+                assert page.locator("#property-comments").get_by_text("Confirm the possession date and roof age.").is_visible()
+                assert page.locator(".workspace-nav").inner_text()==nav_before
+                page.set_viewport_size({"width":390,"height":844})
+                page.goto(base+f"/homes/{property_id}",wait_until="networkidle")
+                page.wait_for_selector(".property-photo-stage img")
+                mobile_metrics=page.evaluate("({viewport:innerWidth,scroll:document.documentElement.scrollWidth})")
+                assert mobile_metrics["scroll"]<=mobile_metrics["viewport"],mobile_metrics
+                page.screenshot(path=str(DESIGN_OUT/"property-detail-mobile.png"))
+                page.set_viewport_size({"width":1280,"height":800})
+                page.goto(base+f"/homes/{property_id}",wait_until="networkidle")
                 page.locator("#home-property-detail-content details.evidence-details summary").first.click()
                 page.get_by_label("Evidence title").fill("Original listing facts")
                 page.get_by_label("Evidence source name").fill("Realtor listing")
@@ -286,8 +342,9 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.locator("#home-property-detail-content > details.evidence-details").nth(4).locator("summary").first.click()
                 page.get_by_text("Status history (2)").wait_for()
                 page.screenshot(path=str(OUT / "property-detail-desktop.png"), full_page=True)
-                page.locator("#global-search").fill("UT-55001")
-                page.locator(".workspace-search button").click()
+                page.goto(base+"/",wait_until="networkidle")
+                page.locator("#home-search").fill("UT-55001")
+                page.locator("#home-search-form button").click()
                 page.get_by_role("link", name="Home for sale", exact=False).wait_for(timeout=5000)
                 page.goto(base+"/homes-for-sale",wait_until="networkidle")
                 page.locator("#listing-alerts summary").click()
@@ -314,6 +371,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.get_by_text("Core research coverage",exact=True).wait_for()
                 page.screenshot(path=str(OUT/"resale-comparison-desktop.png"),full_page=True)
                 page.goto(base+f"/homes/{second_property_id}",wait_until="networkidle")
+                page.locator(".property-more-actions > summary").click()
                 delete_property=page.get_by_role("button",name="Delete property review")
                 page.once("dialog",lambda dialog:dialog.dismiss())
                 delete_property.click()
@@ -334,14 +392,19 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.wait_for_url("**/homes/**")
                 assert page.url.endswith(property_id)
                 page.wait_for_selector(".property-detail-heading h1")
-                page.locator(".exa-listing-details").get_by_text("Retrieved by Exa",exact=False).wait_for()
+                mobile_source_details=page.locator(".exa-listing-details")
+                mobile_source_details.locator("summary").wait_for()
+                assert mobile_source_details.evaluate("e=>!e.open")
+                mobile_source_details.locator("summary").click()
+                mobile_source_details.get_by_text("Retrieved by Exa",exact=False).wait_for()
+                mobile_source_details.locator("summary").click()
                 width_check = page.evaluate("({viewport: innerWidth, scroll: document.documentElement.scrollWidth})")
                 assert width_check["scroll"] <= width_check["viewport"], width_check
                 page.screenshot(path=str(OUT / "property-mobile-390.png"), full_page=True)
                 results.append("mobile list drills into property; 390px has no horizontal page overflow")
 
                 page.set_viewport_size({"width": 195, "height": 844})
-                zoom_check = page.evaluate("({viewport: innerWidth, scroll: document.documentElement.scrollWidth})")
+                zoom_check = page.evaluate("({viewport: innerWidth, scroll: document.documentElement.scrollWidth, wide:[...document.querySelectorAll('body *')].map(e=>({tag:e.tagName,id:e.id,cls:String(e.className||'').slice(0,70),left:Math.round(e.getBoundingClientRect().left),right:Math.round(e.getBoundingClientRect().right),w:Math.round(e.getBoundingClientRect().width)})).filter(e=>e.right>innerWidth+2||e.left< -2).sort((a,b)=>b.right-a.right).slice(0,15)})")
                 assert zoom_check["scroll"] <= zoom_check["viewport"], zoom_check
                 page.keyboard.press("Tab")
                 focused = page.evaluate("!!document.activeElement && document.activeElement !== document.body")

@@ -1,4 +1,4 @@
-import os, json, sqlite3, hashlib, hmac, secrets, io, zipfile, re
+import os, json, sqlite3, hashlib, hmac, secrets, io, zipfile, re, math
 import ipaddress
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit
 from flask import Flask, request, session, redirect, url_for, render_template, jsonify, abort, send_file, make_response
 import relational, research_v5, configurator
-from listing_identity import normalize_mls, normalize_system
+from listing_identity import normalize_address, normalize_mls, normalize_system
 from media_cache import file_type
 import listing_discovery
 import exa_listing_import
@@ -206,7 +206,8 @@ def create_app(config=None):
             address_line TEXT NOT NULL DEFAULT '', unit TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '',
             region TEXT NOT NULL DEFAULT '', postal_code TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT 'Canada',
             parcel_identifier TEXT NOT NULL DEFAULT '', address_status TEXT NOT NULL DEFAULT 'unknown' CHECK(address_status IN ('unknown','reported','confirmed')),
-            notes TEXT NOT NULL DEFAULT '', created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
+            notes TEXT NOT NULL DEFAULT '', is_favorite INTEGER NOT NULL DEFAULT 0 CHECK(is_favorite IN (0,1)),
+            created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
             updated_by_name TEXT NOT NULL, updated_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS home_properties_address ON home_properties(city,region,address_line);
@@ -364,6 +365,9 @@ def create_app(config=None):
             c.execute("ALTER TABLE contacts ADD COLUMN preferred INTEGER NOT NULL DEFAULT 0 CHECK(preferred IN (0,1))")
         if "preferred_method" not in contact_columns:
             c.execute("ALTER TABLE contacts ADD COLUMN preferred_method TEXT NOT NULL DEFAULT 'none' CHECK(preferred_method IN ('none','phone','email','url'))")
+        property_columns={row["name"] for row in c.execute("PRAGMA table_info(home_properties)")}
+        if "is_favorite" not in property_columns:
+            c.execute("ALTER TABLE home_properties ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0 CHECK(is_favorite IN (0,1))")
         if not c.execute("SELECT 1 FROM settings WHERE key='active'").fetchone():
             d=parse_seed(); import_data(c,d,dump(d).encode(),"Starter index; import full research ZIP")
         relational.schema(c)
@@ -776,6 +780,41 @@ def create_app(config=None):
         if entity_type is None:rows=c.execute("SELECT * FROM comments ORDER BY created_at,id")
         else:rows=c.execute("SELECT * FROM comments WHERE entity_type=? AND entity_id=? ORDER BY created_at,id",(entity_type,entity_id))
         return [comment_payload(c,x) for x in rows]
+    def property_duplicate_check(c,prop,latest_listing):
+        """Find exact MLS, canonical listing-link, and normalized-address matches among saved homes."""
+        def canonical_url(value):
+            result=listing_discovery.safe_candidate_url(value or "",[])
+            return result[0] if result else ""
+        def address_identity(row):
+            line=normalize_address(row["address_line"] or "")
+            city=normalize_address(row["city"] or "")
+            region=normalize_address(row["region"] or "")
+            unit=normalize_address(row["unit"] or "")
+            postal=re.sub(r"\s+","",normalize_address(row["postal_code"] or ""))
+            return (line,unit,city,region,postal) if line and city and region else None
+        target_mls=(normalize_system(latest_listing.get("mls_system")),normalize_mls(latest_listing.get("mls_number")))
+        target_url=canonical_url(latest_listing.get("listing_url"))
+        target_address=address_identity(prop)
+        has_identity=bool((target_mls[0] and target_mls[1]) or target_url or target_address)
+        if not has_identity:return {"status":"incomplete","scope":"saved Munzil homes","matches":[]}
+        matches={}
+        rows=c.execute("SELECT p.id,p.address_line,p.unit,p.city,p.region,p.postal_code,l.mls_system,l.mls_number,l.listing_url FROM home_properties p LEFT JOIN listing_campaigns l ON l.property_id=p.id WHERE p.id<>? ORDER BY p.updated_at DESC",(prop["id"],))
+        for row in rows:
+            methods=[]
+            system=normalize_system(row["mls_system"] or "");number=normalize_mls(row["mls_number"] or "")
+            if target_mls[0] and target_mls[1] and target_mls==(system,number):methods.append("MLS number")
+            if target_url and target_url==canonical_url(row["listing_url"]):methods.append("listing link")
+            existing_address=address_identity(row)
+            if target_address and existing_address:
+                core_match=target_address[:4]==existing_address[:4]
+                postal_compatible=not(target_address[4] and existing_address[4]) or target_address[4]==existing_address[4]
+                if core_match and postal_compatible:methods.append("normalized address")
+            if methods:
+                match=matches.setdefault(row["id"],{"property_id":row["id"],"address_line":row["address_line"],"unit":row["unit"],"city":row["city"],"region":row["region"],"methods":[]})
+                match["methods"]=sorted(set(match["methods"]+methods))
+        found=list(matches.values())
+        return {"status":"possible_match" if found else "no_match","scope":"saved Munzil homes","matches":found}
+
     def purchase_property_payload(c,property_id):
         prop=c.execute("SELECT * FROM home_properties WHERE id=?",(property_id,)).fetchone()
         if not prop:return None
@@ -784,7 +823,15 @@ def create_app(config=None):
         result["review"]=dict(review) if review else None
         result["listings"]=[]
         for campaign in list(c.execute("SELECT * FROM listing_campaigns WHERE property_id=? ORDER BY COALESCE(last_seen_at,created_at) DESC,id",(property_id,))):
-            item=dict(campaign);item["observations"]=[dict(o) for o in c.execute("SELECT observed_at,market_status,price_cents,source_url,event_kind,payload_json FROM listing_observations WHERE campaign_id=? ORDER BY observed_at DESC",(item["id"],))];result["listings"].append(item)
+            item=dict(campaign)
+            try:snapshot=json.loads(item.get("source_snapshot_json") or "{}")
+            except (ValueError,TypeError):snapshot={}
+            if not isinstance(snapshot,dict):snapshot={}
+            item["exa_import"]=snapshot.get("exa_import") if isinstance(snapshot.get("exa_import"),dict) else {}
+            item["manual_overrides"]=snapshot.get("manual_overrides") if isinstance(snapshot.get("manual_overrides"),dict) else {}
+            item["display_fields"]={**(item["exa_import"].get("fields") or {}),**item["manual_overrides"]}
+            item["observations"]=[dict(o) for o in c.execute("SELECT observed_at,market_status,price_cents,source_url,event_kind,payload_json FROM listing_observations WHERE campaign_id=? ORDER BY observed_at DESC",(item["id"],))]
+            result["listings"].append(item)
         result["contacts"]=contacts_payload(c,"home_property",property_id)
         result["comments"]=list_comment_payloads(c,"home_property",property_id)
         result["evidence"]=[dict(x) for x in c.execute("SELECT * FROM home_purchase_evidence WHERE entity_type='home_property' AND entity_id=? ORDER BY created_at DESC,id",(property_id,))]
@@ -794,6 +841,13 @@ def create_app(config=None):
         result["votes"]=[dict(x) for x in c.execute("SELECT voter_name,score,criteria_json,rationale,updated_at FROM property_review_votes WHERE review_id=? ORDER BY voter_name COLLATE NOCASE",(review["id"],))] if review else []
         result["vote_average"]=(sum(x["score"] for x in result["votes"])/len(result["votes"])) if result["votes"] else None
         latest_listing=result["listings"][0] if result["listings"] else {}
+        display_fields=latest_listing.get("display_fields") or {}
+        interior_area=display_fields.get("floor_area_sqft")
+        result["price_per_sqft_cad"]=(round(latest_listing["asking_price_cents"]/100/interior_area,2)
+                                      if latest_listing.get("asking_price_cents") is not None
+                                      and isinstance(interior_area,(int,float)) and not isinstance(interior_area,bool)
+                                      and interior_area>0 else None)
+        result["duplicate_check"]=property_duplicate_check(c,prop,latest_listing)
         core_coverage={"address":bool(result.get("address_line")),"original_listing_link":bool(latest_listing.get("listing_url")),"mls_number":bool(latest_listing.get("mls_number")),"source_reported_market_status":latest_listing.get("market_status") not in (None,"unknown"),"asking_price":latest_listing.get("asking_price_cents") is not None,"property_evidence":bool(result.get("evidence"))}
         result["core_coverage"]={"complete":sum(core_coverage.values()),"total":len(core_coverage),"percent":round(100*sum(core_coverage.values())/len(core_coverage)),"fields":core_coverage,"explanation":"Core record completeness is shown separately. It does not alter the Munzil vote average."}
         result["rank_explanation"]="Munzil priority is the mean of signed-in household ratings, rounded to the nearest whole point. Unknown research details are not treated as a low rating; core record completeness is reported separately."
@@ -1073,15 +1127,27 @@ def create_app(config=None):
     @app.get("/api/home-properties")
     def list_home_properties():
         query=request.args.get("q","").strip().casefold()
+        favorites_only=request.args.get("favorites")=="1"
         with db() as c:
             rows=c.execute("SELECT p.*,r.id AS review_id,r.stage,r.priority FROM home_properties p LEFT JOIN property_reviews r ON r.property_id=p.id ORDER BY CASE WHEN r.stage='archived' THEN 1 ELSE 0 END,COALESCE(r.priority,0) DESC,p.updated_at DESC")
             result=[]
             for row in rows:
                 item=dict(row)
+                if favorites_only and not item.get("is_favorite"):continue
                 item["listings"]=[dict(x) for x in c.execute("SELECT id,mls_system,mls_number,listing_url,market_status,asking_price_cents,currency,last_seen_at FROM listing_campaigns WHERE property_id=? ORDER BY COALESCE(last_seen_at,created_at) DESC",(item["id"],))]
                 searchable=" ".join([item.get("address_line", ""),item.get("unit", ""),item.get("city", ""),item.get("region", ""),*[(x.get("mls_system", "")+" "+x.get("mls_number", "")) for x in item["listings"]]]).casefold()
                 if not query or query in searchable:result.append(item)
         return jsonify(properties=result,source_mode="manual",count=len(result))
+
+    @app.put("/api/home-properties/<property_id>/favorite")
+    def toggle_home_property_favorite(property_id):
+        x=request.get_json(silent=True) or {}
+        if not isinstance(x.get("favorite"),bool):return jsonify(error="Choose whether this property is a favorite"),400
+        stamp=now();actor=session.get("display_name") or "Signed-in user"
+        with db() as c:
+            changed=c.execute("UPDATE home_properties SET is_favorite=?,updated_by_name=?,updated_at=? WHERE id=?",(int(x["favorite"]),actor,stamp,property_id)).rowcount
+            if not changed:return jsonify(error="Property not found"),404
+        return jsonify(ok=True,favorite=x["favorite"],updated_by_name=actor,updated_at=stamp)
     @app.get("/api/search")
     def global_search():
         query=request.args.get("q","").strip()
@@ -1184,6 +1250,75 @@ def create_app(config=None):
     def get_home_property(property_id):
         with db() as c:result=purchase_property_payload(c,property_id)
         return jsonify(property=result) if result else (jsonify(error="Property not found"),404)
+    @app.put("/api/home-properties/<property_id>")
+    def update_home_property(property_id):
+        x=request.get_json(silent=True)
+        if not isinstance(x,dict):return jsonify(error="Enter property details"),400
+        address_fields={"address_line":300,"unit":80,"city":120,"region":80,"postal_code":24,"country":80,"parcel_identifier":120,"notes":2000}
+        values={}
+        for key,limit in address_fields.items():
+            if key not in x:continue
+            value=x[key]
+            if not isinstance(value,str) or len(value)>limit:return jsonify(error="Invalid "+key.replace("_"," ")),400
+            values[key]=value.strip()
+        address_status=x.get("address_status")
+        if address_status is not None and address_status not in ("unknown","reported","confirmed"):
+            return jsonify(error="Choose a valid address verification status"),400
+        raw_overrides=x.get("manual_overrides",{})
+        if not isinstance(raw_overrides,dict):return jsonify(error="Invalid property details"),400
+        text_limits={"property_type":120,"garage_type":120,"description":1200,"listing_date":40}
+        number_fields={"bedrooms","bathrooms","floor_area_sqft","lot_area_sqft","stories","garage_spaces","year_built","property_tax_annual","condo_fee_monthly"}
+        allowed=set(text_limits)|number_fields|{"features"}
+        if set(raw_overrides)-allowed:return jsonify(error="Unsupported property detail"),400
+        overrides={}
+        try:
+            for key,value in raw_overrides.items():
+                if value is None or value=="":overrides[key]=None;continue
+                if key in text_limits:
+                    if not isinstance(value,str) or len(value)>text_limits[key]:raise ValueError("Invalid "+key.replace("_"," "))
+                    overrides[key]=value.strip()
+                elif key=="features":
+                    if isinstance(value,str):value=re.split(r"[;\n•]+",value)
+                    if not isinstance(value,list) or len(value)>30 or any(not isinstance(item,str) or len(item)>160 for item in value):raise ValueError("Enter up to 30 features of 160 characters each")
+                    overrides[key]=list(dict.fromkeys(item.strip() for item in value if item.strip()))
+                elif key in number_fields:
+                    if isinstance(value,bool):raise ValueError("Invalid "+key.replace("_"," "))
+                    number=float(value)
+                    if not math.isfinite(number) or number<0 or number>100_000_000:raise ValueError("Invalid "+key.replace("_"," "))
+                    if key=="year_built" and not number.is_integer():raise ValueError("Year built must be a whole year")
+                    overrides[key]=int(number) if key=="year_built" else number
+        except (TypeError,ValueError) as exc:return jsonify(error=str(exc)),400
+        stamp=now();actor=session.get("display_name")
+        try:
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                prop=c.execute("SELECT * FROM home_properties WHERE id=?",(property_id,)).fetchone()
+                if not prop:return jsonify(error="Property not found"),404
+                if values or address_status:
+                    assignments={**values}
+                    if address_status:assignments["address_status"]=address_status
+                    if "address_line" in values and values["address_line"] and not address_status and prop["address_status"]=="unknown":assignments["address_status"]="reported"
+                    sql=", ".join(f"{key}=?" for key in assignments)
+                    c.execute(f"UPDATE home_properties SET {sql},updated_by_name=?,updated_at=? WHERE id=?",(*assignments.values(),actor,stamp,property_id))
+                if overrides:
+                    campaign=c.execute("SELECT * FROM listing_campaigns WHERE property_id=? ORDER BY COALESCE(last_seen_at,created_at) DESC,id DESC LIMIT 1",(property_id,)).fetchone()
+                    if not campaign:return jsonify(error="Add a listing before editing listing facts"),409
+                    try:snapshot=json.loads(campaign["source_snapshot_json"] or "{}")
+                    except (ValueError,TypeError):snapshot={}
+                    if not isinstance(snapshot,dict):snapshot={}
+                    current=snapshot.get("manual_overrides") if isinstance(snapshot.get("manual_overrides"),dict) else {}
+                    previous={key:current.get(key) for key in overrides if key in current}
+                    for key,value in overrides.items():
+                        if value is None:current.pop(key,None)
+                        else:current[key]=value
+                    snapshot["manual_overrides"]=current
+                    history=snapshot.get("manual_override_history") if isinstance(snapshot.get("manual_override_history"),list) else []
+                    history.append({"updated_at":stamp,"updated_by_name":actor,"changed_fields":sorted(overrides),"previous_values":previous,"values":{key:current.get(key) for key in overrides}})
+                    snapshot["manual_override_history"]=history[-50:]
+                    c.execute("UPDATE listing_campaigns SET source_snapshot_json=?,updated_by_name=?,updated_at=? WHERE id=?",(dump(snapshot),actor,stamp,campaign["id"]))
+                result=purchase_property_payload(c,property_id)
+        except sqlite3.IntegrityError:return jsonify(error="The property details could not be saved"),409
+        return jsonify(property=result)
     @app.delete("/api/home-properties/<property_id>")
     def delete_home_property(property_id):
         """Remove a property review and its dependent purchase research, preserving discovery candidates."""
