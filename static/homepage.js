@@ -25,7 +25,7 @@ function homeIcon(name, cls='') {
 function homeModelChips(m) {
  const chips=[];
  const beds=homeField(m.model,'beds'), baths=homeField(m.model,'baths'), area=homeField(m.model,'area');
- if (Number.isFinite(beds)&&beds>=3&&Number.isFinite(baths)&&baths>=2) chips.push('Family layout');
+ if (Number.isFinite(beds)&&beds>=3&&Number.isFinite(baths)&&baths>=2) chips.push('3+ beds · 2+ baths');
  if (Number.isFinite(area)&&area>=3000) chips.push('Large floor plan');
  for(const [key,label] of [
   ['bonus_room','Bonus room'],['main_floor_bedroom','Main-floor bedroom'],['office','Office / den'],
@@ -48,7 +48,7 @@ async function toggleHomeFavorite(modelId) {
   data.model_preferences=(data.model_preferences||[]).filter(p=>p.model_id!==modelId).concat(result.preferences);
   renderHome();
   if($('favorites-list')&&!$('favorites').hidden) renderFavorites();
- } catch(error) { err('Could not update family favorite: '+error.message); }
+ } catch(error) { err('Could not update Munzil favorite: '+error.message); }
 }
 const homePropertyFields = ['home_type', 'garage_type', 'garage_spaces', 'storeys'];
 const homeFeatureFields = ['office', 'bonus_room', 'main_floor_bedroom', 'main_floor_laundry',
@@ -258,11 +258,11 @@ function renderHome(){
   const favoriteButton=button('',()=>toggleHomeFavorite(m.id),'home-favorite');
   favoriteButton.append(homeIcon('heart'));
   favoriteButton.setAttribute('aria-pressed',String(favorite));
-  favoriteButton.setAttribute('aria-label',favorite?'Remove '+m.name+' from '+(data.current_user||reviewers[0])+"'s family favorites":'Add '+m.name+' to '+(data.current_user||reviewers[0])+"'s family favorites");
-  favoriteButton.title=(favorite?'Saved in':'Save to')+' '+(data.current_user||reviewers[0])+"'s family favorites";
+  favoriteButton.setAttribute('aria-label',favorite?'Remove '+m.name+' from '+(data.current_user||reviewers[0])+"'s Munzil favorites":'Add '+m.name+' to '+(data.current_user||reviewers[0])+"'s Munzil favorites");
+  favoriteButton.title=(favorite?'Saved in':'Save to')+' '+(data.current_user||reviewers[0])+"'s Munzil favorites";
   if(favorite)favoriteButton.classList.add('is-favorite');
   const score=el('div',undefined,'home-score');
-  score.append(el('small','Family priority'),el('strong',String(modelScore(m.id))),el('small',modelIsFavorite(m.id)?'Saved by family':'Not saved'));
+  score.append(el('small','Munzil priority'),el('strong',String(modelScore(m.id))),el('small',modelIsFavorite(m.id)?'Saved by the Munzils':'Not saved'));
   rail.append(favoriteButton,score);row.append(choose,rail);
   if(description.sources.length)row.append(sourceRow);
   list.append(row);
@@ -308,21 +308,21 @@ function renderHomeInspector(m) {
  const identity = el('div');
  identity.append(el('h2', m.name), el('p', m.builder));
  const score = el('div', undefined, 'home-inspector-score');
- score.append(el('small', 'Family priority'), el('strong', String(modelScore(m.id))), el('small', modelIsFavorite(m.id) ? 'Saved by family' : 'Not saved'));
+ score.append(el('small', 'Munzil priority'), el('strong', String(modelScore(m.id))), el('small', modelIsFavorite(m.id) ? 'Saved by the Munzils' : 'Not saved'));
  const inspectorActions=el('div',undefined,'home-inspector-actions');
  const favorite=modelPrefs(m.id).some(p=>p.reviewer===(data.current_user||reviewers[0])&&p.favourite);
  const favoriteButton=button('',()=>toggleHomeFavorite(m.id),'home-favorite home-inspector-favorite');
  favoriteButton.append(homeIcon('heart'));
  favoriteButton.setAttribute('aria-pressed',String(favorite));
- favoriteButton.setAttribute('aria-label',favorite?'Remove '+m.name+' from '+(data.current_user||reviewers[0])+"'s family favorites":'Add '+m.name+' to '+(data.current_user||reviewers[0])+"'s family favorites");
- favoriteButton.title=(favorite?'Saved in':'Save to')+' '+(data.current_user||reviewers[0])+"'s family favorites";
+ favoriteButton.setAttribute('aria-label',favorite?'Remove '+m.name+' from '+(data.current_user||reviewers[0])+"'s Munzil favorites":'Add '+m.name+' to '+(data.current_user||reviewers[0])+"'s Munzil favorites");
+ favoriteButton.title=(favorite?'Saved in':'Save to')+' '+(data.current_user||reviewers[0])+"'s Munzil favorites";
  if(favorite)favoriteButton.classList.add('is-favorite');
  inspectorActions.append(favoriteButton);
  const more=el('details',undefined,'home-photo-menu');
  const moreSummary=el('summary');moreSummary.append(homeIcon('more'));moreSummary.setAttribute('aria-label','More model actions');moreSummary.title='More model actions';
  const moreLinks=el('div',undefined,'home-photo-menu-links');
  moreLinks.append(homeLink('/models/'+encodeURIComponent(m.id),'Open model page','home-photo-menu-link'));
- const jump=button('Family votes and priority notes',()=>{preferences.open=true;preferences.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});preferences.querySelector('summary')?.focus()},'home-photo-menu-link');
+ const jump=button('Munzil votes and priority notes',()=>{preferences.open=true;preferences.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});preferences.querySelector('summary')?.focus()},'home-photo-menu-link');
  moreLinks.append(jump);more.append(moreSummary,moreLinks);inspectorActions.append(more);
  title.append(identity,score);
  panel.append(back, title);
@@ -371,7 +371,7 @@ function renderHomeInspector(m) {
  panel.append(actions);
 
  const preferences = el('details', undefined, 'home-disclosure');
- preferences.append(el('summary', 'Family favorites, votes & priority notes'), preferenceEditor(m.id));
+ preferences.append(el('summary', 'Munzil favorites, votes & priority notes'), preferenceEditor(m.id));
  panel.append(preferences);
  const records = el('details', undefined, 'home-disclosure');
  records.append(el('summary', 'Evidence · sources and observations'));

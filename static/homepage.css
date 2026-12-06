@@ -40,8 +40,9 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
 }
 .workspace-brand { display: flex; align-items: center; gap: 10px; width: fit-content; color: var(--home-card); text-decoration: none; white-space: nowrap; }
 .workspace-brand:hover { color: #fff; }
-.workspace-brand > .workspace-icon { width: 30px; height: 30px; flex: 0 0 auto; color: #d7bd74; }
-.workspace-brand-name { font: 700 1.48rem/1 Georgia, "Times New Roman", serif; letter-spacing: -.025em; }
+.workspace-brand-mark { width: 38px; height: 38px; flex: 0 0 auto; }
+.workspace-brand-name { display: inline-flex; align-items: baseline; gap: 6px; font: 700 1.48rem/1 Georgia, "Times New Roman", serif; letter-spacing: -.025em; }
+.workspace-brand-product { font: 600 .82rem/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .015em; }
 .workspace-tagline { margin-left: 5px; padding-left: 12px; border-left: 1px solid rgba(255,255,255,.62); color: #f0eee4; font: 400 .72rem/1.18 Georgia, "Times New Roman", serif; white-space: normal; }
 .workspace-nav { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 4px; min-width: 0; }
 .workspace-nav > a,
@@ -286,7 +287,7 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
   .home-active main { padding: 0 12px 24px !important; }
   .workspace-header > .workspace-header-inner { grid-template-columns: minmax(0,1fr) 40px; gap: 4px 8px; padding: 6px 12px 0; }
   .workspace-brand { min-height: 39px; }
-  .workspace-brand > .workspace-icon { width: 25px; height: 25px; }
+  .workspace-brand-mark { width: 30px; height: 30px; }
   .workspace-brand-name { font-size: 1.18rem; }
   .workspace-account button { width: 34px; height: 34px; }
   .workspace-nav { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; flex-wrap: wrap; gap: 2px; overflow: visible; padding: 2px 0 6px; }

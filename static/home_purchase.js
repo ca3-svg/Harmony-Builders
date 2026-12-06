@@ -138,9 +138,9 @@
       if(!p.evidence?.length)sources.append(node("p","No evidence has been attached yet. Add it when a source has been reviewed.","muted"));
       root.append(back,heading,summary);
       const decision=node("section",undefined,"journey-panel mb-3");
-      decision.append(node("h2","Family decision"));
-      const average=node("p",p.vote_average==null?"No family rating yet — each signed-in person can save one rating.":`Family rating ${p.vote_average.toFixed(1)} / 5 · ${p.votes.length} vote${p.votes.length===1?"":"s"}`,"muted");decision.append(average);
-      decision.append(node("p",`Core research coverage ${p.core_coverage?.complete||0}/${p.core_coverage?.total||6} fields (${p.core_coverage?.percent||0}%). Coverage is separate from and does not change the family rating.`,"muted"));
+      decision.append(node("h2","Munzil decision"));
+      const average=node("p",p.vote_average==null?"No Munzil rating yet — each signed-in person can save one rating.":`Munzil rating ${p.vote_average.toFixed(1)} / 5 · ${p.votes.length} vote${p.votes.length===1?"":"s"}`,"muted");decision.append(average);
+      decision.append(node("p",`Core research coverage ${p.core_coverage?.complete||0}/${p.core_coverage?.total||6} fields (${p.core_coverage?.percent||0}%). Coverage is separate from and does not change the Munzil rating.`,"muted"));
       const voteForm=node("form",undefined,"cost-entry-form");
       const vote=node("select",undefined,"form-select");vote.setAttribute("aria-label","Your property rating");for(let i=1;i<=5;i++){const o=node("option",`${i} / 5`);o.value=i;vote.append(o)}
       const rationale=node("input",undefined,"form-control");rationale.placeholder="Why does this home fit?";rationale.maxLength=1500;rationale.setAttribute("aria-label","Rating rationale");
@@ -224,7 +224,7 @@
       const builders=new Map(catalogue.builders.map(b=>[b.builder_id,b.builder]));
       for(const model of catalogue.models){const option=node("option",`${model.name} · ${builders.get(model.builder_id)||"Builder unknown"}`);option.value=model.model_id;select.append(option)}
       projectsRoot.replaceChildren();
-      if(!projectData.projects.length){projectsRoot.append(node("p","No build projects yet. Starting a project will save your family’s choices separately from the shared model record.","muted"));return;}
+      if(!projectData.projects.length){projectsRoot.append(node("p","No build projects yet. Starting a project will save the Munzils’ choices separately from the shared model record.","muted"));return;}
       for(const project of projectData.projects){
         const card=node("article",undefined,"build-project-card");
         const model=catalogue.models.find(m=>m.model_id===project.model_id);
@@ -254,7 +254,7 @@
       const summary=node("section",undefined,"journey-panel property-summary");summary.append(node("h2","Build summary"),stage,node("p",`${p.configurations.length} saved configurations`));
       const total=node("p",`Known costs ${money(p.known_subtotal_cents)} · estimates ${money(p.estimated_subtotal_cents)} · ${p.unresolved_cost_count} unresolved`,"muted");summary.append(total,start);
       const configs=node("section",undefined,"journey-panel mb-3");configs.append(node("h2","Configurations"));
-      if(!p.configurations.length)configs.append(node("p","No family configurations saved yet. Start one from this model; additional configurations can be added for different option choices.","muted"));
+      if(!p.configurations.length)configs.append(node("p","No Munzil configurations saved yet. Start one from this model; additional configurations can be added for different option choices.","muted"));
       for(const cfg of p.configurations){const line=node("article",undefined,"build-project-card");line.append(node("h3",cfg.name),node("p",`Known estimate ${money(cfg.summary?.known_cents)} · ${cfg.summary?.issues?.length||0} unresolved checks`,"muted"));configs.append(line)}
       const costPanel=node("section",undefined,"journey-panel mb-3");costPanel.append(node("h2","Known and unresolved costs"));
       if(!p.costs.length)costPanel.append(node("p","No project costs recorded. A subtotal is not an all-in total until unknown items are resolved.","muted"));
@@ -329,8 +329,8 @@
           ["MLS",p=>{const c=p.listings?.[0];return c?.mls_number?`${c.mls_system} · ${c.mls_number}`:"Unknown"}],
           ["Asking price",p=>money(p.listings?.[0]?.asking_price_cents)],
           ["Source-reported status",p=>p.listings?.[0]?.market_status||"Unknown"],
-          ["Family review stage",p=>p.review?.stage||"Inbox"],
-          ["Family rating",p=>p.review?.priority?`${p.review.priority}/5 (${p.votes?.length||0} votes)`:"No family rating"],
+          ["Munzil review stage",p=>p.review?.stage||"Inbox"],
+          ["Munzil rating",p=>p.review?.priority?`${p.review.priority}/5 (${p.votes?.length||0} votes)`:"No Munzil rating"],
           ["Core research coverage",p=>`${p.core_coverage?.complete||0}/${p.core_coverage?.total||6} fields · ${p.core_coverage?.percent||0}%`],
           ["Known costs",p=>money(p.known_subtotal_cents)],
           ["Estimated costs",p=>money(p.estimated_subtotal_cents)],

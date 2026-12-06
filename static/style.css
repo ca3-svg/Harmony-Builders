@@ -224,11 +224,20 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
   padding: 6px 24px;
 }
 .workspace-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  white-space: nowrap;
   color: #fffdf8;
   font: 700 clamp(1.25rem, 2.25vw, 1.7rem)/1.2 Georgia, serif;
   text-decoration: none;
 }
 .workspace-brand:hover { color: #fffdf8; text-decoration: underline; }
+.workspace-brand-mark { width: 38px; height: 38px; flex: 0 0 auto; }
+.workspace-brand-name { display: inline-flex; align-items: baseline; gap: 6px; }
+.workspace-brand-product { font: 600 .82rem/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .015em; }
+.workspace-tagline { margin-left: 5px; padding-left: 12px; border-left: 1px solid rgba(255,255,255,.62); color: #f0eee4; font: 400 .72rem/1.18 Georgia, "Times New Roman", serif; white-space: normal; }
 .workspace-nav { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; }
 .workspace-nav a, .workspace-more summary {
   display: block;

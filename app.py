@@ -789,8 +789,8 @@ def create_app(config=None):
         result["vote_average"]=(sum(x["score"] for x in result["votes"])/len(result["votes"])) if result["votes"] else None
         latest_listing=result["listings"][0] if result["listings"] else {}
         core_coverage={"address":bool(result.get("address_line")),"original_listing_link":bool(latest_listing.get("listing_url")),"mls_number":bool(latest_listing.get("mls_number")),"source_reported_market_status":latest_listing.get("market_status") not in (None,"unknown"),"asking_price":latest_listing.get("asking_price_cents") is not None,"property_evidence":bool(result.get("evidence"))}
-        result["core_coverage"]={"complete":sum(core_coverage.values()),"total":len(core_coverage),"percent":round(100*sum(core_coverage.values())/len(core_coverage)),"fields":core_coverage,"explanation":"Core record completeness is shown separately. It does not alter the family vote average."}
-        result["rank_explanation"]="Family priority is the mean of signed-in household ratings, rounded to the nearest whole point. Unknown research details are not treated as a low rating; core record completeness is reported separately."
+        result["core_coverage"]={"complete":sum(core_coverage.values()),"total":len(core_coverage),"percent":round(100*sum(core_coverage.values())/len(core_coverage)),"fields":core_coverage,"explanation":"Core record completeness is shown separately. It does not alter the Munzil vote average."}
+        result["rank_explanation"]="Munzil priority is the mean of signed-in household ratings, rounded to the nearest whole point. Unknown research details are not treated as a low rating; core record completeness is reported separately."
         result["stage_history"]=[dict(x) for x in c.execute("SELECT from_stage,to_stage,changed_by_name,changed_at,note FROM property_review_stage_history WHERE review_id=? ORDER BY changed_at DESC",(review["id"],))] if review else []
         result["known_subtotal_cents"]=sum(x["amount_cents"] or 0 for x in result["costs"] if x["status"]=="known")
         result["estimated_subtotal_cents"]=sum(x["amount_cents"] or 0 for x in result["costs"] if x["status"]=="estimated")
@@ -898,7 +898,7 @@ def create_app(config=None):
         with db() as c:return jsonify(discovery_status(c))
     @app.post("/api/listing-discovery/run")
     def listing_discovery_run_api():
-        result,status=run_listing_discovery(session.get("display_name","family"))
+        result,status=run_listing_discovery(session.get("display_name","Munzil"))
         return jsonify(result),status
     @app.post("/internal/listing-discovery/run")
     def run_listing_discovery_job():
@@ -933,7 +933,7 @@ def create_app(config=None):
                     return jsonify(property=purchase_property_payload(c,candidate["property_id"]),already_imported=True),200
                 if candidate["review_state"]!="unverified":return jsonify(error="This candidate has already been reviewed"),409
                 property_id=secrets.token_urlsafe(15);review_id=secrets.token_urlsafe(15);campaign_id=secrets.token_urlsafe(15)
-                note="Candidate link added by family for manual verification; address, listing status, photos and facts are not verified."
+                note="Candidate link added by the Munzils for manual verification; address, listing status, photos and facts are not verified."
                 c.execute("INSERT INTO home_properties(id,city,region,country,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,'Harmony','AB','Canada',?,?,?,?,?)",(property_id,note,actor,stamp,actor,stamp))
                 c.execute("INSERT INTO property_reviews(id,property_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(review_id,property_id,actor,stamp,actor,stamp))
                 for key,label in (("title","Title / ownership"),("inspection","Home inspection"),("financing","Financing"),("insurance","Insurance"),("utilities","Utilities and operating costs"),("documents","Property documents")):
@@ -1789,7 +1789,7 @@ def create_app(config=None):
     @app.get("/export/notes")
     def export_notes():
         with db() as c: data=[dict(x) for x in c.execute("SELECT * FROM notes")]
-        return send_file(io.BytesIO(dump(data).encode()),mimetype="application/json",as_attachment=True,download_name="Harmony-family-notes.json")
+        return send_file(io.BytesIO(dump(data).encode()),mimetype="application/json",as_attachment=True,download_name="Munzil-notes.json")
     @app.get("/asset/<sha>")
     def asset(sha):
         if not re.fullmatch("[0-9a-f]{64}",sha):abort(404)

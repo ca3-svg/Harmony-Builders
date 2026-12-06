@@ -16,9 +16,10 @@
 {%- endmacro %}
 <header class="workspace-header">
   <div class="workspace-header-inner">
-    <a class="workspace-brand" href="/" aria-label="Harmony Property home">
-      {{ icon("home") }}<span class="workspace-brand-name">Harmony Property</span>
-      <span class="workspace-tagline">A private home research platform<br>for your family</span>
+    <a class="workspace-brand" href="/" aria-label="Munzil Homebook home">
+      <img class="workspace-brand-mark" src="/static/munzil-homebook-mark.svg" alt="">
+      <span class="workspace-brand-name"><span>Munzil</span><span class="workspace-brand-product">Homebook</span></span>
+      <span class="workspace-tagline">Thoughtful research for<br>the Munzils’ next home</span>
     </a>
     <nav class="workspace-nav" aria-label="Workspace">
       {% for key, href, label in [("explore", "/", "Overview"), ("build-new", "/build-new", "Build new"), ("homes-for-sale", "/homes-for-sale", "Homes for sale"), ("compare", "/compare", "Compare")] %}
