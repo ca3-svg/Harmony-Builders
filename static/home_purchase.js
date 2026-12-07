@@ -96,11 +96,11 @@
   function propertyDuplicatePanel(duplicateCheck){
     const panel=node("section",undefined,"property-duplicate-check"),matches=duplicateCheck?.matches||[];
     if(duplicateCheck?.status==="possible_match"){
-      panel.classList.add("has-match");panel.append(propertyIcon("shield"),node("div",undefined,"property-duplicate-copy"));const copy=panel.lastChild;copy.append(node("strong","Possible match in your saved homes"),node("span","Compare the address or MLS before creating another property."));for(const match of matches){const a=node("a",[match.address_line,match.unit,match.city].filter(Boolean).join(" · ")||"Open matching property");a.href=`/homes/${encodeURIComponent(match.property_id)}`;copy.append(a,node("small",`Matched by ${match.methods.join(" and ")}`))}
+      panel.classList.add("has-match");panel.append(propertyIcon("shield"),node("div",undefined,"property-duplicate-copy"));const copy=panel.lastChild;copy.append(node("strong","Possible match in your saved properties"),node("span","Compare the address or MLS before creating another property."));for(const match of matches){const a=node("a",[match.address_line,match.unit,match.city].filter(Boolean).join(" · ")||"Open matching property");a.href=`/homes/${encodeURIComponent(match.property_id)}`;copy.append(a,node("small",`Matched by ${match.methods.join(" and ")}`))}
     }else if(duplicateCheck?.status==="no_match"){
-      panel.append(propertyIcon("shield"),node("div",undefined,"property-duplicate-copy"));panel.lastChild.append(node("strong","No exact match in saved Munzil homes"),node("span","Checked available MLS number, listing link, and normalized address."));
+      panel.append(propertyIcon("shield"),node("div",undefined,"property-duplicate-copy"));panel.lastChild.append(node("strong","No exact match in saved Munzil properties"),node("span","Checked available MLS number, listing link, and normalized address."));
     }else{
-      panel.classList.add("is-incomplete");panel.append(propertyIcon("shield"),node("div",undefined,"property-duplicate-copy"));panel.lastChild.append(node("strong","Duplicate check incomplete"),node("span","Add an address, MLS number, or listing link to check against your saved homes."));
+      panel.classList.add("is-incomplete");panel.append(propertyIcon("shield"),node("div",undefined,"property-duplicate-copy"));panel.lastChild.append(node("strong","Duplicate check incomplete"),node("span","Add an address, MLS number, or listing link to check against your saved properties."));
     }return panel
   }
 
@@ -142,7 +142,7 @@
   async function renderHomes() {
     const list = $("home-property-list");
     if (!list) return;
-    list.replaceChildren(node("p", "Loading saved homes…", "muted"));
+    list.replaceChildren(node("p", "Loading saved properties…", "muted"));
     const params = new URLSearchParams();
     const q = $("home-property-search")?.value.trim();
     if (q) params.set("q", q);
@@ -150,9 +150,9 @@
       const {properties} = await api(`/api/home-properties?${params}`);
       list.replaceChildren();
       if (!properties.length) {
-        list.append(node("div", "No homes saved yet. Add an address or listing link to start a private property review.", "empty-state"));
+        list.append(node("div", "No properties saved yet. Add an address or listing link to start a private property review.", "empty-state"));
         const inspector = $("home-property-inspector");
-        if (inspector) inspector.replaceChildren(node("p", "PROPERTY REVIEW", "eyebrow"), node("h2", "Start with a property"), node("p", "Use the single Add a home action to save a listing. You can add an MLS number without sharing a photo.", "muted"));
+        if (inspector) inspector.replaceChildren(node("p", "PROPERTY REVIEW", "eyebrow"), node("h2", "Start with a property"), node("p", "Use Add property to save a listing. You can add an MLS number without sharing a photo.", "muted"));
         return;
       }
       let selected = new URLSearchParams(location.search).get("property");
@@ -231,7 +231,7 @@
     try {
       const {property:p}=await api(`/api/home-properties/${encodeURIComponent(id)}`);
       root.replaceChildren();root.className="property-detail-page";
-      const back=node("a","← Back to homes for sale","back-link");back.href="/homes-for-sale";
+      const back=node("a","← Back to properties","back-link");back.href="/homes-for-sale";
       const heading=node("div",undefined,"property-detail-heading");
       const identity=node("div",undefined,"property-heading-copy");
       const title=node("h1",listingTitle(p));
@@ -525,13 +525,13 @@
     const activeProjects=projects?.filter(item=>!(["complete","paused","declined"].includes(item.stage)))||[];
     metrics.replaceChildren(
       dashboardMetric("Saved models",String(savedModels),"Favorited by the Munzils","/favorites"),
-      dashboardMetric("Homes under review",properties===null?"Unavailable":String(activeProperties.length),properties===null?"Property reviews could not load":"Open reviews across all stages","/homes-for-sale"),
+      dashboardMetric("Properties under review",properties===null?"Unavailable":String(activeProperties.length),properties===null?"Property reviews could not load":"Open reviews across all stages","/homes-for-sale"),
       dashboardMetric("Unreviewed listing links",candidates===null?"Unavailable":String(candidates.total_count??candidates.candidates?.length??0),candidateDetail,"/homes-for-sale"),
       dashboardMetric("Active build projects",projects===null?"Unavailable":String(activeProjects.length),"Projects not complete, paused, or declined","/build-new")
     );
     attention.replaceChildren();
     let attentionCount=0;
-    if(candidates===null){attention.append(dashboardAction("Listing-link status unavailable","Open Homes for sale to retry the candidate list.","/homes-for-sale","Unavailable"));attentionCount++;}
+    if(candidates===null){attention.append(dashboardAction("Listing-link status unavailable","Open Properties to retry the candidate list.","/homes-for-sale","Unavailable"));attentionCount++;}
     else if((candidates.total_count??candidates.candidates?.length??0)>0){
       const n=candidates.total_count??candidates.candidates.length,run=candidates.last_run,stamp=run?.completed_at||run?.started_at;
       const check=run?.status==="succeeded"&&stamp?`Last source check ${dashboardDate(stamp)}. These links are not confirmed active listings.`:run?.status==="failed"&&stamp?`The last source check failed ${dashboardDate(stamp)}. These links are not confirmed active listings.`:run?.status==="running"?"A source check is in progress. These links are not confirmed active listings.":"No completed source check is recorded. Candidate links still require verification.";
@@ -543,23 +543,23 @@
     }else if(candidateRun?.status==="succeeded"&&candidateRunAt){
       attention.append(dashboardAction("No unreviewed listing links",`Last source check ${dashboardDate(candidateRunAt)}. Search links are leads, not confirmed active listings.`,"/homes-for-sale","Checked"));attentionCount++;
     }
-    if(properties===null){attention.append(dashboardAction("Property-review status unavailable","Open Homes for sale to retry the review list.","/homes-for-sale","Unavailable"));attentionCount++;}
+    if(properties===null){attention.append(dashboardAction("Property-review status unavailable","Open Properties to retry the review list.","/homes-for-sale","Unavailable"));attentionCount++;}
     else {
       const inbox=properties.filter(item=>(item.stage||"inbox")==="inbox").length;
       if(inbox){attention.append(dashboardAction(`${inbox} home${inbox===1?"":"s"} in the inbox`,"New property reviews waiting for a first look.","/homes-for-sale","Needs review"));attentionCount++;}
     }
-    if(notifications===null){attention.append(dashboardAction("Property updates unavailable","Open Homes for sale to retry notifications.","/homes-for-sale","Unavailable"));attentionCount++;}
+    if(notifications===null){attention.append(dashboardAction("Property updates unavailable","Open Properties to retry notifications.","/homes-for-sale","Unavailable"));attentionCount++;}
     else {
       const unread=notifications.filter(item=>!item.read_at).length;
       if(unread){attention.append(dashboardAction(`${unread} unread property update${unread===1?"":"s"}`,"Review listing or property changes saved by the Munzils.","/homes-for-sale","Unread"));attentionCount++;}
     }
     if(!attentionCount){
-      const empty=node("div",undefined,"dashboard-clear");empty.append(node("strong","Nothing needs review right now."),node("span","New candidate links and inbox homes will appear here when they need your attention.","muted"));
-      const browse=node("a","Browse homes for sale","btn btn-outline-secondary");browse.href="/homes-for-sale";empty.append(browse);attention.append(empty);
+      const empty=node("div",undefined,"dashboard-clear");empty.append(node("strong","Nothing needs review right now."),node("span","New candidate links and properties in the inbox will appear here when they need your attention.","muted"));
+      const browse=node("a","Browse properties","btn btn-outline-secondary");browse.href="/homes-for-sale";empty.append(browse);attention.append(empty);
     }
     const modelNames=new Map((catalogue.models||[]).map(model=>[model.model_id,model]));
     const entries=[];
-    for(const property of properties||[])entries.push({date:property.updated_at,title:listingTitle(property),detail:`Home review · ${(property.stage||"inbox").replaceAll("_"," ")}${property.city?` · ${property.city}`:""}`,href:`/homes/${encodeURIComponent(property.id)}`});
+    for(const property of properties||[])entries.push({date:property.updated_at,title:listingTitle(property),detail:`Property review · ${(property.stage||"inbox").replaceAll("_"," ")}${property.city?` · ${property.city}`:""}`,href:`/homes/${encodeURIComponent(property.id)}`});
     for(const project of projects||[]){const model=modelNames.get(project.model_id);entries.push({date:project.updated_at,title:project.name||model?.name||"Build project",detail:`Build project · ${(project.stage||"researching").replaceAll("_"," ")}`,href:`/builds/${encodeURIComponent(project.id)}`});}
     const newestPreference=new Map();
     for(const preference of catalogue.model_preferences||[]){const previous=newestPreference.get(preference.model_id);if(!previous||String(preference.updated_at||"")>String(previous.updated_at||""))newestPreference.set(preference.model_id,preference);}
@@ -567,7 +567,7 @@
     entries.sort((left,right)=>(Date.parse(right.date)||0)-(Date.parse(left.date)||0));
     recentRoot.replaceChildren();
     for(const entry of entries.slice(0,4))recentRoot.append(dashboardAction(entry.title,entry.detail,entry.href,dashboardDate(entry.date)));
-    if(!entries.length){const empty=node("div",undefined,"dashboard-clear");empty.append(node("strong","No saved changes yet."),node("span","Start a build plan or review a home for sale. Your latest saved work will appear here.","muted"));recentRoot.append(empty);}
+    if(!entries.length){const empty=node("div",undefined,"dashboard-clear");empty.append(node("strong","No saved changes yet."),node("span","Start a build plan or review a property. Your latest saved work will appear here.","muted"));recentRoot.append(empty);}
     if(updated)updated.textContent=`Overview refreshed ${new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}`;
   }
   function bindGlobalSearch(){

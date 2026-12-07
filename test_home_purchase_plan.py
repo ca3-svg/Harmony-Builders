@@ -324,7 +324,7 @@ class HomePurchaseSchemaTests(unittest.TestCase):
         contact=self.client.post("/api/contacts",json={"name":"Morgan Search","role":"Listing agent","entities":[{"entity_type":"home_property","entity_id":prop["id"]}]},headers={"X-CSRF-Token":token})
         self.assertEqual(contact.status_code,201,contact.data)
         self.assertEqual(self.client.post("/api/comments",data={"entity_type":"home_property","entity_id":prop["id"],"body":"Verify the furnace service date."},headers={"X-CSRF-Token":token}).status_code,201)
-        self.assertTrue(any(x["type"]=="Home for sale" for x in self.client.get("/api/search?q=Q-44008").json["results"]))
+        self.assertTrue(any(x["type"]=="Property" for x in self.client.get("/api/search?q=Q-44008").json["results"]))
         self.assertTrue(any(x["type"]=="Contact" for x in self.client.get("/api/search?q=Morgan+Search").json["results"]))
         self.assertTrue(any(x["type"]=="Comment" for x in self.client.get("/api/search?q=furnace+service").json["results"]))
         self.assertTrue(any(x["type"]=="Model" for x in self.client.get("/api/search?q=Capone").json["results"]))

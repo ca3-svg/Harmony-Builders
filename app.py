@@ -792,7 +792,7 @@ def create_app(config=None):
         else:rows=c.execute("SELECT * FROM comments WHERE entity_type=? AND entity_id=? ORDER BY created_at,id",(entity_type,entity_id))
         return [comment_payload(c,x) for x in rows]
     def property_duplicate_check(c,prop,latest_listing):
-        """Find exact MLS, canonical listing-link, and normalized-address matches among saved homes."""
+        """Find exact MLS, canonical listing-link, and normalized-address matches among saved properties."""
         def canonical_url(value):
             result=listing_discovery.safe_candidate_url(value or "",[])
             return result[0] if result else ""
@@ -1206,7 +1206,7 @@ def create_app(config=None):
             for prop in properties:
                 campaigns=[dict(x) for x in c.execute("SELECT * FROM listing_campaigns WHERE property_id=?",(prop["id"],))]
                 mls=" ".join(x.get("mls_system","")+" "+x.get("mls_number","") for x in campaigns)
-                add("Home for sale",prop["address_line"] or "Home without confirmed address",", ".join(filter(None,(prop["city"],prop["region"]))),"/homes/"+prop["id"],[prop["address_line"],prop["unit"],prop["city"],prop["region"],prop["postal_code"],mls])
+                add("Property",prop["address_line"] or "Property without confirmed address",", ".join(filter(None,(prop["city"],prop["region"]))),"/homes/"+prop["id"],[prop["address_line"],prop["unit"],prop["city"],prop["region"],prop["postal_code"],mls])
             for project in c.execute("SELECT id,name,model_id,stage FROM build_projects ORDER BY updated_at DESC"):
                 add("Build project",project["name"],project["stage"],"/builds/"+project["id"],[project["name"],project["model_id"],project["stage"]])
             for contact in c.execute("SELECT * FROM contacts ORDER BY name COLLATE NOCASE"):
