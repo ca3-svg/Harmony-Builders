@@ -2,6 +2,7 @@
 import hashlib,io,os,sqlite3,urllib.request,urllib.error,urllib.parse,datetime
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
+import media_storage
 MAX=16*1024*1024
 def file_type(data):
     if data.startswith(b"%PDF-"):return "application/pdf",".pdf"
@@ -51,7 +52,7 @@ def main():
             if data:
                 sha=hashlib.sha256(data).hexdigest();_,ext=file_type(data)
                 name=urllib.parse.unquote(urllib.parse.urlsplit(url).path.split("/")[-1])[:180] or ("document"+ext)
-                c.execute("INSERT OR IGNORE INTO assets VALUES(?,?,?)",(sha,name,data))
+                media_storage.insert(c,sha,name,data,_,None)
             c.execute("INSERT OR REPLACE INTO r_media_cache VALUES(?,?,?,?)",(url,sha,status,stamp()))
             c.commit()
     print("Reviewed public asset cache:",c.execute("SELECT status,COUNT(*) FROM r_media_cache GROUP BY status").fetchall(),flush=True)

@@ -1,0 +1,30 @@
+{
+  "name": "Media externalization and compact database migration",
+  "version": 1,
+  "goal": "Move binary media out of SQLite without changing asset identities or references, then prove the compact database serves media correctly.",
+  "source_of_truth": "Existing local SQLite database remains read-only and is never overwritten by this harness.",
+  "invariants": [
+    "Every asset row retains its SHA-256 key and name.",
+    "Every original asset byte sequence is retained and matches its SHA-256 key.",
+    "Every foreign-key relationship remains valid.",
+    "The compact database is a separate output and can be deleted without affecting the source.",
+    "All three media routes serve migrated media with correct content and content type.",
+    "SQLite integrity checks pass and non-media records/counts remain unchanged."
+  ],
+  "quality_gates": [
+    {"id":"asset_count", "minimum":1.0, "unit":"fraction"},
+    {"id":"asset_checksum", "minimum":1.0, "unit":"fraction"},
+    {"id":"foreign_keys", "minimum":1.0, "unit":"fraction"},
+    {"id":"sqlite_integrity", "minimum":1.0, "unit":"fraction"},
+    {"id":"database_size_reduction", "minimum":0.95, "unit":"fraction"},
+    {"id":"media_route_uat", "minimum":1.0, "unit":"fraction"}
+  ],
+  "uat_scenarios": [
+    {"id":"UAT-MEDIA-01", "route":"/media/<sha>", "expect":"Logged-in user receives exact bytes and an inert image is inline."},
+    {"id":"UAT-MEDIA-02", "route":"/purchase-media/<sha>", "expect":"Logged-in user receives exact JPEG/PNG/WebP bytes with nosniff."},
+    {"id":"UAT-MEDIA-03", "route":"/asset/<sha>", "expect":"Logged-in user receives the exact bytes as an attachment."},
+    {"id":"UAT-MEDIA-04", "route":"all assets", "expect":"Every migrated object matches its SHA key; missing or corrupt objects fail the gate."},
+    {"id":"UAT-DB-01", "route":"SQLite", "expect":"quick_check is ok, foreign_key_check is empty, key table counts match source."}
+  ],
+  "rollback": "Keep the source database untouched. Promotion is a separate operation and is not part of this local harness run."
+}

@@ -10,6 +10,7 @@ from listing_identity import normalize_address, normalize_mls, normalize_system
 from media_cache import file_type
 import listing_discovery
 import exa_listing_import
+import media_storage
 
 ROOT = Path(__file__).resolve().parent
 COLLECTIONS = ("builders","models","purchase_options","web_inventory_observations","web_model_snapshots","web_asset_manifest","web_asset_page_index","sources","open_questions","specification_sets","lot_candidates","builder_purchase_terms","preference_observations","transcript_claims","transcript_feature_register","community_claims","web_conflicts","web_decision_evidence","phase_programs","attachments","messages","transcripts","source_text_extracts")
@@ -38,6 +39,11 @@ def create_app(config=None):
     app.config.update(SECRET_KEY=os.environ.get("SECRET_KEY"), APP_PASSWORD=os.environ.get("APP_PASSWORD"),
         DATA_DIR=os.environ.get("DATA_DIR", str(ROOT/"data")), MAX_CONTENT_LENGTH=MAX_FILE,
         EXA_API_KEY=os.environ.get("EXA_API_KEY", ""),
+        MEDIA_STORAGE_DIR=os.environ.get("MEDIA_STORAGE_DIR", ""),
+        MEDIA_S3_BUCKET=os.environ.get("MEDIA_S3_BUCKET", ""),
+        AWS_REGION=os.environ.get("AWS_REGION", os.environ.get("AWS_DEFAULT_REGION", "")),
+        AWS_ENDPOINT_URL_S3=os.environ.get("AWS_ENDPOINT_URL_S3", os.environ.get("AWS_ENDPOINT_URL", "")),
+        AWS_S3_ADDRESSING_STYLE=os.environ.get("AWS_S3_ADDRESSING_STYLE", "path"),
         LISTING_DISCOVERY_JOB_TOKEN=os.environ.get("LISTING_DISCOVERY_JOB_TOKEN", ""),
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_SECURE=os.environ.get("SESSION_SECURE","1")=="1")
     if config: app.config.update(config)
@@ -55,6 +61,11 @@ def create_app(config=None):
         except:
             conn.rollback(); raise
         finally: conn.close()
+    def asset_bytes(sha,row):
+        if row["data"] is not None:return row["data"]
+        try:return media_storage.get(sha,app.config)
+        except FileNotFoundError:abort(404)
+        except Exception:abort(503)
     def validate(d):
         if not isinstance(d,dict): raise ValueError("Expected a catalogue JSON object")
         for c in ("builders","models","purchase_options","web_inventory_observations"):
@@ -88,7 +99,7 @@ def create_app(config=None):
                     conn.execute("INSERT INTO records VALUES(?,?,?,?)",(sha,col,str(rid),dump(x)))
         for name,data in assets:
             digest=hashlib.sha256(data).hexdigest()
-            conn.execute("INSERT OR IGNORE INTO assets VALUES(?,?,?)",(digest,name,data))
+            media_storage.insert(conn,digest,name,data,config=app.config)
             conn.execute("INSERT OR IGNORE INTO catalogue_assets VALUES(?,?,?)",(sha,digest,name))
         conn.execute("INSERT INTO settings VALUES('active',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(sha,))
         return sha
@@ -1935,7 +1946,7 @@ def create_app(config=None):
             sha,d=state(c)
             allowed={"record":{r["id"] for r in rows(d)},"model":{m["model_id"] for m in d["models"]},"builder":{b["builder_id"] for b in d["builders"]},"community":{research_v5.COMMUNITY_ID}}
             if subject not in allowed[scope]:return jsonify(error="Unknown media association"),400
-            c.execute("INSERT OR IGNORE INTO assets VALUES(?,?,?)",(digest,name,content))
+            media_storage.insert(c,digest,name,content,mime,app.config)
             c.execute("INSERT INTO r_user_document(scope,scope_id,title,kind,asset_sha,created_at) VALUES(?,?,?,?,?,?)",(scope,subject,name,"photo" if mime.startswith("image/") else "document",digest,now()))
         return jsonify(ok=True,sha=digest)
     @app.post("/api/model-media")
@@ -1978,10 +1989,11 @@ def create_app(config=None):
         if not re.fullmatch("[0-9a-f]{64}",sha):abort(404)
         with db() as c:r=c.execute("SELECT name,data FROM assets WHERE sha=?",(sha,)).fetchone()
         if not r:abort(404)
-        mime,_=file_type(r["data"])
+        data=asset_bytes(sha,r)
+        mime,_=file_type(data)
         # Only inert raster images are displayed inline; PDF/SVG/other data download as attachments.
         inline=mime in ("image/png","image/jpeg","image/webp")
-        return send_file(io.BytesIO(r["data"]),mimetype=mime if inline else "application/octet-stream",as_attachment=not inline,download_name=PurePosixPath(r["name"]).name)
+        return send_file(io.BytesIO(data),mimetype=mime if inline else "application/octet-stream",as_attachment=not inline,download_name=PurePosixPath(r["name"]).name)
     @app.get("/export/research")
     def export_research():
         with db() as c:
@@ -2062,7 +2074,7 @@ def create_app(config=None):
                 c.execute("INSERT INTO comments VALUES(?,?,?,?,?,?,?,?,NULL,NULL)",(comment_id,entity_type,entity_id,author_name.casefold(),author_name,body,created,created))
                 if contact_id:c.execute("INSERT INTO comment_contacts(comment_id,contact_id) VALUES(?,?)",(comment_id,contact_id))
                 for digest,name,mime,size,content in prepared:
-                    c.execute("INSERT OR IGNORE INTO assets VALUES(?,?,?)",(digest,name,content))
+                    media_storage.insert(c,digest,name,content,mime,app.config)
                     c.execute("INSERT INTO comment_attachments(comment_id,asset_sha,name,mime,size,created_at) VALUES(?,?,?,?,?,?)",(comment_id,digest,name,mime,size,created))
                 item=comment_payload(c,c.execute("SELECT * FROM comments WHERE id=?",(comment_id,)).fetchone())
             return jsonify(comment=item),201
@@ -2136,16 +2148,18 @@ def create_app(config=None):
         if not re.fullmatch("[0-9a-f]{64}",sha):abort(404)
         with db() as c: r=c.execute("SELECT name,data FROM assets WHERE sha=?",(sha,)).fetchone()
         if not r:abort(404)
+        data=asset_bytes(sha,r)
         # Attachment download only; never serve user-provided active content inline.
-        return send_file(io.BytesIO(r["data"]),mimetype="application/octet-stream",as_attachment=True,download_name=PurePosixPath(r["name"]).name)
+        return send_file(io.BytesIO(data),mimetype="application/octet-stream",as_attachment=True,download_name=PurePosixPath(r["name"]).name)
     @app.get("/purchase-media/<sha>")
     def purchase_media(sha):
         if not re.fullmatch("[0-9a-f]{64}",sha):abort(404)
         with db() as c:r=c.execute("SELECT name,data FROM assets WHERE sha=?",(sha,)).fetchone()
         if not r:abort(404)
-        mime,ext=file_type(r["data"])
+        data=asset_bytes(sha,r)
+        mime,ext=file_type(data)
         if mime not in ("image/jpeg","image/png","image/webp"):abort(404)
-        response=make_response(send_file(io.BytesIO(r["data"]),mimetype=mime,as_attachment=False,download_name=PurePosixPath(r["name"]).name))
+        response=make_response(send_file(io.BytesIO(data),mimetype=mime,as_attachment=False,download_name=PurePosixPath(r["name"]).name))
         response.headers["X-Content-Type-Options"]="nosniff"
         response.headers["Cache-Control"]="private, max-age=86400"
         return response
