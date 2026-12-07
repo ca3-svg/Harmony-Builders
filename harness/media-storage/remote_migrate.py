@@ -30,7 +30,7 @@ def db_counts(conn):
 
 def migrate():
     if not (os.environ.get("MEDIA_S3_BUCKET") or os.environ.get("MEDIA_STORAGE_DIR")):
-        print("Media migration skipped: no external media store is configured", flush=True)
+        print("Media migration skipped: no external media store is configured", flush=True, file=sys.stderr)
         return
     bucket_name = os.environ.get("MEDIA_S3_BUCKET") or "local-filesystem"
     data_dir = Path(os.environ.get("DATA_DIR", "/data"))
@@ -41,7 +41,7 @@ def migrate():
     if marker.exists():
         saved = json.loads(marker.read_text())
         if saved.get("bucket") == bucket_name:
-            print("Media migration already verified", flush=True)
+            print("Media migration already verified", flush=True, file=sys.stderr)
             return
     if not db_path.is_file():
         raise RuntimeError(f"Database file not found: {db_path}")
@@ -78,9 +78,12 @@ def migrate():
             raise RuntimeError(f"Object store read-back checksum failure: {sha}")
         return len(data)
 
+    sizes = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        sizes = list(pool.map(migrate_asset, assets))
-    print(f"Verified {len(assets)} media objects ({sum(sizes)} bytes) in object storage", flush=True)
+        for index, size in enumerate(pool.map(migrate_asset, assets), 1):
+            sizes.append(size)
+            if index % 250 == 0 or index == len(assets):
+                print(f"Verified object-store media: {index}/{len(assets)}", flush=True, file=sys.stderr)
 
     # Rebuild just this table so its BLOB column can be NULL. References remain on
     # the same table name and asset SHA values; upload/readback was already proven.
@@ -165,7 +168,7 @@ def migrate():
             "decision": "PASS",
         }
         marker.write_text(json.dumps(report, indent=2) + "\n")
-        print("Media migration passed database checks and authenticated route UAT", flush=True)
+        print("Media migration passed database checks and authenticated route UAT", flush=True, file=sys.stderr)
     except Exception:
         # The backup is retained until every HTTP read check passes.
         if backup_path.exists():
