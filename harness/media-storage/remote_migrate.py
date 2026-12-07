@@ -42,7 +42,19 @@ def migrate():
     if marker.exists():
         saved = json.loads(marker.read_text())
         if saved.get("bucket") == bucket_name:
-            print("Media migration already verified", flush=True, file=sys.stderr)
+            db_size = (data_dir / "harmony.sqlite").stat().st_size
+            disk = shutil.disk_usage(data_dir)
+            leftovers = {p.name: p.stat().st_size for p in data_dir.iterdir() if p.is_file() and ("media-rollback" in p.name or "failed-media-migration" in p.name or p.name.endswith(".compacting"))}
+            for name in leftovers:
+                (data_dir / name).unlink(missing_ok=True)
+            print(
+                f"Media migration already verified: {saved.get('asset_count')} assets, "
+                f"{saved.get('verified_bytes')} object bytes, compact DB {db_size} bytes, "
+                f"SQLite {saved.get('sqlite_quick_check')}, {len(leftovers)} stale migration files removed; "
+                f"volume free {disk.free} bytes",
+                flush=True,
+                file=sys.stderr,
+            )
             return
     if not db_path.is_file():
         raise RuntimeError(f"Database file not found: {db_path}")
