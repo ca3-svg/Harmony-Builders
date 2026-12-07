@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import media_storage
+from migrate import build_compact_database
 from media_cache import file_type
 
 
@@ -85,29 +86,8 @@ def migrate():
             if index % 250 == 0 or index == len(assets):
                 print(f"Verified object-store media: {index}/{len(assets)}", flush=True, file=sys.stderr)
 
-    # Rebuild just this table so its BLOB column can be NULL. References remain on
-    # the same table name and asset SHA values; upload/readback was already proven.
-    conn = sqlite3.connect(db_path, timeout=120)
-    try:
-        conn.execute("PRAGMA busy_timeout=120000")
-        conn.execute("PRAGMA foreign_keys=OFF")
-        conn.execute("PRAGMA legacy_alter_table=ON")
-        conn.execute("BEGIN IMMEDIATE")
-        conn.execute("CREATE TABLE assets_replacement(sha TEXT PRIMARY KEY,name TEXT NOT NULL,data BLOB)")
-        conn.execute("INSERT INTO assets_replacement(sha,name,data) SELECT sha,name,NULL FROM assets")
-        conn.execute("DROP TABLE assets")
-        conn.execute("ALTER TABLE assets_replacement RENAME TO assets")
-        conn.commit()
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
-
     if compact_path.exists():compact_path.unlink()
-    with sqlite3.connect(db_path, timeout=120) as conn:
-        conn.execute("VACUUM INTO ?", (str(compact_path),))
+    build_compact_database(db_path, compact_path)
     with sqlite3.connect(compact_path) as compact:
         integrity = compact.execute("PRAGMA quick_check").fetchone()[0]
         fk_errors = [list(r) for r in compact.execute("PRAGMA foreign_key_check")]
