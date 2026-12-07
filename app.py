@@ -828,8 +828,13 @@ def create_app(config=None):
             except (ValueError,TypeError):snapshot={}
             if not isinstance(snapshot,dict):snapshot={}
             item["exa_import"]=snapshot.get("exa_import") if isinstance(snapshot.get("exa_import"),dict) else {}
+            item["housesigma_archive"]=snapshot.get("housesigma_archive") if isinstance(snapshot.get("housesigma_archive"),dict) else {}
             item["manual_overrides"]=snapshot.get("manual_overrides") if isinstance(snapshot.get("manual_overrides"),dict) else {}
             item["display_fields"]={**(item["exa_import"].get("fields") or {}),**item["manual_overrides"]}
+            capture=item["housesigma_archive"].get("capture") or {}
+            item["sold_price_per_sqft_cad"]=(capture.get("calculations") or {}).get("sold_price_per_sqft_cad")
+            item["asking_price_per_sqft_cad"]=(capture.get("calculations") or {}).get("asking_price_per_sqft_cad")
+            item["history_source_url"]=(item["housesigma_archive"].get("provenance") or {}).get("source_url","")
             item["observations"]=[dict(o) for o in c.execute("SELECT observed_at,market_status,price_cents,source_url,event_kind,payload_json FROM listing_observations WHERE campaign_id=? ORDER BY observed_at DESC",(item["id"],))]
             result["listings"].append(item)
         result["contacts"]=contacts_payload(c,"home_property",property_id)
@@ -843,8 +848,9 @@ def create_app(config=None):
         latest_listing=result["listings"][0] if result["listings"] else {}
         display_fields=latest_listing.get("display_fields") or {}
         interior_area=display_fields.get("floor_area_sqft")
-        result["price_per_sqft_cad"]=(round(latest_listing["asking_price_cents"]/100/interior_area,2)
-                                      if latest_listing.get("asking_price_cents") is not None
+        price_for_sqft=(display_fields.get("sold_price_cents") if latest_listing.get("market_status")=="sold" else latest_listing.get("asking_price_cents"))
+        result["price_per_sqft_cad"]=(round(price_for_sqft/100/interior_area,2)
+                                      if price_for_sqft is not None
                                       and isinstance(interior_area,(int,float)) and not isinstance(interior_area,bool)
                                       and interior_area>0 else None)
         result["duplicate_check"]=property_duplicate_check(c,prop,latest_listing)
@@ -1143,12 +1149,15 @@ def create_app(config=None):
                 fields={**(imported.get("fields") or {}),**(snapshot.get("manual_overrides") or {})}
                 area=fields.get("floor_area_sqft")
                 price=latest.get("asking_price_cents")
+                latest["display_fields"]=fields
                 item["floor_area_sqft"]=area if isinstance(area,(int,float)) and not isinstance(area,bool) and area>0 else None
-                item["price_per_sqft_cad"]=(round(price/100/area,2) if price is not None and item["floor_area_sqft"] else None)
+                ppsf_price=fields.get("sold_price_cents") if latest.get("market_status")=="sold" else price
+                if latest.get("market_status")=="sold" and type(ppsf_price) is not int:ppsf_price=price
+                item["price_per_sqft_cad"]=(round(ppsf_price/100/area,2) if ppsf_price is not None and item["floor_area_sqft"] else None)
                 photos=imported.get("photos") if isinstance(imported.get("photos"),list) else []
                 exterior=re.compile(r"\b(exterior|outside|front elevation|facade|façade|front view)\b",re.I)
-                photo=next((p for p in photos if isinstance(p,dict) and isinstance(p.get("url"),str) and p["url"].startswith(("https://","data:image/")) and exterior.search(str(p.get("alt") or ""))),None)
-                if not photo:photo=next((p for p in photos if isinstance(p,dict) and isinstance(p.get("url"),str) and p["url"].startswith(("https://","data:image/"))),None)
+                photo=next((p for p in photos if isinstance(p,dict) and isinstance(p.get("url"),str) and p["url"].startswith(("https://","data:image/","/purchase-media/")) and exterior.search(str(p.get("alt") or ""))),None)
+                if not photo:photo=next((p for p in photos if isinstance(p,dict) and isinstance(p.get("url"),str) and p["url"].startswith(("https://","data:image/","/purchase-media/"))),None)
                 item["photo_url"]=photo.get("url") if photo else None
                 item["photo_alt"]=photo.get("alt") if photo else None
                 latest.pop("source_snapshot_json",None)
@@ -2129,6 +2138,17 @@ def create_app(config=None):
         if not r:abort(404)
         # Attachment download only; never serve user-provided active content inline.
         return send_file(io.BytesIO(r["data"]),mimetype="application/octet-stream",as_attachment=True,download_name=PurePosixPath(r["name"]).name)
+    @app.get("/purchase-media/<sha>")
+    def purchase_media(sha):
+        if not re.fullmatch("[0-9a-f]{64}",sha):abort(404)
+        with db() as c:r=c.execute("SELECT name,data FROM assets WHERE sha=?",(sha,)).fetchone()
+        if not r:abort(404)
+        mime,ext=file_type(r["data"])
+        if mime not in ("image/jpeg","image/png","image/webp"):abort(404)
+        response=make_response(send_file(io.BytesIO(r["data"]),mimetype=mime,as_attachment=False,download_name=PurePosixPath(r["name"]).name))
+        response.headers["X-Content-Type-Options"]="nosniff"
+        response.headers["Cache-Control"]="private, max-age=86400"
+        return response
     return app
 
 # Test runner sets HARMONY_TEST before import; production always fails closed.

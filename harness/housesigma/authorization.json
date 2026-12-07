@@ -1,0 +1,21 @@
+{
+  "authorization_id": "housesigma-personal-historical-research-chat-confirmation-2026-12-07",
+  "status": "user_attested",
+  "attestation_source": "The account owner explicitly confirmed in this conversation that full permission has been given for the requested personal-use collection.",
+  "scope": {
+    "service": "HouseSigma",
+    "community": "Harmony, Alberta",
+    "content": ["sold and delisted listing facts", "listing status and price history", "listing photos and photo references"],
+    "operations": ["authenticated browser collection", "private family Munzil database retention", "deduplication", "derived price-per-square-foot calculations"],
+    "period": "Maximum history actually exposed by the signed-in account and source UI",
+    "distribution": "Private personal and family research only"
+  },
+  "boundaries": [
+    "Do not bypass login, CAPTCHA, rate limits, or technical access restrictions.",
+    "Do not store passwords or authentication tokens in the harness or archive.",
+    "If the source masks or denies a field, mark it blocked or unavailable instead of inferring it.",
+    "Record source-visible date coverage and stop short of claiming all-history if the source exposes only a limited window.",
+    "Respect any source-imposed download, attribution, retention, or deletion conditions encountered during use."
+  ],
+  "note": "This records the user's attestation, not independent verification of third-party terms or rights."
+}

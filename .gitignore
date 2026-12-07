@@ -7,3 +7,7 @@ __pycache__/
 .harness/production-sync/
 .harness/product-plan/
 .harness/lotworks/
+harness/housesigma/profile/
+harness/housesigma/runtime/
+harness/housesigma/__pycache__/
+harness/housesigma/*.sqlite*

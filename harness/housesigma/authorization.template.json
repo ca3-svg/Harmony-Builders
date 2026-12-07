@@ -1,0 +1,30 @@
+{
+  "authorization_id": "",
+  "status": "not_verified",
+  "issuer_organization": "",
+  "issuer_role_or_authority": "",
+  "issued_at": "",
+  "expires_at": null,
+  "scope": {
+    "community": "Harmony, Alberta",
+    "personal_noncommercial_use": true,
+    "automated_browser_collection": false,
+    "bulk_collection": false,
+    "listing_fields_retention_in_munzil": false,
+    "photo_url_retention": false,
+    "photo_binary_download_and_retention": false,
+    "private_family_app_display": false,
+    "historical_sold_data": false,
+    "delisted_expired_terminated_data": false,
+    "maximum_date_range": ""
+  },
+  "covered_rights_holders": [],
+  "permitted_access_method": "",
+  "rate_limit_or_usage_conditions": "",
+  "attribution_requirements": "",
+  "retention_or_deletion_conditions": "",
+  "authorization_reference": "",
+  "reviewed_by": "",
+  "reviewed_at": "",
+  "notes": "Do not set status to approved without confirming the issuing party has authority over the covered MLS data and media rights, and that all requested operations are explicitly in scope."
+}

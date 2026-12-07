@@ -1,0 +1,250 @@
+{
+  "plan_id": "housesigma-harmony-historical-listings",
+  "version": 1,
+  "status": "implemented_pending_authenticated_live_run",
+  "objective": "Research all available Harmony sold and delisted listing records over the authorized historical period, capture permitted property data and photos, deduplicate listings and properties, verify key facts, and import completed records into Munzil.",
+  "source": {
+    "name": "HouseSigma",
+    "community": "Harmony, Alberta",
+    "views": [
+      "sold",
+      "de-listed"
+    ],
+    "access_mode": "authenticated consumer browser only after authorization gate passes",
+    "bypass_access_controls": false,
+    "credentials_persisted_by_harness": false
+  },
+  "authorization_gate": {
+    "manifest": "authorization.json",
+    "required": [
+      "user attestation for personal/family use recorded in authorization.json",
+      "normal signed-in account access for each captured field and photo",
+      "capture actual source-visible date filter and result totals for each status partition",
+      "stop on login challenge, CAPTCHA, rate limit, or access denial"
+    ],
+    "fail_closed": true,
+    "live_collection_enabled": true,
+    "attestation_status": "user_attested_in_conversation"
+  },
+  "scope": {
+    "period": "maximum historical period the authorized account and source expose",
+    "status_buckets": [
+      "sold",
+      "de-listed"
+    ],
+    "terminal_source_states_to_preserve": [
+      "sold",
+      "terminated",
+      "expired",
+      "suspended",
+      "inactive",
+      "withdrawn",
+      "unknown"
+    ],
+    "maximum_parallel_detail_pages": 1,
+    "must_stop_on_login_challenge_captcha_rate_limit_or_access_denial": true
+  },
+  "requirements": {
+    "must": [
+      "enumerate all result pages for every time/status partition and reconcile counts with source totals",
+      "persist resumable progress before opening each detail page",
+      "capture every permitted field, image, source URL, page timestamp, and raw source value",
+      "keep raw source status distinct from normalized status",
+      "deduplicate campaigns by MLS system and MLS number and properties by normalized address and unit",
+      "preserve multiple campaigns and relists for one physical property",
+      "compute price per square foot separately for asking and sold price and record calculation inputs",
+      "cross-check address, identity, sale status, sale date, and price with an independent permitted source when available",
+      "keep conflicts explicit and prevent silent overwrite of family data",
+      "make each item resumable, retryable, and auditable",
+      "import only after validation and UAT pass"
+    ],
+    "must_not": [
+      "bypass authentication, CAPTCHA, rate limits, or technical access controls",
+      "save user passwords or share browser authentication tokens",
+      "infer sold status, sold price, date, address, area, or lot identity when absent",
+      "mark a listing or run complete while any result page or record is unaccounted for",
+      "count asking-price per square foot as sold-price per square foot",
+      "discard source photo order or conflate a property gallery with a model gallery",
+      "overwrite family-entered values without retaining both values and provenance"
+    ]
+  },
+  "field_groups": {
+    "identity": [
+      "source_record_id",
+      "mls_system",
+      "mls_number",
+      "address_line",
+      "unit",
+      "city",
+      "region",
+      "postal_code",
+      "parcel_identifier"
+    ],
+    "status_timeline": [
+      "raw_status",
+      "normalized_status",
+      "listing_date",
+      "status_event_dates",
+      "sold_date",
+      "delisted_date",
+      "days_on_market",
+      "relist_relationship"
+    ],
+    "price_timeline": [
+      "original_asking_price",
+      "price_changes",
+      "final_asking_price",
+      "sold_price",
+      "currency",
+      "asking_price_per_sqft",
+      "sold_price_per_sqft"
+    ],
+    "property_facts": [
+      "property_type",
+      "style",
+      "bedrooms_above_grade",
+      "bedrooms_below_grade",
+      "bathrooms",
+      "stories",
+      "living_area_sqft",
+      "area_basis",
+      "lot_area_sqft",
+      "lot_dimensions",
+      "garage_spaces",
+      "garage_type",
+      "year_built",
+      "basement",
+      "property_tax_annual",
+      "condo_fee_monthly",
+      "features",
+      "description"
+    ],
+    "photos": [
+      "ordered_photo_urls_or_permitted_files",
+      "alt_text",
+      "caption",
+      "role",
+      "source_url",
+      "captured_at",
+      "content_hash"
+    ],
+    "provenance": [
+      "authorization_id",
+      "run_id",
+      "query_partition",
+      "source_url",
+      "captured_at",
+      "raw_snapshot_hash",
+      "cross_check_source",
+      "conflicts",
+      "import_state"
+    ]
+  },
+  "deduplication": {
+    "campaign_key": [
+      "mls_system_normalized",
+      "mls_number_normalized"
+    ],
+    "property_key": [
+      "address_normalized",
+      "unit_normalized",
+      "municipality_normalized"
+    ],
+    "fallback": "stable source record ID; if unavailable, normalized source URL plus source status/date",
+    "ambiguous_matches": "queue for review; do not merge automatically"
+  },
+  "progress_states": [
+    "queued",
+    "opening",
+    "captured",
+    "normalized",
+    "duplicate_review",
+    "cross_check",
+    "ready_to_import",
+    "imported",
+    "complete",
+    "retryable_error",
+    "blocked",
+    "excluded_by_scope"
+  ],
+  "coverage_reconciliation": {
+    "required_counts": [
+      "source_total_by_partition",
+      "pages_seen_by_partition",
+      "records_seen_by_partition",
+      "unique_campaigns",
+      "unique_properties",
+      "duplicate_records",
+      "imported",
+      "blocked",
+      "errors"
+    ],
+    "complete_only_when": "all source pages and records have terminal states, source counts reconcile or a documented coverage exception exists, all importable rows pass quality checks, and unresolved conflicts are listed"
+  },
+  "uat": {
+    "fixtures": [
+      "sold",
+      "terminated",
+      "expired",
+      "suspended",
+      "missing_sale_price",
+      "missing_area",
+      "multiple_campaigns_one_address",
+      "same_campaign_duplicate_across_pages",
+      "relist_new_mls_number",
+      "multi_unit_address",
+      "duplicate_photos",
+      "conflicting_independent_record",
+      "provider_access_denied",
+      "interrupted_run_resume"
+    ],
+    "viewports": [
+      1280,
+      390
+    ],
+    "automated_checks": [
+      "date partition boundaries",
+      "pagination completeness",
+      "progress persistence",
+      "resume idempotency",
+      "field normalization",
+      "status mapping",
+      "photo ordering",
+      "deduplication",
+      "CAD calculations",
+      "price per square foot",
+      "conflict retention",
+      "no writes on failed validation",
+      "result-count reconciliation",
+      "mobile progress controls"
+    ],
+    "live_smoke": "after authorization passes, process one sold and one delisted record; reconcile capture against the pages; do not start the full run until independent review accepts the smoke evidence"
+  },
+  "release_gates": [
+    "fixture UAT passes on desktop and mobile",
+    "source-visible totals and date filter are recorded for each status partition",
+    "authorized live sample contains no masked data or access-control failures",
+    "identity and photo provenance retained; sale and asking calculations separated",
+    "full run has no unaccounted source result; otherwise report exact incomplete scope"
+  ],
+  "database_mapping": {
+    "existing_tables": [
+      "home_properties",
+      "listing_campaigns",
+      "listing_observations",
+      "listing_events",
+      "home_purchase_evidence"
+    ],
+    "source_snapshot": "retain complete permitted raw and normalized record with image manifest, provenance, and conflicts",
+    "schema_changes": "add normalized columns only after field inventory and query needs are confirmed; never store copied content outside authorized scope",
+    "existing_calculation": "current asking-price-per-square-foot is derived in the home list; this harness must separately calculate sold-price-per-square-foot from the matching sold price and living-area basis"
+  },
+  "current_state": {
+    "authorization": "user_attested_for_personal_and_family_use",
+    "live_browser_collection": "implemented; requires normal sign-in in an in-memory headed browser session",
+    "fixtures": "automated UAT implemented for parsers, resumable archive, reconciliation, extraction, photos and desktop/mobile rendering",
+    "ingestion": "idempotent importer targets existing Munzil property/listing tables; incomplete runs blocked by default",
+    "known_live_limit": "current unauthenticated HouseSigma sold view visibly defaults to 90d and masks private fields; older history requires selection in an authenticated UI and source-exposed totals",
+    "next_action": "run authenticated source capture for each available sold/delisted date partition; do not describe unavailable periods as complete"
+  }
+}
