@@ -963,14 +963,23 @@ header.properties-page-heading::after{display:none}
 .property-filter-empty strong{color:var(--home-evergreen,#153d30)}
 .properties-toolbar :is(button,select):focus-visible,.property-card-toolbar :is(button,select):focus-visible{outline:3px solid var(--home-gold-dark,#80600e);outline-offset:2px}
 @media(max-width:760px){
-  .property-card-toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  .property-card-toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
   .property-card-size-switch{display:grid;grid-template-columns:1fr 1fr;width:100%}
-  .property-card-size-switch button{justify-content:center;padding-inline:6px;font-size:.78rem}
+  .property-card-size-switch button{justify-content:center;min-height:44px;padding-inline:6px;font-size:.78rem}
   .property-card-result-tools{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
-  .property-filter-trigger{min-width:100px}
+  .property-filter-trigger{min-width:100px;min-height:44px}
   .property-card-sort{justify-content:flex-end;gap:5px;font-size:.8rem}
-  .property-card-sort select{min-width:0;width:100%;max-width:200px;font-size:.82rem}
+  .property-card-sort select{min-width:0;width:100%;max-width:200px;min-height:44px;font-size:.82rem}
   .property-card-result-count{grid-column:1/-1;text-align:right}
+  .property-card-grid[data-card-size="compact"] .property-card-facts{gap:6px 8px;font-size:.78rem;line-height:1.25}
+  .property-card-grid[data-card-size="compact"] .property-card-fact{gap:5px;white-space:nowrap}
+  .property-card-grid[data-card-size="compact"] .property-card-fact .property-line-icon{width:16px;height:16px}
+  .property-card-grid[data-card-size="compact"] .property-card-fact[data-short-label]:not([data-short-label=""])::after{content:attr(data-short-label);color:#53645b;font-size:.68rem;font-weight:600}
+  .property-card-grid[data-card-size="compact"] .property-card-fact[data-metric="sq ft"]{grid-column:1/-1}
+  .property-card-grid[data-card-size="compact"] .property-card-fact[data-metric="sq ft"] span{overflow:visible;text-overflow:clip}
+  .property-card-grid[data-card-size="compact"] .property-card-identity{padding-right:48px}
+  .property-card-grid[data-card-size="compact"] .property-card-favorite{width:44px;height:44px;min-width:44px;min-height:44px;padding:10px}
+  .property-card-grid[data-card-size="compact"] .property-card-favorite .property-line-icon{width:22px;height:22px}
   .property-map-filter-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:8px}
   .property-map-filter-controls label{min-width:0}
   .property-map-filter-controls .properties-reset,.property-map-filter-controls .properties-result-count{grid-column:1/-1}
@@ -985,7 +994,7 @@ header.properties-page-heading::after{display:none}
   .property-filter-actions{padding-inline:14px}
   .property-filter-actions .btn{flex:1}
 }
-@media(max-width:360px){.property-card-sort>span{display:none}.property-card-sort select{max-width:175px}.property-filter-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:360px){.property-card-sort>.property-line-icon{display:none}.property-card-sort select{max-width:145px}.property-filter-grid{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.property-filter-dialog::backdrop{backdrop-filter:none}}
 @media(max-width:700px){
   /* Keep Map, Cards, and Table as one compact segmented control on phones. */

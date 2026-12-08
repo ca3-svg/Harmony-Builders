@@ -230,7 +230,8 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 baseline_property_count=page.locator("#home-property-list .property-card").count()
                 assert baseline_property_count>=1
                 property_search=page.locator(".properties-search-slot #global-search")
-                assert "feature or note" in property_search.get_attribute("placeholder")
+                assert property_search.get_attribute("placeholder")=="Address or keyword"
+                assert "features, status or notes" in property_search.get_attribute("aria-label")
                 property_search.fill("third-storey retreat")
                 page.wait_for_function("() => [...document.querySelectorAll('#home-property-list .property-card-identity strong')].map(e=>e.textContent).join('|')==='66 Candidate Way'")
                 property_search.press("Enter")
@@ -568,8 +569,37 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                     assert page.locator(f"#{control_id}").get_attribute("aria-pressed") == "true"
                     assert page.locator(f"#{panel_id}").is_visible()
                 page.locator("#properties-cards-view").click()
-                results.append("mobile property view switch uses accessible 24px icons, 48px tap targets, and working map/cards/table selection")
+                mobile_targets=[("Search",page.locator(".properties-search-slot .workspace-search button")),("Compact density",page.locator("[data-property-card-size=compact]")),("Comfortable density",page.locator("[data-property-card-size=comfortable]")),("Filters",page.locator("#property-open-filters")),("Sort",page.locator("#property-card-sort")),("Favorite",page.locator("#home-property-list .property-card-favorite").first)]
+                for name,target in mobile_targets:
+                    box=target.bounding_box()
+                    assert box and box["width"]>=44 and box["height"]>=44,(name,box)
+                mobile_icon_audit=page.evaluate("""()=>{
+                  const facts=[...document.querySelectorAll('#home-property-list .property-card-fact')];
+                  const viewIcons=[...document.querySelectorAll('.properties-toolbar .property-view-icon')];
+                  return {
+                    labels:viewIcons.map(svg=>svg.closest('button')?.getAttribute('aria-label')),
+                    viewIconSizes:viewIcons.map(svg=>({width:svg.getBoundingClientRect().width,height:svg.getBoundingClientRect().height,stroke:svg.getAttribute('stroke-width')})),
+                    factIcons:facts.map(f=>({label:f.getAttribute('aria-label'),shortLabel:f.dataset.shortLabel,icon:f.querySelector('svg')?.getBoundingClientRect().width,textSize:parseFloat(getComputedStyle(f).fontSize)})),
+                    cardHasTextStatus:[...document.querySelectorAll('#home-property-list .property-state-badge')].some(el=>el.textContent.trim().length>0),
+                    sortVisibleLabel:document.querySelector('.property-card-sort span')?.checkVisibility()
+                  }
+                }""")
+                assert mobile_icon_audit["labels"]==["Map view","Cards view","Table view"],mobile_icon_audit
+                assert all(22<=item["width"]<=26 and item["width"]==item["height"] and item["stroke"]=="1.8" for item in mobile_icon_audit["viewIconSizes"]),mobile_icon_audit
+                assert {"stories","bd","ba"}.issubset({fact["shortLabel"] for fact in mobile_icon_audit["factIcons"]}),mobile_icon_audit
+                assert all(fact["icon"]>=16 and fact["textSize"]>=12 for fact in mobile_icon_audit["factIcons"]),mobile_icon_audit
+                assert mobile_icon_audit["cardHasTextStatus"] and mobile_icon_audit["sortVisibleLabel"],mobile_icon_audit
+                results.append("mobile property controls use consistent semantic icons, visible metric cues, readable fact labels, and 44px touch targets")
                 page.screenshot(path=str(OUT / "homes-mobile-390.png"), full_page=True)
+                page.set_viewport_size({"width":320,"height":780})
+                compact_width_audit=page.evaluate("""()=>{const area=document.querySelector('#home-property-list .property-card-fact[data-metric="sq ft"] span'),input=document.querySelector('.properties-search-slot #global-search'),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=getComputedStyle(input).font;const style=getComputedStyle(input),placeholderWidth=ctx.measureText(input.placeholder).width;return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,viewButtons:[...document.querySelectorAll('.properties-toolbar .property-view-switch button')].map(b=>({y:b.getBoundingClientRect().y,height:b.getBoundingClientRect().height})),sortLabelVisible:document.querySelector('.property-card-sort span')?.checkVisibility(),sortControl:document.querySelector('#property-card-sort').getBoundingClientRect().toJSON(),areaText:area?.textContent.trim(),areaOverflow:area?area.scrollWidth>area.clientWidth:false,placeholderFits:placeholderWidth<=input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)}}""")
+                assert compact_width_audit["scroll"]<=compact_width_audit["viewport"],compact_width_audit
+                assert max(item["y"] for item in compact_width_audit["viewButtons"])-min(item["y"] for item in compact_width_audit["viewButtons"])<=1,compact_width_audit
+                assert compact_width_audit["sortLabelVisible"] and compact_width_audit["sortControl"]["height"]>=44,compact_width_audit
+                assert compact_width_audit["areaText"]=="2,300 sq ft" and not compact_width_audit["areaOverflow"],compact_width_audit
+                assert compact_width_audit["placeholderFits"],compact_width_audit
+                page.screenshot(path=str(OUT/"homes-mobile-320.png"),full_page=True)
+                page.set_viewport_size({"width":390,"height":844})
                 page.get_by_role("button",name="Open 55 Harness Avenue property review").click()
                 page.locator("#home-property-modal").wait_for(state="visible")
                 assert f"property={property_id}" in page.url
