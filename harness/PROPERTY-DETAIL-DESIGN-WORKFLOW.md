@@ -14,7 +14,7 @@ python -m py_compile app.py
 python harness/design_gate.py --page property-detail --fingerprint
 ```
 
-The browser UAT writes exact 1280×800 and 390×844 captures to `.harness/design-evidence/`. It uses a temporary isolated database and mocked Exa response. It does not modify the live Railway database or prove live Exa access.
+The browser UAT writes exact 1280×800 and 390×844 viewport captures to `.harness/design-evidence/`, plus full-content captures (`*-full.png`) for reviewing the entire page flow. It uses a temporary isolated database and mocked Exa response. It does not modify the live Railway database or prove live Exa access.
 
 ## Independent visual review
 
