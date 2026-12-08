@@ -61,6 +61,34 @@ def create_app(config=None):
         except:
             conn.rollback(); raise
         finally: conn.close()
+    lot_address_index={}
+    lot_features_by_id={}
+    try:
+        lot_data=json.loads((ROOT/"static"/"harmony-lots.geojson").read_text(encoding="utf-8"))
+        for feature in lot_data.get("features",[]):
+            props=feature.get("properties") or {}; feature_id=str(feature.get("id") or "")
+            if not feature_id:continue
+            lot_features_by_id[feature_id]=feature
+            for value in (props.get("address"),props.get("lotaddress")):
+                key=normalize_address(value)
+                if key and feature_id not in lot_address_index.setdefault(key,[]):lot_address_index[key].append(feature_id)
+    except (OSError,ValueError,TypeError):
+        lot_address_index={};lot_features_by_id={}
+    def save_property_map_location(c,property_id,address_line,parcel_identifier=""):
+        previous=c.execute("SELECT state,method FROM home_property_locations WHERE property_id=?",(property_id,)).fetchone()
+        if previous and previous["state"]=="confirmed":return
+        explicit=str(parcel_identifier or "").strip()
+        candidates=[explicit] if explicit in lot_features_by_id else lot_address_index.get(normalize_address(address_line),[])
+        candidates=list(dict.fromkeys(candidates))
+        if len(candidates)==1:
+            feature_id=candidates[0]; state="located"; method="lot_feature_id" if explicit==feature_id else "exact_address"; precision="parcel"; confidence="high"; source="Harmony LotWorks public lot map"
+        elif len(candidates)>1:
+            feature_id=None;state="ambiguous";method="address_match";precision="unknown";confidence="ambiguous";source="Harmony LotWorks public lot map"
+        else:
+            feature_id=None;state="unresolved";method="none";precision="unknown";confidence="none";source=""
+        c.execute("""INSERT INTO home_property_locations(property_id,state,method,lot_feature_id,precision,source,confidence,latitude,longitude,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(property_id) DO UPDATE SET state=excluded.state,method=excluded.method,lot_feature_id=excluded.lot_feature_id,precision=excluded.precision,source=excluded.source,confidence=excluded.confidence,latitude=NULL,longitude=NULL,updated_at=excluded.updated_at""",
+        (property_id,state,method,feature_id,precision,source,confidence,None,None,now()))
     def asset_bytes(sha,row):
         if row["data"] is not None:return row["data"]
         try:return media_storage.get(sha,app.config)
@@ -221,6 +249,13 @@ def create_app(config=None):
             created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
             updated_by_name TEXT NOT NULL, updated_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS home_property_locations(
+            property_id TEXT PRIMARY KEY REFERENCES home_properties(id) ON DELETE CASCADE,
+            state TEXT NOT NULL CHECK(state IN ('located','ambiguous','unresolved','confirmed')),
+            method TEXT NOT NULL DEFAULT 'none', lot_feature_id TEXT,
+            precision TEXT NOT NULL DEFAULT 'unknown', source TEXT NOT NULL DEFAULT '', confidence TEXT NOT NULL DEFAULT 'none',
+            latitude REAL, longitude REAL, confirmed_by TEXT, confirmed_at TEXT, updated_at TEXT NOT NULL
+        );
         CREATE INDEX IF NOT EXISTS home_properties_address ON home_properties(city,region,address_line);
         CREATE TABLE IF NOT EXISTS home_property_model_links(
             id TEXT PRIMARY KEY, property_id TEXT NOT NULL REFERENCES home_properties(id) ON DELETE CASCADE,
@@ -361,7 +396,11 @@ def create_app(config=None):
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(1,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(2,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(3,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+        INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(4,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         """)
+        for existing_property in list(c.execute("SELECT id,address_line,parcel_identifier FROM home_properties")):
+            if not c.execute("SELECT 1 FROM home_property_locations WHERE property_id=?",(existing_property["id"],)).fetchone():
+                save_property_map_location(c,existing_property["id"],existing_property["address_line"],existing_property["parcel_identifier"])
         c.execute("INSERT OR IGNORE INTO comment_contacts(comment_id,contact_id) SELECT comments.id,comments.entity_id FROM comments JOIN contacts ON contacts.id=comments.entity_id WHERE comments.entity_type='contact'")
         contact_entity_schema=c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='contact_entities'").fetchone()[0]
         if "'builder'" not in contact_entity_schema:
@@ -830,6 +869,9 @@ def create_app(config=None):
         prop=c.execute("SELECT * FROM home_properties WHERE id=?",(property_id,)).fetchone()
         if not prop:return None
         result=dict(prop)
+        map_location=c.execute("SELECT state,method,lot_feature_id,precision,source,confidence,latitude,longitude,confirmed_by,confirmed_at,updated_at FROM home_property_locations WHERE property_id=?",(property_id,)).fetchone()
+        result["map_location"]=dict(map_location) if map_location else {"state":"unresolved","method":"none","precision":"unknown","confidence":"none"}
+        result["location_state"]=result["map_location"]["state"]
         review=c.execute("SELECT * FROM property_reviews WHERE property_id=?",(property_id,)).fetchone()
         result["review"]=dict(review) if review else None
         result["listings"]=[]
@@ -903,6 +945,7 @@ def create_app(config=None):
             if property_updates:
                 assignments=", ".join(f"{name}=?" for name in property_updates)
                 c.execute(f"UPDATE home_properties SET {assignments},updated_by_name=?,updated_at=? WHERE id=?",(*property_updates.values(),actor,stamp,property_id))
+                save_property_map_location(c,property_id,property_updates.get("address_line",prop["address_line"]),property_updates.get("parcel_identifier",prop["parcel_identifier"]))
 
             mls_system=str(campaign["mls_system"] or "").strip()
             mls_number=str(campaign["mls_number"] or "").strip()
@@ -1122,6 +1165,7 @@ def create_app(config=None):
                 imported_snapshot={**extracted,"fields":fields,"conflicts":conflicts}
                 note="Listing details retrieved by Exa from the original page. Address and listing facts are source-reported and still need verification."
                 c.execute("INSERT INTO home_properties(id,address_line,unit,city,region,postal_code,country,parcel_identifier,address_status,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(property_id,address["address_line"],address["unit"],address["city"],address["region"],address["postal_code"],address["country"],address["parcel_identifier"],"reported" if address["address_line"] else "unknown",note,actor,stamp,actor,stamp))
+                save_property_map_location(c,property_id,address["address_line"],address["parcel_identifier"])
                 c.execute("INSERT INTO property_reviews(id,property_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(review_id,property_id,actor,stamp,actor,stamp))
                 for key,label in (("title","Title / ownership"),("inspection","Home inspection"),("financing","Financing"),("insurance","Insurance"),("utilities","Utilities and operating costs"),("documents","Property documents")):
                     c.execute("INSERT INTO property_review_checklist(id,review_id,checklist_key,label,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(secrets.token_urlsafe(12),review_id,key,label,actor,stamp))
@@ -1151,6 +1195,9 @@ def create_app(config=None):
             for row in rows:
                 item=dict(row)
                 if favorites_only and not item.get("is_favorite"):continue
+                saved_location=c.execute("SELECT state,method,lot_feature_id,precision,source,confidence,latitude,longitude,confirmed_by,confirmed_at,updated_at FROM home_property_locations WHERE property_id=?",(item["id"],)).fetchone()
+                item["map_location"]=dict(saved_location) if saved_location else {"state":"unresolved","method":"none","precision":"unknown","confidence":"none"}
+                item["location_state"]=item["map_location"]["state"]
                 item["listings"]=[dict(x) for x in c.execute("SELECT id,mls_system,mls_number,listing_url,market_status,asking_price_cents,currency,last_seen_at,source_snapshot_json FROM listing_campaigns WHERE property_id=? ORDER BY COALESCE(last_seen_at,created_at) DESC",(item["id"],))]
                 latest=item["listings"][0] if item["listings"] else {}
                 try: snapshot=json.loads(latest.get("source_snapshot_json") or "{}")
@@ -1262,6 +1309,7 @@ def create_app(config=None):
             with db() as c:
                 c.execute("BEGIN IMMEDIATE")
                 c.execute("INSERT INTO home_properties(id,address_line,unit,city,region,postal_code,country,parcel_identifier,address_status,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(prop_id,values["address_line"],values["unit"],values["city"],values["region"],values["postal_code"],values["country"],values["parcel_identifier"],"reported" if values["address_line"] else "unknown",values["notes"],actor,stamp,actor,stamp))
+                save_property_map_location(c,prop_id,values["address_line"],values["parcel_identifier"])
                 c.execute("INSERT INTO property_reviews(id,property_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(review_id,prop_id,actor,stamp,actor,stamp))
                 for key,label in (("title","Title / ownership"),("inspection","Home inspection"),("financing","Financing"),("insurance","Insurance"),("utilities","Utilities and operating costs"),("documents","Property documents")):
                     c.execute("INSERT INTO property_review_checklist(id,review_id,checklist_key,label,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(secrets.token_urlsafe(12),review_id,key,label,actor,stamp))
@@ -1287,6 +1335,23 @@ def create_app(config=None):
     def get_home_property(property_id):
         with db() as c:result=purchase_property_payload(c,property_id)
         return jsonify(property=result) if result else (jsonify(error="Property not found"),404)
+    @app.put("/api/home-properties/<property_id>/map-location")
+    def confirm_home_property_map_location(property_id):
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict) or payload.get("confirm") is not True:return jsonify(error="Confirm the selected parcel location"),400
+        feature_id=str(payload.get("lot_feature_id") or "").strip()
+        if feature_id not in lot_features_by_id:return jsonify(error="Choose a lot from the Harmony map"),400
+        stamp=now();actor=session.get("display_name") or "Household"
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if not c.execute("SELECT 1 FROM home_properties WHERE id=?",(property_id,)).fetchone():return jsonify(error="Property not found"),404
+            c.execute("""INSERT INTO home_property_locations(property_id,state,method,lot_feature_id,precision,source,confidence,latitude,longitude,confirmed_by,confirmed_at,updated_at)
+            VALUES(?,'confirmed','family_confirmed',?,'parcel','Manually selected on Munzil map','family_confirmed',NULL,NULL,?,?,?)
+            ON CONFLICT(property_id) DO UPDATE SET state='confirmed',method='family_confirmed',lot_feature_id=excluded.lot_feature_id,precision='parcel',source=excluded.source,confidence='family_confirmed',latitude=NULL,longitude=NULL,confirmed_by=excluded.confirmed_by,confirmed_at=excluded.confirmed_at,updated_at=excluded.updated_at""",
+            (property_id,feature_id,actor,stamp,stamp))
+            result=purchase_property_payload(c,property_id)
+        return jsonify(property=result)
+
     @app.put("/api/home-properties/<property_id>")
     def update_home_property(property_id):
         x=request.get_json(silent=True)
@@ -1337,6 +1402,10 @@ def create_app(config=None):
                     if "address_line" in values and values["address_line"] and not address_status and prop["address_status"]=="unknown":assignments["address_status"]="reported"
                     sql=", ".join(f"{key}=?" for key in assignments)
                     c.execute(f"UPDATE home_properties SET {sql},updated_by_name=?,updated_at=? WHERE id=?",(*assignments.values(),actor,stamp,property_id))
+                    prior_location=c.execute("SELECT state FROM home_property_locations WHERE property_id=?",(property_id,)).fetchone()
+                    location_identity_changed=any(key in values and values[key]!=prop[key] for key in ("address_line","parcel_identifier"))
+                    if prior_location and prior_location["state"]=="confirmed" and location_identity_changed:c.execute("DELETE FROM home_property_locations WHERE property_id=?",(property_id,))
+                    save_property_map_location(c,property_id,values.get("address_line",prop["address_line"]),values.get("parcel_identifier",prop["parcel_identifier"]))
                 if overrides:
                     campaign=c.execute("SELECT * FROM listing_campaigns WHERE property_id=? ORDER BY COALESCE(last_seen_at,created_at) DESC,id DESC LIMIT 1",(property_id,)).fetchone()
                     if not campaign:return jsonify(error="Add a listing before editing listing facts"),409

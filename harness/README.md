@@ -200,3 +200,9 @@ python harness/lotworks/lotworks_harness.py diff --before .harness/lotworks/snap
 The example field map is only a starter and must be aligned to the exact authorized export fields. A passing report checks structure, not factual correctness; phase/status reconciliation and an independent visual/data review are still required. Private captures and reports under `.harness/lotworks/` are git-ignored.
 
 The reusable map module is mounted on the Lots directory and saved-property details. It renders the locally captured 1,572 lot polygons over an OpenStreetMap road-and-water background and offers lot search, filters, selection, zoom, pan, rotation, exact-address matching, and saved-property links. It displays map attribution and loads public tiles only when the map enters view. Run deterministic desktop/mobile UAT with `python harness/lotworks/uat_map.py`; check the live tile integration with `python harness/lotworks/uat_map.py --live-tiles`. The overall `uat_inventory.py converge` gate also checks the tracker’s full-roster coverage.
+
+## Map-first Properties workspace
+
+The new [Properties map workspace harness](property-map/README.md) plans and gates the map/list redesign for saved properties. It preserves the LotWorks Lots map and existing property detail routes, tracks location precision and provenance, separates listing status from family review stage, and exercises an unresolved-location fallback.
+
+Run local QC and scripted desktop/mobile UAT with `python harness/property-map/run.py --dry-run`. When distinct implementation and independent-reviewer commands are configured, `python harness/property-map/run.py` runs the bounded build, verification, independent review, and repair loop. This harness never deploys or writes to production.

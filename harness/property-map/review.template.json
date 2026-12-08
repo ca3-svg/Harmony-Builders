@@ -1,0 +1,24 @@
+{
+  "plan_id": "munzil-properties-map-workspace",
+  "reviewer": {"id": "", "independent": false, "method": ""},
+  "reviewed_commit": "",
+  "reviewed_source_fingerprint": "",
+  "uat_report": ".harness/property-map/uat-report.json",
+  "screenshots": {
+    "desktop": {"path": ".harness/property-map/uat/properties-map-desktop.png", "sha256": ""},
+    "mobile": {"path": ".harness/property-map/uat/properties-map-mobile-390.png", "sha256": ""}
+  },
+  "scores": {
+    "location_integrity": 0,
+    "workflow_clarity": 0,
+    "map_list_coordination": 0,
+    "map_readability": 0,
+    "responsive_behavior": 0,
+    "accessibility": 0,
+    "Munzil_consistency": 0,
+    "resilience_and_data_lifecycle": 0
+  },
+  "hard_gates": {},
+  "findings": [],
+  "blockers": []
+}

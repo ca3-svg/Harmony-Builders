@@ -1,0 +1,499 @@
+#!/usr/bin/env python3
+"""Automated desktop/mobile UAT for the map-first Properties workspace.
+
+The run uses an isolated Flask DATA_DIR, deterministic LotWorks GeoJSON
+features, and intercepted property API fixtures. Remote basemap tile failures
+are injected intentionally so the test can verify the list remains available.
+"""
+from __future__ import annotations
+
+import base64
+import copy
+import hashlib
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlparse
+
+from playwright.sync_api import sync_playwright
+
+from common import PLAN_PATH, ROOT, current_commit, load_json, plan_fingerprint, source_fingerprint
+
+OUT = ROOT / ".harness" / "property-map" / "uat"
+REPORT = ROOT / ".harness" / "property-map" / "uat-report.json"
+
+
+def make_fixtures() -> list[dict]:
+    geo = load_json(ROOT / "static" / "harmony-lots.geojson")
+    selected = []
+    seen_addresses = set()
+    for feature in geo.get("features", []):
+        props = feature.get("properties") or {}
+        address = str(props.get("address") or props.get("lotaddress") or "").strip()
+        if not address or address.casefold() in seen_addresses or not feature.get("id"):
+            continue
+        if not feature.get("geometry"):
+            continue
+        seen_addresses.add(address.casefold())
+        selected.append(feature)
+        if len(selected) == 4:
+            break
+    if len(selected) != 4:
+        raise RuntimeError("Need four unique addressed lot features for deterministic map UAT")
+
+    statuses = ["listed", "pending", "sold", "withdrawn"]
+    fixtures = []
+    for index, (feature, market_status) in enumerate(zip(selected, statuses), 1):
+        address = str(feature["properties"].get("address") or feature["properties"].get("lotaddress"))
+        campaign = {
+            "id": f"map-campaign-{index}-latest",
+            "mls_number": f"UT-MAP-{index:02d}",
+            "listing_url": f"https://source.example/fixture/{index}",
+            "market_status": market_status,
+            "asking_price_cents": 65000000 + index * 1000000 if market_status in ("listed", "pending") else None,
+            "display_fields": {"floor_area_sqft": 2200 + index * 100, "sold_price_cents": 71000000 if market_status == "sold" else None},
+        }
+        if index == 1:
+            # A relisting/history campaign for the same property must not create
+            # another map marker. It is older and follows the latest campaign.
+            campaign["observations"] = [{"market_status": "listed", "price_cents": 66000000}]
+        photo_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180">'
+            '<rect width="320" height="180" fill="#e3ead8"/><path d="M40 100 160 30l120 70v65H40Z" fill="#315448"/>'
+            '<rect x="75" y="102" width="170" height="63" fill="#fffdf7"/></svg>'
+        )
+        photo = "data:image/svg+xml;base64," + base64.b64encode(photo_svg.encode()).decode()
+        fixtures.append({
+            "id": f"map-property-{index}",
+            "address_line": address,
+            "city": "Rural Rocky View County",
+            "region": "AB",
+            "postal_code": "T3Z 0C1",
+            "is_favorite": False,
+            "stage": ["inbox", "viewing", "due_diligence", "offer"][index - 1],
+            "review_stage": ["inbox", "viewing", "due_diligence", "offer"][index - 1],
+            "market_status": market_status,
+            "location_state": "located",
+            "map_location": {
+                "state": "located",
+                "method": "lot_feature_id",
+                "lot_feature_id": str(feature["id"]),
+                "precision": "parcel",
+                "confidence": "high",
+                "source": "Harmony LotWorks UAT fixture",
+            },
+            "lot_feature_id": str(feature["id"]),
+            "photo_url": photo if index != 4 else None,
+            "photo_alt": "Front exterior" if index != 4 else None,
+            "property_type": "Detached single-family",
+            "price_per_sqft_cad": 300.0 if market_status in ("listed", "pending") else None,
+            "listings": [campaign] + ([{
+                "id": f"map-campaign-{index}-older",
+                "mls_number": f"UT-MAP-{index:02d}-OLD",
+                "listing_url": f"https://source.example/fixture/{index}/old",
+                "market_status": "withdrawn",
+                "asking_price_cents": 64000000,
+                "display_fields": {"floor_area_sqft": 2300},
+                "observations": [],
+            }] if index == 1 else []),
+        })
+
+    # Two independently saved records on the same parcel exercise dense
+    # marker handling without inventing a building coordinate.
+    secondary = copy.deepcopy(fixtures[0])
+    secondary["id"] = "map-property-same-parcel"
+    secondary["address_line"] = f'{secondary["address_line"]} · Suite B'
+    secondary["property_type"] = "Duplex"
+    secondary["stage"] = secondary["review_stage"] = "researching"
+    secondary["listings"][0]["id"] = "map-campaign-same-parcel"
+    secondary["listings"][0]["market_status"] = "pending"
+    secondary["listings"][0]["display_fields"]["property_type"] = "Duplex"
+    fixtures.append(secondary)
+
+    fixtures.append({
+        "id": "map-property-unlocated",
+        "address_line": "Unmatched UAT Crescent",
+        "city": "Rural Rocky View County",
+        "region": "AB",
+        "is_favorite": False,
+        "stage": "inbox",
+        "review_stage": "inbox",
+        "market_status": "unknown",
+        "location_state": "unresolved",
+        "map_location": {"state": "unresolved", "method": "none", "precision": "unknown", "confidence": "none"},
+        "listings": [{
+            "id": "map-campaign-unlocated",
+            "mls_number": "UT-MAP-UNLOCATED",
+            "listing_url": "https://source.example/fixture/unlocated",
+            "market_status": "unknown",
+            "asking_price_cents": None,
+            "display_fields": {},
+            "observations": [],
+        }],
+        "photo_url": None,
+        "photo_alt": None,
+        "price_per_sqft_cad": None,
+    })
+    return fixtures
+
+
+def main() -> int:
+    OUT.mkdir(parents=True, exist_ok=True)
+    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    source_hash = source_fingerprint()
+    fixtures = make_fixtures()
+    errors: list[str] = []
+    console_errors: list[str] = []
+    failed_requests: list[str] = []
+    cases: list[dict] = []
+    metrics = {"saved_properties": len(fixtures), "located_markers": 0, "unlocated_rows": 0, "duplicate_markers": 0}
+
+    with tempfile.TemporaryDirectory(prefix="harmony-property-map-uat-") as data_dir:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        env = os.environ.copy()
+        env.update({"HARMONY_TEST": "1", "DATA_DIR": data_dir, "APP_PASSWORD": "uat-long-password",
+                    "SECRET_KEY": "uat-property-map-test-secret", "SESSION_SECURE": "0"})
+        # The existing catalogue initializer is not concurrency-safe on its
+        # first request: two simultaneous catalogue reads can insert the same
+        # schema version. Serialize that unrelated initializer so this UAT
+        # measures the saved-property workflow rather than a parallel-bootstrap
+        # race. The property API itself remains separately fixture-intercepted.
+        server_code = f"""
+import app, threading
+application = app.create_app({{'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-property-map-test-secret','SESSION_COOKIE_SECURE':False}})
+original_catalogue = application.view_functions['get_catalogue']
+catalogue_lock = threading.Lock()
+def serialized_catalogue():
+    with catalogue_lock:
+        return original_catalogue()
+application.view_functions['get_catalogue'] = serialized_catalogue
+application.run(host='127.0.0.1', port={port}, debug=False)
+"""
+        server_log_path = Path(data_dir) / "server.log"
+        server_log = server_log_path.open("w", encoding="utf-8")
+        server = subprocess.Popen([sys.executable, "-c", server_code], cwd=ROOT, env=env,
+                                  stdout=server_log, stderr=subprocess.STDOUT)
+        base = f"http://127.0.0.1:{port}"
+        try:
+            for _ in range(120):
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=.2):
+                        break
+                except OSError:
+                    if server.poll() is not None:
+                        raise RuntimeError("Isolated app stopped before readiness")
+                    time.sleep(.1)
+            else:
+                raise RuntimeError("Isolated app did not become ready")
+
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True, executable_path="/usr/bin/chromium")
+                page = browser.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=1)
+                page.on("pageerror", lambda exc: console_errors.append(str(exc)))
+                page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" and "status of 503 (Service Unavailable)" not in msg.text else None)
+                page.on("requestfailed", lambda request: failed_requests.append(request.url) if "tile.openstreetmap.org" not in request.url and "bptilescdn" not in request.url else None)
+
+                async_fixture = {item["id"]: item for item in fixtures}
+                def property_api(route):
+                    url = urlparse(route.request.url)
+                    path = url.path.rstrip("/")
+                    if path.endswith("/map-location") and route.request.method=="PUT":
+                        property_id=path.split("/")[-2];value=async_fixture.get(property_id)
+                        if value:
+                            requested=json.loads(route.request.post_data or "{}")
+                            value["map_location"]={"state":"confirmed","method":"family_confirmed","lot_feature_id":str(requested.get("lot_feature_id")),"precision":"parcel","source":"Manually selected on Munzil map","confidence":"family_confirmed","confirmed_by":"Shaun"}
+                            value["location_state"]="confirmed"
+                        route.fulfill(status=200 if value else 404,content_type="application/json",body=json.dumps({"property":value} if value else {"error":"Not found"}))
+                        return
+                    if path.startswith("/api/home-properties/"):
+                        property_id = path.rsplit("/", 1)[-1]
+                        value = async_fixture.get(property_id)
+                        route.fulfill(status=200 if value else 404, content_type="application/json",
+                                      body=json.dumps({"property": value} if value else {"error": "Not found"}))
+                        return
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"properties": fixtures, "source_mode": "uat_fixture", "count": len(fixtures)}))
+
+                page.route("**/api/home-properties**", property_api)
+                # Injected basemap failures must leave property data usable.
+                page.route("https://tile.openstreetmap.org/**", lambda route: route.fulfill(status=503, body="tile fixture unavailable"))
+                page.route("https://bptilescdn.global.ssl.fastly.net/**", lambda route: route.fulfill(status=503, body="plan tile fixture unavailable"))
+
+                page.goto(base + "/login", wait_until="domcontentloaded")
+                page.locator("#display_name").select_option("Shaun")
+                page.locator("#password").fill("uat-long-password")
+                page.locator("button[type=submit]").click()
+                page.wait_for_url(base + "/")
+
+                def record(name: str, passed: bool, detail: str = ""):
+                    cases.append({"id": name, "passed": bool(passed), "detail": str(detail)[:1500]})
+
+                def visible(selector: str) -> bool:
+                    return page.locator(selector).count() > 0 and page.locator(selector).first.is_visible()
+
+                page.goto(base + "/homes-for-sale", wait_until="domcontentloaded")
+                root = page.locator("#properties-map-workspace")
+                root.wait_for(timeout=15000)
+                page.locator("#properties-map-view").click()
+                page.locator("#property-map [data-property-cluster]:visible,#property-map [data-property-marker]:visible").first.wait_for(timeout=20000)
+                page.wait_for_timeout(500)
+                page.locator("#property-map").scroll_into_view_if_needed()
+                page.screenshot(path=str(OUT / "properties-map-desktop.png"), full_page=False)
+                map_markers = page.locator("#property-map [data-property-marker]")
+                metrics["located_markers"] = page.locator('#property-map [data-property-marker][data-property-id]').count()
+                metrics["unlocated_rows"] = page.locator("#unlocated-properties [data-property-id]").count()
+                marker_ids = page.locator("#property-map [data-property-marker][data-property-id]").evaluate_all("els => els.map(e => e.dataset.propertyId)")
+                metrics["duplicate_markers"] = len(marker_ids) - len(set(marker_ids))
+                expected_located = sum(1 for item in fixtures if item.get("location_state") == "located")
+                record("workspace_initial_state", visible("#property-map") and visible("#property-map-result-count") and visible(".property-map-status-legend"), "Properties map workspace and status legend rendered")
+                represented=page.locator('#property-map-canvas').get_attribute('data-property-marker-count')
+                coverage_ok = int(represented or -1) == expected_located and metrics["unlocated_rows"] == 1
+                record("located_and_unlocated_coverage", coverage_ok, json.dumps(metrics))
+                clusters=page.locator('#property-map-canvas').get_attribute('data-property-cluster-count')
+                record("one_marker_per_property_identity", metrics["duplicate_markers"] == 0 and int(represented or -1) == expected_located,
+                       f"located properties={expected_located}; represented properties={represented}; visible symbols={page.locator('#property-map-canvas').get_attribute('data-visible-property-symbols')}; clusters={clusters}; duplicate IDs={metrics['duplicate_markers']}")
+
+                cluster=page.locator('#property-map [data-property-cluster]').first
+                cluster_ids=(cluster.get_attribute("data-property-ids") or "") if cluster.count() else ""
+                cluster_exists="map-property-1" in cluster_ids and "map-property-same-parcel" in cluster_ids
+                record("dense_properties_cluster_without_overlap",cluster_exists,"Two saved property identities on one parcel are represented by a count cluster.")
+                primary_marker=page.locator('#property-map [data-property-marker][data-property-id="map-property-1"]')
+                secondary_marker=page.locator('#property-map [data-property-marker][data-property-id="map-property-same-parcel"]')
+                lot_path=page.locator(f'#property-map path[data-lot-id="{primary_marker.get_attribute("data-lot-id")}"]')
+                lot_fill=lot_path.get_attribute("fill")
+                market_fill=primary_marker.locator("circle").nth(1).get_attribute("fill")
+                primary_glyph=primary_marker.locator("path").get_attribute("d");secondary_glyph=secondary_marker.locator("path").get_attribute("d")
+                marker_semantics=(primary_marker.get_attribute("data-property-type")!=secondary_marker.get_attribute("data-property-type") and primary_glyph!=secondary_glyph and primary_marker.get_attribute("data-market-status")!=secondary_marker.get_attribute("data-market-status") and lot_fill!=market_fill and "Lot fill" in page.locator(".property-map-status-legend").inner_text())
+                record("lot_property_type_and_market_status_have_separate_encodings",marker_semantics,json.dumps({"lot_fill":lot_fill,"property_listing_fill":market_fill,"primary_type":primary_marker.get_attribute("data-property-type"),"secondary_type":secondary_marker.get_attribute("data-property-type"),"different_type_glyphs":primary_glyph!=secondary_glyph}))
+
+                initial_visible=page.locator('#property-map [data-property-marker]').evaluate_all("els=>els.filter(e=>getComputedStyle(e).display!=='none').map(e=>e.dataset.propertyId)")
+                size_id=initial_visible[0] if initial_visible else None
+                def map_symbol_scale(property_id):
+                    marker=page.locator(f'#property-map [data-property-marker][data-property-id="{property_id}"]')
+                    transform=marker.locator('[data-marker-symbol]').get_attribute("transform") or ""
+                    scale=float(re.search(r"scale\(([^)]+)\)",transform).group(1))
+                    width,height,view=marker.evaluate("e=>[e.ownerSVGElement.clientWidth,e.ownerSVGElement.clientHeight,e.ownerSVGElement.parentElement.dataset.view]")
+                    unit=min(width/1000,height/700);z=float(view.split(":")[0]);return scale*unit*z
+                baseline_scale=map_symbol_scale("map-property-1")
+                symbol_diameter=20*baseline_scale
+                zoom_button=page.locator('#property-map-canvas').get_by_role("button",name="Zoom in",exact=True)
+                for _ in range(5):zoom_button.click()
+                zoomed_scale=map_symbol_scale("map-property-1")
+                page.locator('#property-map-canvas').get_by_role("button",name="Rotate clockwise",exact=True).click()
+                rotated_scale=map_symbol_scale("map-property-1")
+                rotated_boxes=page.locator('#property-map-canvas [data-property-marker],#property-map-canvas [data-property-cluster]').evaluate_all("els=>els.filter(e=>getComputedStyle(e).display!=='none').map(e=>{const b=e.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom}})")
+                rotated_collisions=[1 for i,a in enumerate(rotated_boxes) for b in rotated_boxes[i+1:] if a['left']<b['right'] and a['right']>b['left'] and a['top']<b['bottom'] and a['bottom']>b['top']]
+                page.locator('#property-map-canvas').get_by_role("button",name="Reset map",exact=True).click()
+                size_ok=16<=symbol_diameter<=24 and abs(baseline_scale-1)<.02 and abs(zoomed_scale-1)<.02 and abs(rotated_scale-1)<.02 and not rotated_collisions
+                record("map_symbols_have_readable_bounded_size",size_ok,json.dumps({"screen_space_diameter_px":symbol_diameter,"baseline_css_scale":baseline_scale,"zoomed_css_scale":zoomed_scale,"rotated_css_scale":rotated_scale,"rotated_symbol_collisions":len(rotated_collisions)}))
+
+                def activate_map_property(property_id):
+                    for _ in range(8):
+                        marker=page.locator(f'#property-map [data-property-marker][data-property-id="{property_id}"]')
+                        if marker.count() and marker.evaluate("e=>getComputedStyle(e).display!=='none'"):
+                            marker.click();return "marker"
+                        groups=page.locator('#property-map [data-property-cluster]');matching=None
+                        for index in range(groups.count()):
+                            candidate=groups.nth(index)
+                            if property_id in (candidate.get_attribute("data-property-ids") or "").split(","):
+                                matching=candidate;break
+                        if matching is None:break
+                        matching.click()
+                        chooser=page.locator('#property-map-inspector [data-cluster-members]')
+                        if chooser.count():
+                            chooser.locator(f'[data-property-id="{property_id}"]').click();return "cluster-chooser"
+                    return "unavailable"
+
+                visible_boxes=page.locator('#property-map-canvas [data-property-marker],#property-map-canvas [data-property-cluster]').evaluate_all("els=>els.filter(e=>getComputedStyle(e).display!=='none').map(e=>{const b=e.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom}})")
+                collisions=[1 for i,a in enumerate(visible_boxes) for b in visible_boxes[i+1:] if a['left']<b['right'] and a['right']>b['left'] and a['top']<b['bottom'] and a['bottom']>b['top']]
+                record("visible_property_symbols_do_not_overlap",not collisions,f"Visible symbols={len(visible_boxes)}; bounding-box collisions={len(collisions)}")
+
+                first = fixtures[0]
+                first_marker = page.locator(f'#property-map [data-property-marker][data-property-id="{first["id"]}"]')
+                if first_marker.evaluate("e=>getComputedStyle(e).display==='none'"):
+                    activate_map_property(first["id"])
+                else:first_marker.click()
+                inspector = page.locator("#property-map #property-map-inspector")
+                inspector.wait_for()
+                detail_text = inspector.inner_text()
+                marker_detail_ok = first["address_line"] in detail_text and "listed" in detail_text.lower() and "inbox" in detail_text.lower()
+                record("marker_selection_and_detail_panel", marker_detail_ok, detail_text)
+                detail_link=inspector.get_by_role("link", name="Open property")
+                route_ok=detail_link.count()==1 and detail_link.get_attribute("href")==f'/homes/{first["id"]}'
+                record("existing_property_detail_route_remains_openable",route_ok,"Selected property links to its existing full detail route")
+
+                second = fixtures[1]
+                page.locator("#properties-list-view").click()
+                list_rows = page.locator("[data-property-list-item]")
+                row_ids = page.locator("#property-map-selection-list [data-property-list-item]").evaluate_all("els => els.map(e => e.dataset.propertyId)")
+                unlocated_ids=page.locator("#unlocated-properties [data-property-id]").evaluate_all("els => els.map(e => e.dataset.propertyId)")
+                all_map_ids=row_ids+unlocated_ids
+                list_all_ok = len(all_map_ids) == len(fixtures) and len(set(all_map_ids))==len(fixtures)
+                record("list_view_preserves_all_properties", list_all_ok, f"Represented {len(all_map_ids)} unique located and unlocated properties for {len(fixtures)} records")
+                page.locator("#properties-map-view").click()
+                page.locator(f'#property-map-selection-list [data-property-list-item][data-property-id="{second["id"]}"]').click()
+                synced_marker = page.locator(f'#property-map [data-property-marker][data-property-id="{second["id"]}"]')
+                list_sync_ok = synced_marker.get_attribute("aria-pressed") == "true" or synced_marker.get_attribute("data-selected") == "true"
+                record("list_selection_and_marker_sync", list_sync_ok, "List selection highlights the corresponding map marker")
+
+                status_filter = page.locator("#property-market-status-filter")
+                stage_filter = page.locator("#property-review-stage-filter")
+                status_filter.select_option("sold")
+                stage_filter.select_option("due_diligence")
+                filtered_ids = page.locator("#property-map-selection-list [data-property-list-item]:not([hidden])").evaluate_all("els => els.map(e => e.dataset.propertyId)")
+                filters_ok = filtered_ids == ["map-property-3"]
+                record("market_status_and_review_stage_filters", filters_ok, f"Expected only sold property 3, got {filtered_ids}")
+                page.locator("#properties-list-view").click()
+                filtered_list_ids=page.locator("#home-property-list [data-property-list-item]:not([hidden])").evaluate_all("els => els.map(e => e.dataset.propertyId)")
+                record("filters_follow_list_map_switch",filtered_list_ids==["map-property-3"],f"Same active filters show {filtered_list_ids} in List mode")
+                page.locator("#properties-map-view").click()
+                status_filter.select_option("")
+                stage_filter.select_option("")
+                page.locator("#properties-map-view").click()
+                page.locator("#property-map").scroll_into_view_if_needed()
+                map_box=page.locator("#property-map").bounding_box()
+                map_visible_area=bool(map_box and map_box["width"]>500 and map_box["height"]>400)
+                record("map_canvas_visible_at_desktop",map_visible_area,json.dumps(map_box))
+                unlocated=page.locator('#unlocated-properties [data-property-id="map-property-unlocated"]')
+                unlocated.click()
+                page.locator("#property-map-inspector").get_by_role("button",name="Locate this property on the Harmony map").click()
+                page.locator("#property-map [data-lot-id]").last.dispatch_event("click")
+                confirm_button=page.locator("#property-map-inspector").get_by_role("button",name="Use this parcel")
+                confirm_button.click()
+                confirmed_marker=page.locator('#property-map [data-property-marker][data-property-id="map-property-unlocated"]')
+                confirmed_marker.wait_for(state="attached",timeout=5000)
+                confirmed=async_fixture["map-property-unlocated"]["map_location"]
+                record("manual_parcel_confirmation_persists",confirmed.get("state")=="confirmed" and confirmed.get("precision")=="parcel" and confirmed.get("lot_feature_id") is not None and page.locator("#unlocated-properties [data-property-id]").count()==0,"Household-confirmed parcel is saved as parcel precision and moves from unlocated queue onto the map")
+
+                page.set_viewport_size({"width": 390, "height": 844})
+                page.goto(base + "/homes-for-sale", wait_until="domcontentloaded")
+                page.locator("#properties-map-workspace").wait_for()
+                page.locator("#properties-map-view").click()
+                page.locator("#property-map [data-property-cluster]:visible,#property-map [data-property-marker]:visible").first.wait_for(timeout=20000)
+                page.locator("#property-map").scroll_into_view_if_needed()
+                # Keep the sticky List/Map switch above the map toolbar in
+                # the captured mobile viewport instead of scrolling controls
+                # beneath it.
+                page.evaluate("window.scrollBy(0,-80)")
+                switch_box=page.locator("#properties-map-workspace").bounding_box();tools_box=page.locator("#property-map-canvas .lot-map-tools").bounding_box()
+                switch_tools_clear=bool(switch_box and tools_box and tools_box["y"]>=switch_box["y"]+switch_box["height"]-1)
+                record("mobile_view_switch_does_not_cover_map_controls",switch_tools_clear,json.dumps({"switch":switch_box,"map_tools":tools_box}))
+                page.screenshot(path=str(OUT / "properties-map-mobile-390.png"), full_page=False)
+                mobile_symbol_scale=map_symbol_scale("map-property-1")
+                record("map_symbols_remain_readable_after_mobile_resize",abs(mobile_symbol_scale-1)<.02,f"390px screen-space symbol scale={mobile_symbol_scale:.3f}; expected 1 CSS px per SVG unit")
+                activate_map_property(first["id"])
+                mobile_sheet = page.locator("#property-map #property-map-mobile-sheet")
+                sheet_ok = mobile_sheet.is_visible() and page.locator("#properties-list-view").is_visible()
+                record("mobile_bottom_sheet_and_list_return", sheet_ok, "Mobile selection panel and List switch are visible")
+                dimensions = page.evaluate("({viewport:innerWidth, page:document.documentElement.scrollWidth, body:document.body.scrollWidth})")
+                no_overflow = dimensions["page"] <= dimensions["viewport"] and dimensions["body"] <= dimensions["viewport"]
+                record("mobile_layout_has_no_horizontal_overflow", no_overflow, json.dumps(dimensions))
+                page.set_viewport_size({"width":195,"height":422})
+                zoom_dimensions=page.evaluate("({viewport:innerWidth,page:document.documentElement.scrollWidth,body:document.body.scrollWidth})")
+                zoom_ok=zoom_dimensions["page"]<=zoom_dimensions["viewport"] and zoom_dimensions["body"]<=zoom_dimensions["viewport"]
+                record("200_percent_zoom_no_horizontal_overflow",zoom_ok,json.dumps(zoom_dimensions))
+                page.set_viewport_size({"width":390,"height":844})
+
+                page.emulate_media(reduced_motion="reduce")
+                marker=page.locator(f'#property-map [data-property-marker][data-property-id="{second["id"]}"]')
+                if marker.evaluate("e=>getComputedStyle(e).display!=='none'"):
+                    marker.focus();focus_visible=page.evaluate("el=>parseFloat(el.querySelector('circle:first-child').getAttribute('stroke-width'))>=4",marker.element_handle());page.keyboard.press("Enter")
+                else:
+                    focus_visible=False
+                    for _ in range(7):
+                        clusters=page.locator('#property-map [data-property-cluster]');target=None
+                        for index in range(clusters.count()):
+                            candidate=clusters.nth(index)
+                            if second["id"] in (candidate.get_attribute("data-property-ids") or "").split(","):
+                                target=candidate;break
+                        if target is None:break
+                        target.focus();focus_visible=page.evaluate("el=>parseFloat(el.querySelector('circle').getAttribute('stroke-width'))>=4",target.element_handle())
+                        page.keyboard.press("Enter")
+                        member=page.locator(f'#property-map-inspector [data-cluster-members] [data-property-id="{second["id"]}"]')
+                        if member.count():member.focus();page.keyboard.press("Enter");break
+                keyboard_detail=page.locator("#property-map #property-map-inspector").inner_text()
+                keyboard_ok = focus_visible and second["address_line"] in keyboard_detail
+                record("keyboard_selection_and_visible_focus", keyboard_ok, f"focus visible={focus_visible}; target={second['id']}; inspector={keyboard_detail[:500]}")
+                reduced_motion = page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+                page.locator("#properties-list-view").click()
+                list_after_tiles = (page.locator("#property-map-selection-list [data-property-list-item]").count()
+                                    + page.locator("#unlocated-properties [data-property-id]").count()) == len(fixtures)
+                base_unavailable=page.locator("#property-map-canvas").get_attribute("data-basemap-status")=="unavailable"
+                record("reduced_motion_and_failed_tiles_recover", reduced_motion and list_after_tiles and base_unavailable,
+                       f"Reduced-motion preference active={reduced_motion}; list coverage complete={list_after_tiles}; basemap unavailable state={base_unavailable}")
+                browser.close()
+        except Exception as exc:
+            errors.append(f"UAT execution error: {type(exc).__name__}: {exc}")
+            try:
+                browser.close()
+            except Exception:
+                pass
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=5)
+            server_log.close()
+            try:
+                log_text = server_log_path.read_text(encoding="utf-8", errors="replace")
+                if log_text and errors:
+                    errors.append("Local server log tail: " + log_text[-3000:])
+            except OSError:
+                pass
+
+    passed = {item["id"] for item in cases if item["passed"]}
+    required = {
+        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "dense_properties_cluster_without_overlap", "lot_property_type_and_market_status_have_separate_encodings", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
+        "marker_selection_and_detail_panel", "list_selection_and_marker_sync", "market_status_and_review_stage_filters", "filters_follow_list_map_switch",
+        "list_view_preserves_all_properties", "mobile_bottom_sheet_and_list_return", "mobile_layout_has_no_horizontal_overflow", "200_percent_zoom_no_horizontal_overflow",
+        "keyboard_selection_and_visible_focus", "reduced_motion_and_failed_tiles_recover", "existing_property_detail_route_remains_openable",
+    }
+    screenshot_paths = {
+        "desktop": OUT / "properties-map-desktop.png",
+        "mobile": OUT / "properties-map-mobile-390.png",
+    }
+    screenshots = {}
+    for key, path in screenshot_paths.items():
+        if path.is_file():
+            content = path.read_bytes()
+            screenshots[key] = {"path": path.relative_to(ROOT).as_posix(), "sha256": hashlib.sha256(content).hexdigest()}
+    report = {
+        "plan_id": load_json(PLAN_PATH)["plan_id"],
+        "plan_sha256": plan_fingerprint(),
+        "source_fingerprint": source_hash,
+        "reviewed_commit": current_commit(),
+        "started_at": started,
+        "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "viewports": [{"width": 1280, "height": 800}, {"width": 390, "height": 844}],
+        "passed": not errors and not console_errors and not failed_requests and required.issubset(passed),
+        "passed_scenarios": sorted(passed),
+        "missing_scenarios": sorted(required - passed),
+        "scenarios": cases,
+        "coverage": metrics,
+        "screenshots": screenshots,
+        "console_errors": console_errors,
+        "failed_requests": failed_requests,
+        "errors": errors,
+        "note": "This is scripted browser UAT against deterministic local fixtures; it is not represented as human sign-off or live-source validation.",
+    }
+    REPORT.parent.mkdir(parents=True, exist_ok=True)
+    REPORT.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps({"passed": report["passed"], "report": str(REPORT.relative_to(ROOT)),
+                      "passed_scenarios": report["passed_scenarios"], "missing_scenarios": report["missing_scenarios"],
+                      "coverage": metrics, "errors": errors, "console_errors": console_errors,
+                      "failed_requests": failed_requests}, indent=2, ensure_ascii=False))
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

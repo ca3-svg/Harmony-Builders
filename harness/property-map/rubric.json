@@ -1,0 +1,113 @@
+{
+  "name": "Munzil Properties map workspace",
+  "version": 1,
+  "acceptance_threshold": 85,
+  "minimum_dimension_score": 70,
+  "viewports": [
+    {
+      "id": "desktop",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "id": "mobile",
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "dimensions": [
+    {
+      "id": "location_integrity",
+      "weight": 20,
+      "checks": [
+        "All saved properties are accounted for as located markers or explicit unresolved rows.",
+        "Location method, precision, source, and confidence are visible and persisted.",
+        "Ambiguous and missing locations never become guessed exact pins.",
+        "A lot marker is described as a parcel-level location, not an exact home/building coordinate."
+      ]
+    },
+    {
+      "id": "workflow_clarity",
+      "weight": 15,
+      "checks": [
+        "Latest listing market status and Munzil review stage are separate and understandable.",
+        "The selected property exposes its key facts and a discoverable Open property action.",
+        "Listing history, comments, contacts, evidence, and existing decision actions remain available."
+      ]
+    },
+    {
+      "id": "map_list_coordination",
+      "weight": 15,
+      "checks": [
+        "Map and list represent the same filtered property set and stay synchronized on selection.",
+        "Filters, counts, empty states, selection, and back/forward/direct URL behavior are predictable.",
+        "Markers do not trigger unnecessary zoom/rotation jumps or hide under the detail panel."
+      ]
+    },
+    {
+      "id": "map_readability",
+      "weight": 10,
+      "checks": [
+        "Property markers are visually distinct from LotWorks availability polygons.",
+        "The status legend is visible; status does not rely on color alone.",
+        "Overlapping markers are selectable or deliberately grouped without losing identities."
+      ]
+    },
+    {
+      "id": "responsive_behavior",
+      "weight": 10,
+      "checks": [
+        "Desktop map and side panel preserve a useful map canvas.",
+        "Mobile map is usable at 390px with an expandable detail sheet and one-tap list access.",
+        "The map/list state retains filter and selection context across switches."
+      ]
+    },
+    {
+      "id": "accessibility",
+      "weight": 15,
+      "checks": [
+        "Keyboard users can reach markers, controls, list items, details, and core actions.",
+        "Focus is visible, names are meaningful, targets are usable, and no keyboard trap occurs.",
+        "The complete list remains a non-map alternative; WCAG 2.2 AA contrast and 200% zoom are checked.",
+        "Reduced motion is honored."
+      ]
+    },
+    {
+      "id": "Munzil_consistency",
+      "weight": 5,
+      "checks": [
+        "Existing evergreen/paper/sage/gold visual language, typography, icons, and spacing carry through.",
+        "The shared top navigation and LotWorks map behavior remain consistent."
+      ]
+    },
+    {
+      "id": "resilience_and_data_lifecycle",
+      "weight": 10,
+      "checks": [
+        "Import, relisting, manual location confirmation, source failure, missing image, and tile failure states are explicit.",
+        "One property has one marker across multiple listing campaigns; updates preserve history and family-entered values.",
+        "Existing comments, contacts, favorites, comparison, search, and detail routes remain wired to the same record."
+      ]
+    }
+  ],
+  "hard_gates": [
+    "all_saved_properties_accounted_for",
+    "no_guessed_exact_location",
+    "one_marker_per_property_identity",
+    "listing_status_separate_from_review_stage",
+    "map_and_list_selection_synchronized",
+    "existing_lot_map_and_property_detail_routes_preserved",
+    "390px_and_200_percent_no_horizontal_overflow",
+    "keyboard_operation_and_visible_focus",
+    "non_color_status_and_full_list_alternative",
+    "reduced_motion_honored",
+    "all_existing_property_actions_regression_pass",
+    "isolated_local_data_only",
+    "desktop_and_mobile_uat_artifacts_current",
+    "independent_source_matched_review_keep",
+    "lot_status_separate_from_property_type_and_listing_status",
+    "property_symbols_readable_across_zoom_rotation_and_mobile_resize",
+    "dense_property_markers_cluster_without_losing_individual_records",
+    "no_overlapping_visible_property_symbols"
+  ]
+}

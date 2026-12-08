@@ -1,0 +1,323 @@
+{
+  "plan_id": "munzil-properties-map-workspace",
+  "version": 1,
+  "created": "2026-12-07",
+  "status": "planned",
+  "goal": "Make Properties a map-first workspace for locating, understanding, and progressing saved property reviews while preserving the current list, detail routes, LotWorks map, and property data.",
+  "scope": {
+    "includes": [
+      "A synchronized map and property list in the Properties workspace",
+      "Property markers over the existing Harmony lot map and basemap",
+      "Reliable property-to-lot/location matching with explicit confidence and unresolved states",
+      "Listing market status and Munzil review stage shown as separate concepts",
+      "Desktop detail panel and mobile bottom sheet",
+      "Property import, relisting, duplicate, history, and existing detail-page integration",
+      "Automated data QC, browser UAT, responsive/accessibility checks, independent review, and a bounded repair loop"
+    ],
+    "excludes": [
+      "Replacing the existing LotWorks lot inventory experience",
+      "A new third-party map provider or a new JavaScript map dependency",
+      "Unverified automatic geocoding or guessed property coordinates",
+      "Automatic edits to production data or deployment from the harness"
+    ]
+  },
+  "design_basis": {
+    "principles": [
+      "Map and list are two synchronized views of the same saved property records.",
+      "The map clarifies location; the property record remains the durable source of truth.",
+      "Use one marker per property, not one marker per listing campaign.",
+      "Color and text/shape together communicate listing status; review stage stays distinct.",
+      "A parcel-level match is labeled as a lot location, never presented as a verified building coordinate.",
+      "Keep map controls compact, selection context stable, and details expandable.",
+      "Mobile uses a full map with a compact, expandable property sheet; list mode remains one tap away.",
+      "No property disappears when its location is unknown, ambiguous, or unavailable.",
+      "Lot polygon fill communicates LotWorks lot availability/status; a separate house symbol communicates that a saved property record is associated with that parcel.",
+      "Property marker fill communicates latest listing market status while the glyph communicates property type; lot status, property type, market status, and family review stage remain distinct.",
+      "Property symbols keep a stable screen-space size while zooming; nearby records cluster to avoid visual collisions and remain individually reachable through cluster expansion/list choices."
+    ],
+    "sources": [
+      {
+        "url": "https://humso.com/work/ostrich/you-are-here/",
+        "use": "Practitioner property-map case study: synchronized list/map, desktop side panel, mobile bottom sheet, preserved filters and selection."
+      },
+      {
+        "url": "https://www.ottilieyerbury.com/kyero-map-search",
+        "use": "Practitioner case study: location confidence, counts/loading, and exploring unfamiliar areas."
+      },
+      {
+        "url": "https://www.w3.org/WAI/WCAG22/Understanding/keyboard",
+        "use": "Keyboard equivalent for all functionality."
+      },
+      {
+        "url": "https://mn.gov/mnit/assets/Accessibility%20Guide%20for%20Interactive%20Web%20Maps_tcm38-403564.pdf",
+        "use": "Keyboard map controls and a list/table alternative for map data."
+      },
+      {
+        "url": "https://docs.mapbox.com/mapbox-gl-js/example/cluster/",
+        "use": "Reference for clustering when point density makes individual markers difficult to select; no Mapbox migration is implied."
+      }
+    ],
+    "evidence_note": "Property-map case-study metrics are self-reported and are not treated as general benchmarks. The design patterns are hypotheses to test against Munzil data."
+  },
+  "data_contract": {
+    "property_identity": "Saved home_properties identity. Listing campaigns remain children/history; relisting does not create another property marker when identity is the same.",
+    "location_resolution_order": [
+      "An explicit stable LotWorks feature/parcel identifier",
+      "A unique exact normalized address match to a LotWorks lot address",
+      "A family-confirmed map pin with provenance and an explicit precision label",
+      "Otherwise unresolved; show the record in the Unlocated properties queue"
+    ],
+    "location_fields": [
+      "location_state",
+      "location_method",
+      "lot_feature_id",
+      "coordinates_if_confirmed",
+      "precision",
+      "source",
+      "confidence",
+      "confirmed_by",
+      "confirmed_at"
+    ],
+    "prohibited_location_behavior": [
+      "Do not silently choose the nearest lot for a missing or ambiguous address.",
+      "Do not call a lot centroid an exact house/building location.",
+      "Do not remove unresolved properties from the map/list workspace or its counts."
+    ],
+    "market_status": [
+      "listed",
+      "pending",
+      "sold",
+      "withdrawn",
+      "expired",
+      "unknown"
+    ],
+    "review_stage": "Use the existing property_review stage vocabulary and show it separately from listing market_status.",
+    "marker_policy": "Latest listing campaign determines the market-status marker. A property with multiple campaigns still has one marker and retains listing history.",
+    "coverage_invariant": "Every saved property is represented exactly once in the result set: as a located property marker or an unresolved/unlocated list item. Filtering changes the displayed subset but not the underlying total."
+  },
+  "view_contract": {
+    "route": "/homes-for-sale",
+    "preserve_routes": [
+      "/homes-for-sale",
+      "/homes/<property_id>"
+    ],
+    "desktop_viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "mobile_viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "stable_test_hooks": [
+      "#properties-map-workspace",
+      "#properties-map-view",
+      "#properties-list-view",
+      "#property-map",
+      "[data-property-marker]",
+      "[data-property-list-item]",
+      "#property-map-inspector",
+      "#unlocated-properties",
+      "#property-map-result-count",
+      "#property-market-status-filter",
+      "#property-review-stage-filter",
+      "#property-map-mobile-sheet",
+      "[data-property-cluster]",
+      "[data-cluster-members]"
+    ],
+    "interactions": [
+      "Map/list toggles preserve filters, selected property, and property URL state.",
+      "Selecting a marker selects/scrolls to its matching list item and opens its detail panel.",
+      "Selecting a list item highlights the matching marker without an unnecessary zoom jump.",
+      "Marker selection only recenters when the marker would otherwise be hidden by the detail panel.",
+      "A selected property has an accessible Open property action that reaches its existing detail route.",
+      "Status and review-stage filters have visible counts, reset behavior, and explicit empty states.",
+      "Map/tile loading and failure states do not hide the list or saved records."
+    ],
+    "status_encoding": {
+      "lot_polygon_fill": "LotWorks lot availability/status, using the existing lot legend",
+      "property_symbol": "A house glyph appears only when a saved property record is linked to the parcel; glyph variant represents property type when available.",
+      "property_marker_fill": "Latest listing market status; this is separate from lot availability and review stage.",
+      "review_stage": "Separate text badge in property detail/list panel",
+      "marker_size": "Readable screen-space symbol size remains bounded across zoom levels and responsive sizes.",
+      "collision_policy": "Cluster markers whose centers fall within the screen-space collision threshold; cluster click zooms in, and remaining overlaps at maximum zoom open an accessible property chooser.",
+      "legend": "Always available while property markers are displayed and explicitly explains lot fills versus property symbols and listing status."
+    }
+  },
+  "invariants": [
+    "Existing Properties list and property detail routes remain reachable.",
+    "Existing Lots map, LotWorks geometry, basemap attribution, and lot selection continue to work.",
+    "Map marker status is never conflated with Munzil review stage or lot availability.",
+    "All saved records remain visible in located or unresolved form.",
+    "Map location provenance and precision survive refresh and listing import.",
+    "Candidate import failure does not create a blank property or false map marker.",
+    "Map selection and list selection refer to the same property ID.",
+    "The harness uses a temporary local DATA_DIR and never promotes to production."
+  ],
+  "phases": [
+    {
+      "id": "PM0",
+      "name": "Location data contract and compatibility",
+      "status": "pending",
+      "depends_on": [],
+      "acceptance": [
+        "The location resolution order, confidence labels, marker status, and review-stage distinction match this plan.",
+        "Location is persisted with provenance and precision, and migrations are additive/repeatable.",
+        "Existing properties, listing campaigns, LotWorks map features, and user-entered data survive migration unchanged.",
+        "Missing/ambiguous locations have an explicit unresolved state and never receive a guessed precise pin."
+      ],
+      "tests": [
+        "Location resolver covers explicit lot ID, unique exact address, ambiguous address, missing address, and confirmed pin.",
+        "Migration is idempotent and preserves existing property/listing counts and foreign keys.",
+        "Relisting the same property does not duplicate its map identity."
+      ],
+      "red_team": [
+        "Does a parcel center imply a false exact house location?",
+        "Could address normalization collapse two different properties or units?",
+        "Can imported status or location evidence overwrite family-confirmed data?"
+      ]
+    },
+    {
+      "id": "PM1",
+      "name": "Synchronized desktop map and list",
+      "status": "pending",
+      "depends_on": [
+        "PM0"
+      ],
+      "acceptance": [
+        "Properties opens a map/list workspace while retaining the list view and direct property detail URLs.",
+        "Each located property appears once as a marker; each unresolved property appears in the Unlocated properties list.",
+        "Marker selection and list selection remain synchronized by stable property ID.",
+        "Selected-property panel shows address, photo when available, listing status, family review stage, price/price per sq ft when calculable, MLS/source link, and Open property action.",
+        "Filters cover listing status and review stage, expose counts, and provide reset and empty states.",
+        "Existing lot polygons, selection, filters, road/water backdrop, rotation, and attribution remain usable.",
+        "Lot availability is shown on lot polygons; saved homes use separate house symbols whose fill shows current listing status and whose glyph can show property type.",
+        "Property symbols remain legible at map zoom extremes and do not overlap; dense points cluster and all cluster members remain individually selectable."
+      ],
+      "tests": [
+        "Located/unlocated coverage reconciles to the property API result set with no hidden records.",
+        "Selecting each marker opens the correct property and selecting its list item highlights the same marker.",
+        "A property with multiple listing campaigns yields one marker and displays the latest status plus listing history.",
+        "Status filters produce deterministic results and do not change saved records.",
+        "Lot status fills, property type glyphs, and listing status are distinct in the legend and marker accessibility names.",
+        "Marker screen-space size remains bounded from minimum to maximum zoom and after viewport resize/rotation.",
+        "A dense fixture clusters overlapping properties, exposes the count, zooms in, and provides individual selection at maximum zoom."
+      ],
+      "red_team": [
+        "Can lot fills and property markers be visually mistaken for one another?",
+        "Can a panel cover the selected marker or cause a disorienting zoom/rotation reset?",
+        "Do overlapping addresses remain selectable without losing records?",
+        "Can marker symbols become unreadable or conceal homes at low/high zoom, small screens, or coincident parcel locations?"
+      ]
+    },
+    {
+      "id": "PM2",
+      "name": "Mobile, accessibility, and resilient states",
+      "status": "pending",
+      "depends_on": [
+        "PM1"
+      ],
+      "acceptance": [
+        "At 390px the map is a usable full-screen mode and selected-property details use an expandable bottom sheet.",
+        "A persistent control returns users to List mode; filter and selected-property context survive switching.",
+        "Map actions have keyboard equivalents, visible focus, accessible names, and no keyboard traps.",
+        "Status meaning is available without color; the list is a complete non-map alternative.",
+        "No horizontal page overflow at 390px or 200% zoom; reduced-motion preference is honored.",
+        "Loading, empty, stale, unavailable tile, missing photo, and unresolved-location states are explicit and recoverable."
+      ],
+      "tests": [
+        "Desktop, tablet, and mobile viewport checks pass with no clipped controls or horizontal overflow.",
+        "Keyboard-only UAT can switch modes, reach markers/list items, inspect a property, filter, and open its full record.",
+        "Reduced-motion and failed tile requests do not block property selection or list access.",
+        "Automated accessibility checks and manual WCAG 2.2 AA contrast/focus checks pass."
+      ],
+      "red_team": [
+        "Can the bottom sheet obscure map controls, attribution, or the selected marker?",
+        "Can color-only status, hover-only behavior, tiny targets, or touch-only gestures block access?",
+        "Does the page remain useful when basemap requests fail or are slow?"
+      ]
+    },
+    {
+      "id": "PM3",
+      "name": "Property import, edits, and lifecycle integration",
+      "status": "pending",
+      "depends_on": [
+        "PM0",
+        "PM1"
+      ],
+      "acceptance": [
+        "Newly imported listing data creates or links a property before the user approves it, following the existing import contract.",
+        "A unique property/lot match gains a provenance-backed map location; ambiguous or absent matches enter the unresolved queue.",
+        "Updates to price/status refresh the marker and property panel without a full page reload.",
+        "Manual location confirmation persists and remains distinct from imported listing facts.",
+        "Comments, contacts, favorites, comparison, evidence, costs, offers, deletion, and global search remain connected to the same property."
+      ],
+      "tests": [
+        "Mocked successful import updates the matching property and map marker without creating a duplicate.",
+        "Mocked failed import leaves the candidate unapproved and creates no blank mapped property.",
+        "Manual edits and listing history survive reload and do not erase original source values.",
+        "All existing property actions remain functional from the marker panel or full detail page."
+      ],
+      "red_team": [
+        "Could an import fabricate a map location from a street/city-only address?",
+        "Could duplicate or historical listing campaigns create duplicate markers?",
+        "Does a sold/withdrawn status erase the family review stage or history?"
+      ]
+    },
+    {
+      "id": "PM4",
+      "name": "Integrated QC, automated UAT, independent review, and release gate",
+      "status": "pending",
+      "depends_on": [
+        "PM1",
+        "PM2",
+        "PM3"
+      ],
+      "acceptance": [
+        "The complete Python suite, JavaScript syntax checks, location data QC, and browser UAT pass against isolated local data.",
+        "Browser UAT captures desktop and 390px evidence and records page errors, failed requests, and scenario results.",
+        "Source-matched independent review scores at least 85/100 with every dimension at least 70/100 and no failed hard gate.",
+        "A code change invalidates prior screenshots/reviews/evidence through current source fingerprint checks.",
+        "The bounded loop feeds failed criteria into the next iteration and stops only on passing evidence, explicit unrecoverable blocker, no-progress limit, or configured maximum."
+      ],
+      "tests": [
+        "Gate rejects stale plan/source fingerprints, missing screenshots, fabricated pass flags, and missing test artifacts.",
+        "Loop retries transient tool errors, detects authentication/configuration blockers, and records no-progress/max-iteration outcomes.",
+        "A release-ready report is impossible while any acceptance criterion, hard gate, or independent review is missing."
+      ],
+      "red_team": [
+        "Can an implementation agent certify its own UI or alter thresholds to pass?",
+        "Can map failure hide property data or make the app claim complete location coverage incorrectly?",
+        "Does the harness ever write to the live database or deploy without a separate user request?"
+      ]
+    }
+  ],
+  "release_policy": {
+    "rollout": {
+      "before_switching_properties_route": "Capture the current Properties page behavior and preserve its list as an accessible return path. Keep the current Lots map route and property detail URLs available.",
+      "rollback_check": "A reviewer must verify the preserved List mode and existing detail route after switching back and forth. Rollback means restoring the prior page entry point while keeping additive location data intact."
+    },
+    "local_only": true,
+    "production_database_writes": false,
+    "deployment": false,
+    "release_requires": [
+      "all phases pass",
+      "all hard gates pass",
+      "UAT report current",
+      "independent review KEEP",
+      "review score at least 85",
+      "current plan and source fingerprints match"
+    ],
+    "loop_limits": {
+      "max_iterations": 12,
+      "transient_retry_attempts": 3,
+      "repeated_no_progress_iterations": 2
+    },
+    "stop_conditions": [
+      "accepted",
+      "explicit authentication/permission/environment blocker",
+      "same hard-failure signature for two iterations",
+      "12 iterations reached"
+    ]
+  }
+}

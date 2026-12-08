@@ -1,0 +1,13 @@
+{
+  "plan_id": "munzil-properties-map-workspace",
+  "plan_sha256": "",
+  "source_fingerprint": "",
+  "phases": {
+    "PM0": {"status": "pending", "criteria": {}},
+    "PM1": {"status": "pending", "criteria": {}},
+    "PM2": {"status": "pending", "criteria": {}},
+    "PM3": {"status": "pending", "criteria": {}},
+    "PM4": {"status": "pending", "criteria": {}}
+  },
+  "notes": []
+}

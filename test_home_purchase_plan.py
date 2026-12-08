@@ -19,7 +19,7 @@ NEW_TABLES = [
     "listing_candidates", "listing_discovery_runs", "purchase_contact_links",
     "home_purchase_evidence", "purchase_cost_items", "purchase_offers", "build_project_configurations",
     "property_review_checklist", "property_review_votes", "property_review_stage_history", "purchase_offer_history", "property_reviews", "listing_watch_rules", "listing_source_health",
-    "home_property_model_links", "listing_campaigns", "build_projects", "home_properties", "app_schema_migrations",
+    "home_property_model_links", "listing_campaigns", "build_projects", "home_property_locations", "home_properties", "app_schema_migrations",
 ]
 
 
@@ -205,6 +205,48 @@ class HomePurchaseSchemaTests(unittest.TestCase):
         removed=self.client.put(f"/api/home-properties/{prop_id}/favorite",json={"favorite":False},headers=headers)
         self.assertEqual(removed.status_code,200,removed.data)
         self.assertEqual(self.client.get("/api/home-properties?favorites=1").json["count"],0)
+
+    def test_property_locations_store_exact_lot_provenance_and_keep_unmatched_unresolved(self):
+        token=self.login();headers={"X-CSRF-Token":token}
+        geo=json.loads((Path(__file__).parent/"static"/"harmony-lots.geojson").read_text(encoding="utf-8"))
+        feature=next(item for item in geo["features"] if (item.get("properties") or {}).get("address") and item.get("id"))
+        address=feature["properties"]["address"]
+        created=self.client.post("/api/home-properties",json={"address_line":address,"city":"Rural Rocky View County","region":"AB"},headers=headers)
+        self.assertEqual(created.status_code,201,created.data)
+        location=created.json["property"]["map_location"]
+        self.assertEqual(location["state"],"located")
+        self.assertEqual(location["method"],"exact_address")
+        self.assertEqual(location["lot_feature_id"],str(feature["id"]))
+        self.assertEqual(location["precision"],"parcel")
+        self.assertEqual(location["source"],"Harmony LotWorks public lot map")
+        self.assertIsNone(location["latitude"])
+        self.assertIsNone(location["longitude"])
+        listed=self.client.get("/api/home-properties").json["properties"]
+        self.assertEqual(next(item for item in listed if item["id"]==created.json["property"]["id"])["location_state"],"located")
+        unresolved=self.client.post("/api/home-properties",json={"address_line":"No such Harmony Road","city":"Rural Rocky View County","region":"AB"},headers=headers)
+        self.assertEqual(unresolved.status_code,201,unresolved.data)
+        self.assertEqual(unresolved.json["property"]["map_location"]["state"],"unresolved")
+
+    def test_confirmed_parcel_location_persists_with_parcel_precision(self):
+        token=self.login();headers={"X-CSRF-Token":token}
+        created=self.client.post("/api/home-properties",json={"address_line":"Unconfirmed Harmony home"},headers=headers)
+        self.assertEqual(created.status_code,201,created.data)
+        property_id=created.json["property"]["id"]
+        geo=json.loads((Path(__file__).parent/"static"/"harmony-lots.geojson").read_text(encoding="utf-8"))
+        feature=next(item for item in geo["features"] if item.get("id"))
+        invalid=self.client.put(f"/api/home-properties/{property_id}/map-location",json={"confirm":True,"lot_feature_id":"not-a-lot"},headers=headers)
+        self.assertEqual(invalid.status_code,400)
+        saved=self.client.put(f"/api/home-properties/{property_id}/map-location",json={"confirm":True,"lot_feature_id":str(feature["id"])},headers=headers)
+        self.assertEqual(saved.status_code,200,saved.data)
+        location=saved.json["property"]["map_location"]
+        self.assertEqual(location["state"],"confirmed")
+        self.assertEqual(location["method"],"family_confirmed")
+        self.assertEqual(location["lot_feature_id"],str(feature["id"]))
+        self.assertEqual(location["precision"],"parcel")
+        self.assertEqual(location["confirmed_by"],"Shaun")
+        self.assertIsNone(location["latitude"])
+        persisted=self.client.get(f"/api/home-properties/{property_id}").json["property"]["map_location"]
+        self.assertEqual(persisted["state"],"confirmed")
 
     def test_existing_home_property_schema_adds_favorite_flag_safely(self):
         with self.connect() as conn:
