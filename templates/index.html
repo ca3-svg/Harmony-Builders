@@ -76,7 +76,15 @@
     <div id="property-map" class="property-map-canvas"><div id="property-map-canvas"></div></div>
     <details class="property-map-records"><summary>Browse all properties, including unlocated homes</summary><div id="property-map-selection-list" class="journey-list" aria-label="Properties on the map"></div></details>
   </div>
-  <div id="property-list-mode-panel" class="property-mode-panel"><div id="home-property-list" class="journey-list property-card-grid" aria-live="polite"></div></div>
+  <div id="property-list-mode-panel" class="property-mode-panel">
+    <div class="property-card-toolbar">
+      <div class="property-card-size-switch" role="group" aria-label="Property card size">
+        <button type="button" data-property-card-size="compact" aria-pressed="true">Compact <span>Up to 8</span></button>
+        <button type="button" data-property-card-size="comfortable" aria-pressed="false">Comfortable <span>Up to 4</span></button>
+      </div>
+    </div>
+    <div id="home-property-list" class="journey-list property-card-grid" data-card-size="compact" aria-live="polite"></div>
+  </div>
   <div id="property-table-mode-panel" class="property-mode-panel" hidden><div class="property-table-scroll"><table class="property-results-table"><thead><tr>
     <th scope="col" aria-sort="ascending"><button type="button" data-property-sort="address">Address</button></th>
     <th scope="col" aria-sort="none"><button type="button" data-property-sort="price">Price</button></th>

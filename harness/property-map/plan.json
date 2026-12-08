@@ -193,6 +193,8 @@
         "Properties opens a map/list workspace while retaining the list view and direct property detail URLs.",
         "Cards is selected by default and Map and Table remain directly reachable from the same compact control row.",
         "The Cards view follows the mockup hierarchy: compact heading and controls, a clear photo-forward card grid, and consistent property status and price facts.",
+        "Cards offer a persisted Compact size with up to eight columns on wide desktop and a Comfortable size with up to four columns; responsive breakpoints preserve legibility.",
+        "Compact cards retain a photo, favorite control, price, status, and icon-led stories, bedroom, bathroom, and area facts when available; mobile Compact cards use a short horizontal thumbnail row.",
         "Table view sorts property rows by address, price, price per sq ft, bedrooms, bathrooms, area, status, and review stage.",
         "Selecting a property card or table address opens the same full-screen property detail modal with gallery, key facts, description, contacts, comments, evidence, costs, and due diligence.",
         "The detail modal is keyboard accessible, supports Escape and browser Back, and restores focus to the triggering card or row.",

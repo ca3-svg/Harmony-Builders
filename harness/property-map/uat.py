@@ -58,7 +58,7 @@ def make_fixtures() -> list[dict]:
             "listing_url": f"https://source.example/fixture/{index}",
             "market_status": market_status,
             "asking_price_cents": 65000000 + index * 1000000 if market_status in ("listed", "pending") else None,
-            "display_fields": {"floor_area_sqft": 2200 + index * 100, "sold_price_cents": 71000000 if market_status == "sold" else None},
+            "display_fields": {"floor_area_sqft": 2200 + index * 100, "bedrooms": index + 2, "bathrooms": index + 1, "stories": 2, "sold_price_cents": 71000000 if market_status == "sold" else None},
         }
         if index == 1:
             # A relisting/history campaign for the same property must not create
@@ -248,7 +248,21 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 card_grid.locator(".property-card").first.wait_for(timeout=15000)
                 card_columns=page.evaluate("getComputedStyle(document.querySelector('#home-property-list')).gridTemplateColumns.split(' ').length")
                 record("properties_cards_default",default_cards,"Card browsing is the initial Properties view; Map and Table remain one tap away.")
-                record("property_cards_grid_layout",card_columns>=2 and card_grid.locator(".property-card").count()==len(fixtures),f"Desktop columns={card_columns}; cards={card_grid.locator('.property-card').count()}")
+                compact_button=page.locator('[data-property-card-size="compact"]');comfortable_button=page.locator('[data-property-card-size="comfortable"]')
+                compact_fact_names=card_grid.locator(".property-card").first.locator(".property-card-fact").evaluate_all("els=>els.map(e=>e.getAttribute('aria-label'))")
+                compact_has_facts=all(any(name and name.startswith(prefix) for name in compact_fact_names) for prefix in ["stories:","bedrooms:","bathrooms:","sq ft:"])
+                record("compact_card_density_and_key_facts",card_columns==8 and compact_button.get_attribute("aria-pressed")=="true" and compact_has_facts,json.dumps({"columns":card_columns,"facts":compact_fact_names,"compact_selected":compact_button.get_attribute("aria-pressed")}))
+                comfortable_button.click()
+                comfortable_columns=page.evaluate("getComputedStyle(document.querySelector('#home-property-list')).gridTemplateColumns.split(' ').length")
+                comfortable_ok=comfortable_columns==4 and comfortable_button.get_attribute("aria-pressed")=="true" and compact_button.get_attribute("aria-pressed")=="false"
+                record("comfortable_card_density_four_columns",comfortable_ok,json.dumps({"columns":comfortable_columns,"comfortable_selected":comfortable_button.get_attribute("aria-pressed")}))
+                page.evaluate("window.scrollTo(0,0)");page.screenshot(path=str(OUT / "properties-cards-comfortable-desktop.png"),full_page=False)
+                page.reload(wait_until="domcontentloaded");card_grid.locator(".property-card").first.wait_for(timeout=15000)
+                persisted=page.locator('[data-property-card-size="comfortable"]').get_attribute("aria-pressed")=="true" and page.evaluate("getComputedStyle(document.querySelector('#home-property-list')).gridTemplateColumns.split(' ').length")==4
+                record("card_density_preference_persists",persisted,"Card size preference remains selected after reloading the page.")
+                compact_button=page.locator('[data-property-card-size="compact"]');compact_button.click()
+                card_columns=page.evaluate("getComputedStyle(document.querySelector('#home-property-list')).gridTemplateColumns.split(' ').length")
+                record("property_cards_grid_layout",card_columns==8 and card_grid.locator(".property-card").count()==len(fixtures),f"Compact desktop columns={card_columns}; cards={card_grid.locator('.property-card').count()}")
                 page.evaluate("window.scrollTo(0,0)");page.screenshot(path=str(OUT / "properties-cards-desktop.png"),full_page=False)
                 first_card=card_grid.locator(".property-card-open").first
                 first_card.focus();first_card.click()
@@ -435,8 +449,19 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.locator("#properties-map-workspace").wait_for()
                 mobile_cards=page.locator("#properties-cards-view").get_attribute("aria-pressed")=="true" and page.locator("#home-property-list .property-card").count()==len(fixtures)
                 mobile_columns=page.evaluate("getComputedStyle(document.querySelector('#home-property-list')).gridTemplateColumns.split(' ').length")
-                record("mobile_cards_grid_and_modal",mobile_cards and mobile_columns==1,json.dumps({"cards":page.locator('#home-property-list .property-card').count(),"grid_columns":mobile_columns}))
+                mobile_compact_photo=page.locator("#home-property-list .property-card").first.locator(".property-card-photo").bounding_box()
+                mobile_compact_body=page.locator("#home-property-list .property-card").first.locator(".property-card-body").bounding_box()
+                mobile_row=bool(mobile_compact_photo and mobile_compact_body and mobile_compact_body["x"]>=mobile_compact_photo["x"]+mobile_compact_photo["width"]-1)
+                record("mobile_compact_card_row_layout",mobile_row,json.dumps({"photo":mobile_compact_photo,"details":mobile_compact_body}))
+                record("mobile_cards_grid_and_modal",mobile_cards and mobile_columns==1 and mobile_row,json.dumps({"cards":page.locator('#home-property-list .property-card').count(),"grid_columns":mobile_columns,"photo":mobile_compact_photo,"body":mobile_compact_body}))
                 page.evaluate("window.scrollTo(0,0)");page.screenshot(path=str(OUT / "properties-cards-mobile-390.png"),full_page=False)
+                page.locator('[data-property-card-size="comfortable"]').click()
+                comfortable_photo=page.locator("#home-property-list .property-card").first.locator(".property-card-photo").bounding_box()
+                comfortable_body=page.locator("#home-property-list .property-card").first.locator(".property-card-body").bounding_box()
+                comfortable_mobile=bool(comfortable_photo and comfortable_body and comfortable_body["y"]>=comfortable_photo["y"]+comfortable_photo["height"]-1 and page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+                record("mobile_comfortable_cards_stack_photo_and_details",comfortable_mobile,json.dumps({"photo":comfortable_photo,"details":comfortable_body}))
+                page.screenshot(path=str(OUT / "properties-cards-comfortable-mobile-390.png"),full_page=False)
+                page.locator('[data-property-card-size="compact"]').click()
                 mobile_opener=page.locator("#home-property-list .property-card-open").first
                 mobile_opener.click();mobile_modal=page.locator("#home-property-modal");mobile_modal.wait_for(state="visible",timeout=10000)
                 mobile_dialog_box=mobile_modal.bounding_box()
@@ -555,17 +580,19 @@ application.run(host='127.0.0.1', port={port}, debug=False)
     passed = {item["id"] for item in cases if item["passed"]}
     required = {
         "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "dense_properties_cluster_without_overlap", "lot_property_type_and_market_status_have_separate_encodings", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
-        "properties_cards_default", "property_cards_grid_layout", "card_opens_fullscreen_modal", "modal_close_restores_focus", "property_table_view_sorting", "mobile_cards_grid_and_modal", "mobile_modal_escape_and_focus",
+        "properties_cards_default", "property_cards_grid_layout", "compact_card_density_and_key_facts", "comfortable_card_density_four_columns", "card_density_preference_persists", "mobile_compact_card_row_layout", "mobile_comfortable_cards_stack_photo_and_details", "card_opens_fullscreen_modal", "modal_close_restores_focus", "property_table_view_sorting", "mobile_cards_grid_and_modal", "mobile_modal_escape_and_focus",
         "marker_selection_and_detail_panel", "list_selection_and_marker_sync", "market_status_and_review_stage_filters", "filters_follow_cards_map_switch",
         "list_view_preserves_all_properties", "mobile_bottom_sheet_and_list_return", "mobile_layout_has_no_horizontal_overflow", "200_percent_zoom_no_horizontal_overflow",
         "keyboard_selection_and_visible_focus", "reduced_motion_and_failed_tiles_recover", "existing_property_detail_route_remains_openable",
     }
     screenshot_paths = {
         "desktop_cards": OUT / "properties-cards-desktop.png",
+        "desktop_cards_comfortable": OUT / "properties-cards-comfortable-desktop.png",
         "desktop_table": OUT / "properties-table-desktop.png",
         "desktop_modal": OUT / "properties-modal-desktop.png",
         "desktop_map": OUT / "properties-map-desktop.png",
         "mobile_cards": OUT / "properties-cards-mobile-390.png",
+        "mobile_cards_comfortable": OUT / "properties-cards-comfortable-mobile-390.png",
         "mobile_modal": OUT / "properties-modal-mobile-390.png",
         "mobile_map": OUT / "properties-map-mobile-390.png",
     }
