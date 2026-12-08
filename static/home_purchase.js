@@ -49,7 +49,7 @@
     return null;
   };
   const stages = [["inbox","Inbox"],["researching","Researching"],["shortlisted","Shortlisted"],["viewing","Viewing"],["due_diligence","Due diligence"],["offer","Offer"],["purchased","Purchased"],["declined","Declined"],["archived","Archived"]];
-  let propertyTableSort={key:"address",direction:"asc"},propertyCardSort="newest",propertyFilters={},propertyModalOpener=null,activePropertyModalId=null,ignorePropertyModalPopstate=false;
+  let propertyTableSort={key:"address",direction:"asc"},propertyCardSort="newest",propertyFilters={},propertyModalOpener=null,activePropertyModalId=null,ignorePropertyModalPopstate=false,propertySearchTimer=null,propertyRenderRevision=0;
   let propertyCardSize=(()=>{try{return localStorage.getItem("munzil-property-card-size")==="comfortable"?"comfortable":"compact"}catch(_){return"compact"}})();
   const propertyIconPaths={
     pin:"M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z M12 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
@@ -229,21 +229,25 @@
   async function renderHomes() {
     const list = $("home-property-list");
     if (!list) return;
+    const revision=++propertyRenderRevision;
     list.replaceChildren(node("p", "Loading saved properties…", "muted"));
     const params = new URLSearchParams();
     const q = (document.body.dataset.initialView==="homes-for-sale"?($("global-search")?.value||""):"").trim();
     if (q) params.set("q", q);
     try {
-      const {properties} = await api(`/api/home-properties?${params}`);
+      const response = await api(`/api/home-properties?${params}`);
+      if(revision!==propertyRenderRevision)return;
+      const properties=response.properties||[],totalProperties=Number(response.total_count??properties.length);
       window.__munzilProperties=properties;
       const visibleProperties=sortCardProperties(properties.filter(property=>propertyMatchesFilters(property)));
-      const resultsNote=$("property-card-result-count");if(resultsNote)resultsNote.textContent=`Showing ${visibleProperties.length} of ${properties.length} properties`;
+      const resultsNote=$("property-card-result-count");if(resultsNote)resultsNote.textContent=q?`${properties.length} search result${properties.length===1?"":"s"} · ${totalProperties} saved`: `Showing ${visibleProperties.length} of ${properties.length} properties`;
       const activeBadge=$("property-filter-badge");if(activeBadge){const activeCount=propertyFilterActiveCount();activeBadge.textContent=activeCount?String(activeCount):"";activeBadge.hidden=!activeCount}
       const mapChoices=$("property-map-selection-list");
       if(mapChoices){mapChoices.replaceChildren();const unresolved=node("section",undefined,"unlocated-properties");unresolved.id="unlocated-properties";unresolved.append(node("h3","Unlocated properties"));let unlocatedCount=0;for(const property of properties){const choice=node("button",undefined,"property-result");choice.type="button";choice.dataset.propertyListItem="";choice.dataset.propertyId=property.id;choice.dataset.marketStatus=propertyStatusLabel(property);choice.dataset.reviewStage=property.review?.stage||property.stage||"inbox";const campaign=property.listings?.[0];const title=node("strong",listingTitle(property));const status=node("span",`${statusDisplay(campaign)} · ${property.review?.stage||property.stage||"inbox"}`,"muted");if(property.photo_url){const photo=node("img");photo.src=property.photo_url;photo.alt="";photo.loading="lazy";photo.className="property-map-list-photo";choice.append(photo)}choice.append(title,status);const marker=document.querySelector(`#property-map [data-property-marker][data-property-id="${CSS.escape(property.id)}"]`);choice.addEventListener("click",()=>{if(marker){marker.dispatchEvent(new MouseEvent("click",{bubbles:true}))}else renderUnlocatedMapProperty(property.id)});if(marker)mapChoices.append(choice);else{unlocatedCount++;const item=node("button",undefined,"property-result");item.type="button";item.dataset.propertyId=property.id;item.dataset.marketStatus=choice.dataset.marketStatus;item.dataset.reviewStage=choice.dataset.reviewStage;item.append(title.cloneNode(true),node("span",`${property.map_location?.state==="ambiguous"?"Location ambiguous":"Location unresolved"} · ${statusDisplay(campaign)} · ${property.review?.stage||property.stage||"inbox"}`,"muted"));item.addEventListener("click",()=>renderUnlocatedMapProperty(property.id));unresolved.append(item)}}if(!unlocatedCount)unresolved.append(node("p","Every saved property has a unique exact parcel match.","muted"));mapChoices.append(unresolved);window.applyPropertyMapFilters?.()}
       list.replaceChildren();
       if (!properties.length) {
-        list.append(node("div", "No properties saved yet. Add an address or listing link to start a private property review.", "empty-state"));
+        if(q&&totalProperties){const empty=node("div",undefined,"empty-state property-filter-empty"),clear=node("button","Clear search","btn btn-outline-secondary");empty.append(node("strong",`No properties match “${q}”.`),node("span","Try an address, city, MLS number, builder, model, feature, status, or a note."));clear.type="button";clear.addEventListener("click",()=>{const input=$("global-search");if(input)input.value="";$("global-search-results").hidden=true;renderHomes()});empty.append(clear);list.append(empty)}
+        else list.append(node("div", "No properties saved yet. Add an address or listing link to start a private property review.", "empty-state"));
         renderPropertyTable([]);return;
       }
       if(!visibleProperties.length){const empty=node("div",undefined,"empty-state property-filter-empty");empty.append(node("strong","No properties match these filters."),node("span","Adjust or clear filters to see more homes."));const clear=node("button","Clear filters","btn btn-outline-secondary");clear.type="button";clear.addEventListener("click",()=>resetCardFilters());empty.append(clear);list.append(empty);renderPropertyTable([]);return}
@@ -267,7 +271,7 @@
       }
       renderPropertyTable(visibleProperties);
       window.applyPropertyMapFilters?.();
-    } catch (error) { list.replaceChildren(node("p", error.message, "error-message")); }
+    } catch (error) { if(revision===propertyRenderRevision)list.replaceChildren(node("p", error.message, "error-message")); }
   }
 
   async function renderHomeInspector(id) {
@@ -706,13 +710,13 @@
   function bindGlobalSearch(){
     const homeForm=$("home-search-form"),homeInput=$("home-search"),globalForm=document.querySelector(".workspace-search"),globalInput=$("global-search");
     homeForm?.addEventListener("submit",event=>{event.preventDefault();runGlobalSearch(homeInput.value,$("home-search-results"))});
-    globalForm?.addEventListener("submit",event=>{event.preventDefault();runGlobalSearch(globalInput.value,$("global-search-results"))});
+    globalForm?.addEventListener("submit",event=>{event.preventDefault();if(document.body.dataset.initialView==="homes-for-sale"){clearTimeout(propertySearchTimer);$("global-search-results").hidden=true;renderHomes()}else runGlobalSearch(globalInput.value,$("global-search-results"))});
     if(document.body.dataset.initialView==="homes-for-sale"){
       const slot=document.querySelector(".properties-search-slot"),results=$("global-search-results");
-      if(slot&&globalForm){slot.append(globalForm);if(results)slot.append(results);if(globalInput){globalInput.placeholder="Address, city or MLS number";globalInput.setAttribute("aria-label","Search all Munzil research and filter saved properties");globalInput.addEventListener("input",renderHomes)}}
+      if(slot&&globalForm){slot.append(globalForm);if(results)slot.append(results);if(globalInput){globalInput.placeholder="Address, city, MLS, builder, model, feature or note";globalInput.setAttribute("aria-label","Search properties by address, city, MLS, builder, model, features, status or notes");globalInput.addEventListener("input",()=>{clearTimeout(propertySearchTimer);propertyRenderRevision++;if(results){results.hidden=true;results.replaceChildren()}if(!globalInput.value.trim())renderHomes();else propertySearchTimer=setTimeout(()=>renderHomes(),220)})}}
     }
     const query=new URLSearchParams(location.search).get("q");
-    if(query&&globalInput){globalInput.value=query;runGlobalSearch(query,$("global-search-results"));}
+    if(query&&globalInput){globalInput.value=query;if(document.body.dataset.initialView==="homes-for-sale")renderHomes();else runGlobalSearch(query,$("global-search-results"));}
   }
 
   window.renderPurchaseView = (view,id) => {

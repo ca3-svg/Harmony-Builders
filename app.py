@@ -1221,8 +1221,15 @@ def create_app(config=None):
     @app.get("/api/home-properties")
     def list_home_properties():
         query=request.args.get("q","").strip().casefold()
+        query_terms=[term for term in query.split() if term]
         favorites_only=request.args.get("favorites")=="1"
         with db() as c:
+            total_count=c.execute("SELECT COUNT(*) FROM home_properties").fetchone()[0]
+            model_names={};builder_names={}
+            if query_terms:
+                _,active_catalogue=state(c)
+                model_names={item.get("model_id"):item.get("name","") for item in active_catalogue.get("models",[])}
+                builder_names={item.get("builder_id"):item.get("builder","") for item in active_catalogue.get("builders",[])}
             rows=c.execute("SELECT p.*,r.id AS review_id,r.stage,r.priority FROM home_properties p LEFT JOIN property_reviews r ON r.property_id=p.id ORDER BY CASE WHEN r.stage='archived' THEN 1 ELSE 0 END,COALESCE(r.priority,0) DESC,p.updated_at DESC")
             result=[]
             for row in rows:
@@ -1255,9 +1262,53 @@ def create_app(config=None):
                 item["photo_url"]=photo.get("url") if photo else None
                 item["photo_alt"]=photo.get("alt") if photo else None
                 latest.pop("source_snapshot_json",None)
-                searchable=" ".join([item.get("address_line", ""),item.get("unit", ""),item.get("city", ""),item.get("region", ""),*[(x.get("mls_system", "")+" "+x.get("mls_number", "")) for x in item["listings"]]]).casefold()
-                if not query or query in searchable:result.append(item)
-        return jsonify(properties=result,source_mode="manual",count=len(result))
+                if query_terms:
+                    model_links=[dict(link) for link in c.execute("SELECT model_id,builder_id,status,note FROM home_property_model_links WHERE property_id=? AND status<>'rejected'",(item["id"],))]
+                    linked_model_ids=[link["model_id"] for link in model_links]
+                    related_listings=[listing["id"] for listing in item["listings"] if listing.get("id")]
+                    clauses=["(entity_type='home_property' AND entity_id=?)"]
+                    comment_params=[item["id"]]
+                    if related_listings:
+                        clauses.append("(entity_type='listing' AND entity_id IN ("+",".join("?" for _ in related_listings)+"))")
+                        comment_params.extend(related_listings)
+                    if linked_model_ids:
+                        clauses.append("(entity_type='model' AND entity_id IN ("+",".join("?" for _ in linked_model_ids)+"))")
+                        comment_params.extend(linked_model_ids)
+                    comments=[row[0] for row in c.execute("SELECT body FROM comments WHERE "+" OR ".join(clauses),comment_params)]
+                    contact_clauses=["(entity_type='home_property' AND entity_id=?)"]
+                    contact_params=[item["id"]]
+                    if related_listings:
+                        contact_clauses.append("(entity_type='listing' AND entity_id IN ("+",".join("?" for _ in related_listings)+"))")
+                        contact_params.extend(related_listings)
+                    contact_rows=c.execute("SELECT name,organization,role,phone,email,notes FROM contacts WHERE id IN (SELECT contact_id FROM purchase_contact_links WHERE "+" OR ".join(contact_clauses)+")",contact_params)
+                    evidence=c.execute("SELECT title,source_label,note FROM home_purchase_evidence WHERE entity_type IN ('home_property','listing') AND entity_id IN (SELECT id FROM home_properties WHERE id=? UNION SELECT id FROM listing_campaigns WHERE property_id=?)",(item["id"],item["id"]))
+                    price_text=[]
+                    for campaign in item["listings"]:
+                        cents=campaign.get("asking_price_cents")
+                        if isinstance(cents,(int,float)) and not isinstance(cents,bool):
+                            amount=cents/100
+                            price_text.extend((f"{amount:,.0f}",f"{amount:g}"))
+                    related_names=[]
+                    for link in model_links:
+                        related_names.extend((model_names.get(link["model_id"],""),builder_names.get(link["builder_id"],""),link.get("note",""),link.get("status","")))
+                    listing_text=[]
+                    for campaign in item["listings"]:
+                        listing_text.extend((campaign.get("mls_system",""),campaign.get("mls_number",""),campaign.get("listing_url",""),campaign.get("market_status","")))
+                        try:snapshot=json.loads(campaign.get("source_snapshot_json") or "{}")
+                        except (TypeError,ValueError):snapshot={}
+                        imported=snapshot.get("exa_import") if isinstance(snapshot,dict) else {}
+                        if isinstance(imported,dict):
+                            listing_text.append(imported.get("title",""))
+                            listing_text.append(json.dumps(imported.get("fields",{}),ensure_ascii=False,default=str))
+                    search_values=[item.get(key,"") for key in ("address_line","unit","city","region","postal_code","country","parcel_identifier","notes","stage")]
+                    search_values.append(json.dumps(fields,ensure_ascii=False,default=str))
+                    search_values.extend(price_text+related_names+listing_text+comments)
+                    search_values.extend(" ".join(str(value or "") for value in row) for row in contact_rows)
+                    search_values.extend(" ".join(str(value or "") for value in row) for row in evidence)
+                    searchable=" ".join(str(value) for value in search_values if value is not None).casefold()
+                    if not all(term in searchable for term in query_terms):continue
+                result.append(item)
+        return jsonify(properties=result,source_mode="manual",count=len(result),total_count=total_count)
 
     @app.put("/api/home-properties/<property_id>/favorite")
     def toggle_home_property_favorite(property_id):
