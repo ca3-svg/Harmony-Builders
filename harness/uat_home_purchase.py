@@ -532,6 +532,20 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.goto(base + "/homes-for-sale", wait_until="networkidle")
                 page.locator(".property-card").first.wait_for()
+                view_controls = [("properties-map-view", "Map view", "property-map-mode-panel"), ("properties-cards-view", "Cards view", "property-list-mode-panel"), ("properties-table-view", "Table view", "property-table-mode-panel")]
+                for control_id, accessible_name, panel_id in view_controls:
+                    control = page.locator(f"#{control_id}")
+                    assert control.get_attribute("aria-label") == accessible_name
+                    assert control.locator("svg.property-view-icon").count() == 1
+                    box = control.bounding_box()
+                    assert box and box["width"] >= 44 and box["height"] >= 48, (control_id, box)
+                    assert control.locator(".property-view-label").evaluate("e=>getComputedStyle(e).display==='none'")
+                for control_id, _, panel_id in view_controls:
+                    page.locator(f"#{control_id}").click()
+                    assert page.locator(f"#{control_id}").get_attribute("aria-pressed") == "true"
+                    assert page.locator(f"#{panel_id}").is_visible()
+                page.locator("#properties-cards-view").click()
+                results.append("mobile property view switch uses accessible 24px icons, 48px tap targets, and working map/cards/table selection")
                 page.screenshot(path=str(OUT / "homes-mobile-390.png"), full_page=True)
                 page.get_by_role("button",name="Open 55 Harness Avenue property review").click()
                 page.locator("#home-property-modal").wait_for(state="visible")

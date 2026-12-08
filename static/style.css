@@ -741,6 +741,7 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 /* Property browsing cards, sortable table, and immersive property review. */
 .property-view-switch{display:grid;grid-template-columns:repeat(3,minmax(86px,1fr));min-width:290px}
 .property-view-switch button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.property-view-icon{width:20px;height:20px;flex:none}
 .property-card-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
 .property-card{position:relative;display:block;min-width:0;padding:0;overflow:hidden;background:var(--paper,#fffdf7);border:1px solid #d9d6ca;border-radius:16px;color:inherit;box-shadow:0 3px 12px #173b2908;transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}
 .property-card:hover,.property-card:focus-within{border-color:#b89235;box-shadow:0 8px 22px #173b2918;transform:translateY(-1px)}
@@ -820,6 +821,9 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 @media(max-width:900px){.property-card-grid[data-card-size="compact"]{grid-template-columns:repeat(3,minmax(0,1fr))}.property-card-grid[data-card-size="comfortable"]{grid-template-columns:repeat(2,minmax(0,1fr))}.home-property-modal-content .property-hero-grid{grid-template-columns:minmax(0,1.3fr) minmax(260px,.9fr)}}
 @media(max-width:700px){
   .property-view-switch{grid-template-columns:repeat(3,minmax(0,1fr));min-width:0;width:100%}
+  .property-view-switch button{min-width:0;min-height:48px;padding:8px;gap:0}
+  .property-view-icon{width:24px;height:24px}
+  .property-view-label{display:none}
   .property-card-toolbar{justify-content:stretch}
   .property-card-size-switch{display:grid;grid-template-columns:1fr 1fr;width:100%}
   .property-card-size-switch button{justify-content:center}
@@ -983,3 +987,4 @@ header.properties-page-heading::after{display:none}
 }
 @media(max-width:360px){.property-card-sort>span{display:none}.property-card-sort select{max-width:175px}.property-filter-grid{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.property-filter-dialog::backdrop{backdrop-filter:none}}
+@media(max-width:700px){.properties-toolbar .property-view-switch button{min-height:48px;padding-block:8px}}
