@@ -31,8 +31,13 @@
     const form=node("form",undefined,"cost-entry-form"),title=node("input",undefined,"form-control");title.required=true;title.maxLength=160;title.placeholder="Evidence title or claim";title.setAttribute("aria-label","Evidence title");const label=node("input",undefined,"form-control");label.maxLength=160;label.placeholder="Source name";label.setAttribute("aria-label","Evidence source name");const url=node("input",undefined,"form-control");url.type="url";url.placeholder="Source URL (optional)";url.setAttribute("aria-label","Evidence source URL");const observed=node("input",undefined,"form-control");observed.type="date";observed.setAttribute("aria-label","Source observation date");const status=node("select",undefined,"form-select");for(const v of ["unknown","confirmed","estimated","conflict"]){const o=node("option",v);o.value=v;status.append(o)}status.setAttribute("aria-label","Evidence confidence");const note=node("textarea",undefined,"form-control");note.maxLength=3000;note.placeholder="What this source supports, limits, or conflicts with";note.setAttribute("aria-label","Evidence note");const save=node("button","Add evidence","btn btn-outline-secondary");save.type="submit";const feedback=node("span",undefined,"muted");form.append(title,label,url,observed,status,note,save,feedback);form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await api("/api/home-purchase-evidence",{method:"POST",body:JSON.stringify({entity_type:entityType,entity_id:entityId,title:title.value,source_label:label.value,source_url:url.value,observed_at:observed.value||null,evidence_status:status.value,note:note.value})});onSaved()}catch(error){feedback.textContent=error.message}finally{save.disabled=false}};panel.append(form);return panel
   }
   const listingTitle = p => p.address_line || (p.listings?.[0]?.mls_number ? `MLS ${p.listings[0].mls_number}` : "Home without a confirmed address");
-  const realtorListingTarget = campaign => {
+  const listingSourceTarget = campaign => {
     if (!campaign) return null;
+    const houseSigmaSources=[campaign.housesigma_archive?.provenance?.source_url,campaign.history_source_url,latestSnapshot(campaign)?.source_url,campaign.listing_url];
+    for(const candidate of houseSigmaSources){
+      try{const source=new URL(candidate);if(source.protocol==="https:"&&(source.hostname==="housesigma.com"||source.hostname.endsWith(".housesigma.com")))return {href:source.href,label:"Open on HouseSigma",direct:true}}
+      catch(_){}
+    }
     if (campaign.listing_url) {
       try {
         const source = new URL(campaign.listing_url);
@@ -41,9 +46,7 @@
         }
       } catch (_) {}
     }
-    const mls = String(campaign.mls_number || "").trim();
-    if (!mls) return null;
-    return {href: `https://www.realtor.ca/map#view=list&SearchText=${encodeURIComponent(mls)}`, label: "Search this MLS on REALTOR.ca", direct: false};
+    return null;
   };
   const stages = [["inbox","Inbox"],["researching","Researching"],["shortlisted","Shortlisted"],["viewing","Viewing"],["due_diligence","Due diligence"],["offer","Offer"],["purchased","Purchased"],["declined","Declined"],["archived","Archived"]];
   let propertyTableSort={key:"address",direction:"asc"},propertyModalOpener=null,activePropertyModalId=null,ignorePropertyModalPopstate=false;
@@ -313,21 +316,23 @@
       const photoGallery=propertyPhotoGallery(campaign,listingTitle(p));
     const valueCard=node("aside",undefined,"property-value-card");valueCard.append(node("span",displayPriceLabel(campaign),"property-value-label"),node("strong",campaign?money(displayPriceCents(campaign)):"Price not provided","property-asking-price"));
       const statusChip=node("span",campaign?.market_status&&campaign.market_status!=="unknown"?`● ${statusDisplay(campaign)} · source reported`:"● Listing status unknown","property-status-chip");if(campaign?.status_info?.date_source)statusChip.title=`Effective date from ${campaign.status_info.date_source}`;valueCard.append(statusChip);
-      const ppsf=node("div",undefined,"property-ppsf");ppsf.append(propertyIcon("area"),node("div",undefined,"property-ppsf-copy"));
-      const ppsfCopy=ppsf.lastChild;
-      if(p.price_per_sqft_cad!=null){ppsfCopy.append(node("strong",new Intl.NumberFormat("en-CA",{style:"currency",currency:"CAD",maximumFractionDigits:0}).format(p.price_per_sqft_cad)+" / sq ft"),node("span",`Calculated from ${displayPriceLabel(campaign).toLowerCase()} ${money(displayPriceCents(campaign))} ÷ ${Number(fields.floor_area_sqft).toLocaleString("en-CA")} sq ft`))}
-      else ppsfCopy.append(node("strong","Price per sq ft unavailable"),node("span","Needs a current CAD asking price and interior area."));
-      valueCard.append(ppsf);
+      const areaValue=fields.floor_area_sqft==null?null:Number(fields.floor_area_sqft);
+      const metrics=node("div",undefined,"property-value-metrics");
+      const areaMetric=node("div",undefined,"property-value-metric");areaMetric.append(node("span","Interior area","property-value-metric-label"),node("strong",areaValue==null?"Unavailable":`${areaValue.toLocaleString("en-CA",{maximumFractionDigits:2})} sq ft`));metrics.append(areaMetric);
+      const ppsfMetric=node("div",undefined,"property-value-metric");ppsfMetric.append(node("span","Price per sq ft","property-value-metric-label"),node("strong",p.price_per_sqft_cad!=null?new Intl.NumberFormat("en-CA",{style:"currency",currency:"CAD",maximumFractionDigits:0}).format(p.price_per_sqft_cad)+" / sq ft":"Unavailable"));metrics.append(ppsfMetric);
+      valueCard.append(metrics);
+      if(p.price_per_sqft_cad!=null&&areaValue!=null)valueCard.append(node("p",`Calculated from ${displayPriceLabel(campaign).toLowerCase()} ${money(displayPriceCents(campaign))} ÷ ${areaValue.toLocaleString("en-CA",{maximumFractionDigits:2})} sq ft`,"property-value-calculation"));
+      else valueCard.append(node("p","Price per sq ft needs a current CAD price and interior area.","property-value-calculation"));
       const mls=node("p",campaign?.mls_number?`MLS ${campaign.mls_system} · ${campaign.mls_number}`:"MLS number not provided","property-mls-line");valueCard.append(mls);
-      const realtorTarget=realtorListingTarget(campaign);
-      if(realtorTarget){const realtorLink=node("a",realtorTarget.label,"external-listing-link realtor-listing-link");realtorLink.href=realtorTarget.href;realtorLink.target="_blank";realtorLink.rel="noopener noreferrer";valueCard.append(realtorLink)}
+      const realtorTarget=listingSourceTarget(campaign);
+      if(realtorTarget){const listingSourceLink=node("a",realtorTarget.label,"external-listing-link property-listing-source-link");listingSourceLink.href=realtorTarget.href;listingSourceLink.target="_blank";listingSourceLink.rel="noopener noreferrer";valueCard.append(listingSourceLink)}
       const compareLink=node("a","Compare property","property-quick-link");compareLink.href=`/compare?property=${encodeURIComponent(id)}`;valueCard.append(compareLink);
       if(campaign?.listing_url){const sourceHistoryLink=node("a","View source history","property-quick-link");sourceHistoryLink.href="#property-source-history";sourceHistoryLink.addEventListener("click",event=>{event.preventDefault();const historyDetails=root.querySelector(".property-source-history"),sourceDetails=root.querySelector(".exa-listing-details");if(historyDetails){if(sourceDetails)sourceDetails.open=true;historyDetails.open=true;historyDetails.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"})}else if(sourceDetails){sourceDetails.open=true;sourceDetails.scrollIntoView({behavior:"smooth",block:"start"})}});valueCard.append(sourceHistoryLink)}
       if(campaign?.listing_url&&!realtorTarget?.direct){const listingLink=node("a","Open original listing","external-listing-link");listingLink.href=campaign.listing_url;listingLink.target="_blank";listingLink.rel="noopener noreferrer";valueCard.append(listingLink)}
       valueCard.append(propertyDuplicatePanel(p.duplicate_check));
       const photoColumn=node("div",undefined,"property-photo-column");photoColumn.append(photoGallery);
       const factsStrip=node("section",undefined,"property-facts-strip");factsStrip.setAttribute("aria-label","Key property facts");
-      const factItems=[["bed","Bedrooms",fields.bedrooms], ["bath","Bathrooms",fields.bathrooms], ["area","Interior area",fields.floor_area_sqft!=null?Number(fields.floor_area_sqft).toLocaleString("en-CA")+" sq ft":null], ["layers","Stories",fields.stories], ["garage","Garage",fields.garage_spaces!=null?`${fields.garage_spaces} ${fields.garage_type||"spaces"}`:fields.garage_type], ["lot","Lot size",fields.lot_area_sqft!=null?Number(fields.lot_area_sqft).toLocaleString("en-CA")+" sq ft":null]];
+      const factItems=[["bed","Bedrooms",fields.bedrooms], ["bath","Bathrooms",fields.bathrooms], ["layers","Stories",fields.stories], ["garage","Garage",fields.garage_spaces!=null?`${fields.garage_spaces} ${fields.garage_type||"spaces"}`:fields.garage_type], ["lot","Lot size",fields.lot_area_sqft!=null?Number(fields.lot_area_sqft).toLocaleString("en-CA",{maximumFractionDigits:2})+" sq ft":null]];
       for(const [icon,label,value]of factItems)if(value!==undefined&&value!==null&&value!=="")factsStrip.append(propertyFact(icon,label,String(value)));
       const hero=node("div",undefined,"property-hero-grid");hero.append(photoColumn,valueCard);
       const descriptionCard=node("section",undefined,"property-details-card panel property-overview-card");descriptionCard.id="property-overview-section";

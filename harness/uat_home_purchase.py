@@ -225,7 +225,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 dialog.locator("[name=address_line]").fill("55 Harness Avenue")
                 dialog.locator("[name=city]").fill("Calgary")
                 dialog.locator("[name=region]").fill("AB")
-                dialog.locator("[name=listing_url]").fill("https://www.realtor.ca/real-estate/harness-fixture")
+                dialog.locator("[name=listing_url]").fill("https://housesigma.com/ab/rural-rocky-view-county-real-estate/862-harmony-parade/home/JKdOYrGWZ4By54lW/")
                 dialog.locator("[name=mls_system]").fill("CREB")
                 dialog.locator("[name=mls_number]").fill("UT-55001")
                 dialog.locator("[name=asking_price]").fill("625000")
@@ -243,10 +243,14 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert page.locator(".property-photo-stage img").is_visible()
                 assert page.locator(".property-photo-thumb").count()==4
                 assert page.locator(".property-favorite-toggle svg").evaluate("e=>e.namespaceURI==='http://www.w3.org/2000/svg'")
-                direct_mls_link=page.locator(".realtor-listing-link")
-                assert direct_mls_link.inner_text()=="Open on REALTOR.ca"
-                assert direct_mls_link.get_attribute("href")=="https://www.realtor.ca/real-estate/harness-fixture"
+                direct_mls_link=page.locator(".property-listing-source-link")
+                assert direct_mls_link.inner_text()=="Open on HouseSigma"
+                assert direct_mls_link.get_attribute("href")=="https://housesigma.com/ab/rural-rocky-view-county-real-estate/862-harmony-parade/home/JKdOYrGWZ4By54lW/"
                 assert direct_mls_link.get_attribute("target")=="_blank"
+                assert page.get_by_text("2,100 sq ft",exact=True).is_visible()
+                assert page.get_by_text("$298 / sq ft",exact=True).is_visible()
+                metric_sizes=page.evaluate("()=>[...document.querySelectorAll('.property-value-metric strong')].map(e=>getComputedStyle(e).fontSize)")
+                assert len(metric_sizes)==2 and metric_sizes[0]==metric_sizes[1],metric_sizes
                 assert page.get_by_text("1 / 4",exact=True).is_visible()
                 page.get_by_role("button",name="Next listing photo").click()
                 assert page.get_by_text("2 / 4",exact=True).is_visible()
@@ -295,7 +299,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 map_disclosure.get_by_role("button",name="Expand interactive lot map").click()
                 assert property_map.evaluate("e=>e.getBoundingClientRect().height>=300")
                 map_disclosure.get_by_role("button",name="Collapse interactive lot map").click()
-                assert property_map.evaluate("e=>e.getBoundingClientRect().height")<=260
+                page.wait_for_function("() => document.querySelector('#property-location-section .lot-map-viewport')?.getBoundingClientRect().height <= 150")
                 assert page.locator(".property-facts-strip").evaluate("e=>e.getBoundingClientRect().width") > page.locator(".property-photo-column").evaluate("e=>e.getBoundingClientRect().width")
                 assert page.get_by_text("$298 / sq ft",exact=True).is_visible()
                 assert page.get_by_text("No exact match in saved Munzil properties",exact=True).is_visible()
@@ -372,12 +376,9 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 detail.get_by_label("MLS number",exact=True).fill("UT-55002")
                 detail.get_by_label("Original listing URL").fill("https://example.org/listing/harness-relist")
                 page.get_by_role("button",name="Add listing campaign").click()
-                search_mls=page.locator(".realtor-listing-link")
-                page.wait_for_function("() => document.querySelector('.realtor-listing-link')?.href.includes('UT-55002')")
-                assert search_mls.inner_text()=="Search this MLS on REALTOR.ca"
-                assert search_mls.get_attribute("href")=="https://www.realtor.ca/map#view=list&SearchText=UT-55002"
-                assert page.get_by_role("link",name="Open original listing").get_attribute("href")=="https://example.org/listing/harness-relist"
-                results.append("MLS links open Realtor.ca listings directly or search by the MLS number")
+                assert page.locator('a[href*="realtor.ca/map#"]').count()==0
+                assert page.locator(".property-listing-source-link").get_attribute("href").startswith("https://housesigma.com/")
+                results.append("HouseSigma source links open the captured listing; unrelated MLS numbers no longer generate broken REALTOR.ca search links")
                 page.locator("details.evidence-details").filter(has_text="Listing history").locator("summary").click()
                 page.get_by_text("Listing history (2)").wait_for()
                 listing_snapshots=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property.listings.map(x=>JSON.parse(x.source_snapshot_json))",property_id)
@@ -438,9 +439,14 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.get_by_role("button",name="Add property").click()
                 page.locator("#home-property-dialog [name=address_line]").fill("77 Comparison Way")
                 page.locator("#home-property-dialog [name=city]").fill("Calgary")
+                page.locator("#home-property-dialog [name=listing_url]").fill("https://example.org/listing/comparison-fixture")
+                page.locator("#home-property-dialog [name=mls_system]").fill("CREB")
+                page.locator("#home-property-dialog [name=mls_number]").fill("UT-COMP-77")
                 page.locator("#home-property-dialog #save-home-property").click()
                 page.wait_for_url("**/homes/**")
                 second_property_id=page.url.rstrip("/").split("/")[-1]
+                assert page.locator(".property-listing-source-link").count()==0
+                assert page.get_by_role("link",name="Open original listing").get_attribute("href")=="https://example.org/listing/comparison-fixture"
                 page.goto(base+f"/compare?property={property_id}",wait_until="networkidle")
                 page.locator("#home-compare-select option").nth(1).wait_for()
                 assert page.locator("#home-compare-select option:checked").count()==1

@@ -535,6 +535,11 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
 .property-ppsf-copy span{color:var(--home-muted);font-size:.76rem;line-height:1.4}
 .property-mls-line{margin:0;color:var(--home-muted);font-size:.84rem;overflow-wrap:anywhere}
 .property-value-card .external-listing-link{margin:0}
+.property-value-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px;padding:14px 0;border-block:1px solid var(--home-line)}
+.property-value-metric{display:grid;align-content:start;gap:6px;min-width:0}
+.property-value-metric-label{color:var(--home-muted);font-size:.78rem;font-weight:650;line-height:1.2}
+.property-value-metric strong{color:var(--home-evergreen);font:700 1.25rem/1.12 var(--font-display);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.property-value-calculation{margin:0;color:var(--home-muted);font-size:.76rem;line-height:1.4}
 .property-duplicate-check{display:flex;align-items:flex-start;gap:10px;width:100%;padding:12px;border:1px solid #cad8c7;border-radius:12px;background:#e8f0e4;color:var(--home-ink)}
 .property-duplicate-check>.property-line-icon{flex:0 0 auto;width:22px;height:22px;color:#246544}
 .property-duplicate-check.has-match{border-color:#c9962d;background:#fff7e3}
