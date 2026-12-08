@@ -987,4 +987,8 @@ header.properties-page-heading::after{display:none}
 }
 @media(max-width:360px){.property-card-sort>span{display:none}.property-card-sort select{max-width:175px}.property-filter-grid{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.property-filter-dialog::backdrop{backdrop-filter:none}}
-@media(max-width:700px){.properties-toolbar .property-view-switch button{min-height:48px;padding-block:8px}}
+@media(max-width:700px){
+  /* Keep Map, Cards, and Table as one compact segmented control on phones. */
+  .properties-toolbar .property-view-switch{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .properties-toolbar .property-view-switch button{min-height:48px;padding-block:8px}
+}

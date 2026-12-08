@@ -553,13 +553,16 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.goto(base + "/homes-for-sale", wait_until="networkidle")
                 page.locator(".property-card").first.wait_for()
                 view_controls = [("properties-map-view", "Map view", "property-map-mode-panel"), ("properties-cards-view", "Cards view", "property-list-mode-panel"), ("properties-table-view", "Table view", "property-table-mode-panel")]
+                view_control_boxes=[]
                 for control_id, accessible_name, panel_id in view_controls:
                     control = page.locator(f"#{control_id}")
                     assert control.get_attribute("aria-label") == accessible_name
                     assert control.locator("svg.property-view-icon").count() == 1
                     box = control.bounding_box()
                     assert box and box["width"] >= 44 and box["height"] >= 48, (control_id, box)
+                    view_control_boxes.append(box)
                     assert control.locator(".property-view-label").evaluate("e=>getComputedStyle(e).display==='none'")
+                assert max(box["y"] for box in view_control_boxes)-min(box["y"] for box in view_control_boxes)<=1,view_control_boxes
                 for control_id, _, panel_id in view_controls:
                     page.locator(f"#{control_id}").click()
                     assert page.locator(f"#{control_id}").get_attribute("aria-pressed") == "true"
