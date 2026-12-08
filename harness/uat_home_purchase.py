@@ -563,6 +563,81 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 focused = page.evaluate("!!document.activeElement && document.activeElement !== document.body")
                 assert focused
                 results.append("195px effective width (200% zoom proxy) and keyboard focus remain operable")
+
+                # Link integrity UAT: inspect each rendered destination across every
+                # primary workspace and representative entity detail. Test internal
+                # destinations using the authenticated browser context, and verify
+                # fragment links resolve to real content on their target page.
+                page.set_viewport_size({"width": 1280, "height": 800})
+                link_routes = ["/", "/build-new", "/homes-for-sale", "/compare", "/builders",
+                    "/models", "/favorites", "/contacts", "/configure", "/community",
+                    "/lots", "/records", "/research", "/models/st-capone",
+                    f"/homes/{property_id}", f"/homes/{candidate_property_id}", project_url.removeprefix(base)]
+                scanned_links = []
+                for source_route in dict.fromkeys(link_routes):
+                    page.goto(base + source_route, wait_until="domcontentloaded")
+                    page.wait_for_timeout(150)
+                    anchors = page.locator("a").evaluate_all("els => els.map((a,index) => ({index,href:a.href, raw:a.getAttribute('href'), text:(a.innerText||a.getAttribute('aria-label')||'').trim(), target:a.target, rel:a.rel, visible:!!(a.offsetWidth||a.offsetHeight||a.getClientRects().length)}))")
+                    for anchor in anchors:
+                        anchor["visible"] = page.locator("a").nth(anchor["index"]).is_visible()
+                        if not anchor["raw"]:
+                            if anchor["visible"]:
+                                errors.append(f"Visible link without href at {source_route}: {anchor['text'][:90]}")
+                            continue
+                        scanned_links.append({**anchor, "source": source_route})
+                same_origin = []
+                external_links = []
+                fragments = []
+                checked_targets = set()
+                for item in scanned_links:
+                    raw = item["raw"].strip()
+                    if raw.startswith(("mailto:", "tel:", "javascript:")):
+                        continue
+                    parsed = page.evaluate("u => {const x=new URL(u,location.href);return {origin:x.origin,here:location.origin,path:x.pathname+ x.search+ x.hash,hash:x.hash}}", item["href"])
+                    if parsed["origin"] != base:
+                        if parsed["origin"] not in ("null", ""):
+                            external_links.append(item)
+                            assert parsed["path"].split("#", 1)[0], item
+                            if item["target"] == "_blank":
+                                assert "noopener" in item["rel"].lower() or "noreferrer" in item["rel"].lower(), item
+                        continue
+                    if parsed["hash"]:
+                        fragments.append((item, parsed))
+                    # Link targets are also requested directly so server-side
+                    # redirects, auth gates, and missing routes are included.
+                    if parsed["path"] not in checked_targets:
+                        response = page.request.get(base + parsed["path"], timeout=10000)
+                        assert response.status < 400, {"source": item["source"], "text": item["text"], "href": parsed["path"], "status": response.status}
+                        checked_targets.add(parsed["path"])
+                    same_origin.append((item, parsed))
+                # Open each distinct same-origin destination in the authenticated
+                # browser. This exercises the actual rendered page route for every
+                # distinct anchor target while the existing journey UAT exercises
+                # in-page click handlers and modal actions.
+                opened_destinations = set()
+                download_prefixes = ("/export/", "/asset/", "/media/", "/purchase-media/", "/static/")
+                for item, parsed in same_origin:
+                    dest = parsed["path"]
+                    if dest in opened_destinations or dest.startswith(download_prefixes) or parsed["hash"]:
+                        continue
+                    opened_destinations.add(dest)
+                    response = page.goto(base + dest, wait_until="domcontentloaded")
+                    assert response and response.status < 400, {"source": item["source"], "text": item["text"], "expected": dest, "status": response.status if response else None}
+                    assert page.url.removeprefix(base).split("#", 1)[0] == dest.split("#", 1)[0], {"source": item["source"], "text": item["text"], "expected": dest, "actual": page.url.removeprefix(base)}
+                # In-page anchors need actual targets, including anchors on detail
+                # pages reached through direct links.
+                checked_fragments = set()
+                for item, parsed in fragments:
+                    fragment_id = parsed["hash"][1:]
+                    key = (parsed["path"].split("#", 1)[0], fragment_id)
+                    if key in checked_fragments or not fragment_id:
+                        continue
+                    checked_fragments.add(key)
+                    page.goto(base + parsed["path"], wait_until="domcontentloaded")
+                    target_exists = page.evaluate("id => !!document.getElementById(decodeURIComponent(id))", fragment_id)
+                    assert target_exists, {"source": item["source"], "text": item["text"], "fragment": parsed["path"]}
+                assert scanned_links, "No links were found during the route audit"
+                results.append(f"site link audit: checked {len(scanned_links)} rendered links across {len(set(link_routes))} routes; {len(checked_targets)} distinct internal destinations returned successfully, {len(opened_destinations)} opened in the browser, {len(checked_fragments)} fragments resolved, {len(external_links)} external links validated")
                 browser.close()
         finally:
             server.terminate()
