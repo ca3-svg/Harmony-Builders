@@ -552,7 +552,7 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 .overview-active .home-support-links{margin-top:0}
 .model-build-actions{margin:16px 0;display:grid;gap:12px}
 .model-project-links{display:flex;flex-wrap:wrap;gap:10px}
-.cost-entry-form{display:grid;grid-template-columns:minmax(160px,2fr) minmax(100px,1fr) minmax(120px,1fr) minmax(100px,1fr) auto;gap:8px;align-items:center;margin-top:14px}
+.cost-entry-form>label{display:grid;gap:4px;color:#47584e;font-size:.82rem;font-weight:650}.cost-entry-form{display:grid;grid-template-columns:minmax(160px,2fr) minmax(100px,1fr) minmax(120px,1fr) minmax(100px,1fr) auto;gap:8px;align-items:center;margin-top:14px}
 .home-support-links{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;margin:-12px 0 20px;color:var(--muted,#5e6b63);font-size:.9rem}
 .home-support-links a{color:var(--evergreen,#164735);text-underline-offset:3px}
 .workspace-heading{max-width:960px;margin:12px auto 24px}
@@ -741,7 +741,7 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 .property-card-fact{display:inline-flex;align-items:center;gap:6px}.property-card-fact .property-line-icon{width:17px;height:17px;color:#315843}
 .property-card-badges{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .property-state-badge,.property-stage-badge,.property-mls-badge{display:inline-flex;align-items:center;min-height:27px;padding:4px 9px;border-radius:999px;background:#e8efe1;color:#234d39;font-size:.75rem;font-weight:700;text-transform:capitalize}
-.property-state-badge.status-pending{background:#fff3d7;color:#704b08}.property-state-badge.status-sold{background:#eeeae6;color:#514c45}.property-state-badge.status-withdrawn,.property-state-badge.status-expired{background:#f2e8e3;color:#704436}.property-state-badge.status-unknown{background:#eff0ed;color:#58625b}
+.property-state-badge.status-pending{background:#fff3d7;color:#704b08}.property-state-badge.status-sold{background:#eeeae6;color:#514c45}.property-state-badge.status-delisted,.property-state-badge.status-withdrawn,.property-state-badge.status-expired{background:#f2e8e3;color:#704436}.property-state-badge.status-unknown{background:#eff0ed;color:#58625b}
 .property-stage-badge{background:#f4eddb;color:#664d13}.property-mls-badge{background:#f3f0e7;color:#47534a;font-weight:600}
 .property-card-favorite{position:absolute;top:12px;right:12px;z-index:1;display:grid;place-items:center;width:42px;height:42px;padding:8px;border:1px solid #d9d6ca;border-radius:12px;background:rgba(255,253,247,.96);color:#173b29;box-shadow:0 2px 8px #13271d24}
 .property-card-favorite .property-line-icon{width:21px;height:21px}.property-card-favorite.is-favorite{color:#845c0b;background:#fff6df;border-color:#d1a744}
@@ -900,3 +900,5 @@ header.properties-page-heading::after{display:none}
   .property-map-canvas .lot-map-background-status{grid-column:1;grid-row:4;max-width:none;white-space:normal;text-align:left}
   .property-map-canvas .lot-map-legend{grid-column:1;grid-row:5}
 }
+
+.property-map-status-legend .status-delisted{background:#7a5c87}

@@ -31,6 +31,38 @@ def num(v):
     return v if type(v) in (int,float) and 0 <= v < 1e10 else None
 def first(*values):
     return next((x for x in values if x is not None and x!=""), None)
+def listing_status_info(status, mls_number, archive, observations):
+    """Return a display status and only a well-supported effective date."""
+    status = str(status or "unknown").lower()
+    display_status = "delisted" if status in ("withdrawn", "expired") else status
+    terminal = display_status in ("sold", "delisted")
+    if not terminal:
+        return {"status": display_status, "effective_date": None, "date_source": None}
+    for observation in observations or []:
+        try: payload = json.loads(observation.get("payload_json") or "{}")
+        except (ValueError, TypeError): payload = {}
+        effective_date = payload.get("effective_date") if isinstance(payload, dict) else None
+        observed_status = str(observation.get("market_status") or "").lower()
+        if display_status == ("delisted" if observed_status in ("withdrawn", "expired") else observed_status) and valid_iso_date(effective_date):
+            return {"status": display_status, "effective_date": effective_date, "date_source": "Recorded by a signed-in user"}
+    current_mls = normalize_mls(str(mls_number or ""))
+    if not current_mls:
+        return {"status": display_status, "effective_date": None, "date_source": None}
+    capture = (archive or {}).get("capture") or {}
+    raw_archive_status = str((archive or {}).get("raw_status") or capture.get("raw_status") or "").strip().lower()
+    allowed_events = {"sold"} if display_status == "sold" else {raw_archive_status} if raw_archive_status in {"terminated", "expired", "inactive", "withdrawn", "delisted"} else set()
+    for event in capture.get("events") or []:
+        if not isinstance(event, dict) or normalize_mls(str(event.get("mls_number") or "")) != current_mls:
+            continue
+        event_status = str(event.get("raw_event") or "").strip().lower()
+        if event_status in allowed_events and valid_iso_date(event.get("end_date")):
+            return {"status": display_status, "effective_date": event["end_date"], "date_source": "HouseSigma listing history"}
+    return {"status": display_status, "effective_date": None, "date_source": None}
+
+def valid_iso_date(value):
+    if not isinstance(value, str): return False
+    try: return datetime.strptime(value, "%Y-%m-%d").date().isoformat() == value
+    except ValueError: return False
 def parse_seed():
     from seed import catalogue
     return catalogue()
@@ -889,6 +921,7 @@ def create_app(config=None):
             item["asking_price_per_sqft_cad"]=(capture.get("calculations") or {}).get("asking_price_per_sqft_cad")
             item["history_source_url"]=(item["housesigma_archive"].get("provenance") or {}).get("source_url","")
             item["observations"]=[dict(o) for o in c.execute("SELECT observed_at,market_status,price_cents,source_url,event_kind,payload_json FROM listing_observations WHERE campaign_id=? ORDER BY observed_at DESC",(item["id"],))]
+            item["status_info"]=listing_status_info(item.get("market_status"),item.get("mls_number"),item["housesigma_archive"],item["observations"])
             result["listings"].append(item)
         result["contacts"]=contacts_payload(c,"home_property",property_id)
         result["comments"]=list_comment_payloads(c,"home_property",property_id)
@@ -1205,6 +1238,9 @@ def create_app(config=None):
                 if not isinstance(snapshot,dict):snapshot={}
                 imported=snapshot.get("exa_import") if isinstance(snapshot.get("exa_import"),dict) else {}
                 fields={**(imported.get("fields") or {}),**(snapshot.get("manual_overrides") or {})}
+                archive=snapshot.get("housesigma_archive") if isinstance(snapshot.get("housesigma_archive"),dict) else {}
+                observations=[dict(x) for x in c.execute("SELECT observed_at,market_status,payload_json FROM listing_observations WHERE campaign_id=? ORDER BY observed_at DESC",(latest.get("id"),))] if latest.get("id") else []
+                latest["status_info"]=listing_status_info(latest.get("market_status"),latest.get("mls_number"),archive,observations)
                 area=fields.get("floor_area_sqft")
                 price=latest.get("asking_price_cents")
                 latest["display_fields"]=fields
@@ -1572,8 +1608,10 @@ def create_app(config=None):
         except sqlite3.IntegrityError:return jsonify(error="That MLS system and number is already saved"),409
     @app.put("/api/listings/<campaign_id>")
     def update_listing_campaign(campaign_id):
-        x=request.get_json(silent=True) or {};status=x.get("market_status");price_value=x.get("asking_price");url=x.get("listing_url");note=x.get("note","")
+        x=request.get_json(silent=True) or {};status=x.get("market_status");price_value=x.get("asking_price");url=x.get("listing_url");note=x.get("note","");effective_date=x.get("effective_date")
         if status not in ("unknown","listed","pending","sold","withdrawn","expired") or not isinstance(note,str) or len(note)>500:return jsonify(error="Choose a valid market status and note"),400
+        if effective_date not in (None,"") and (status not in ("sold","withdrawn","expired") or not valid_iso_date(effective_date)):
+            return jsonify(error="Enter a valid effective date for a sold or delisted listing"),400
         try:price=configurator.amount(price_value)
         except ValueError as exc:return jsonify(error=str(exc)),400
         if url is not None:
@@ -1588,13 +1626,15 @@ def create_app(config=None):
             try:snapshot=json.loads(old["source_snapshot_json"] or "{}")
             except (ValueError,TypeError):snapshot={}
             if not isinstance(snapshot,dict):snapshot={}
+            prior_observations=[dict(o) for o in c.execute("SELECT market_status,payload_json FROM listing_observations WHERE campaign_id=? ORDER BY observed_at DESC",(campaign_id,))]
+            prior_status_info=listing_status_info(old["market_status"],old["mls_number"],snapshot.get("housesigma_archive") or {},prior_observations)
             snapshot["asking_price_cents"]=price
             snapshot["listing_url"]=next_url
-            snapshot["last_manual_update"]={"updated_at":stamp,"updated_by_name":actor,"note":note.strip()}
-            material=(status!=old["market_status"] or price!=old["asking_price_cents"] or next_url!=old["listing_url"])
+            snapshot["last_manual_update"]={"updated_at":stamp,"updated_by_name":actor,"note":note.strip(),"effective_date":effective_date or None}
+            material=(status!=old["market_status"] or price!=old["asking_price_cents"] or next_url!=old["listing_url"] or (effective_date is not None and effective_date!=prior_status_info.get("effective_date")))
             c.execute("UPDATE listing_campaigns SET market_status=?,asking_price_cents=?,listing_url=?,last_seen_at=?,source_snapshot_json=?,updated_by_name=?,updated_at=? WHERE id=?",(status,price,next_url,stamp,dump(snapshot),actor,stamp,campaign_id))
             if material:
-                digest=hashlib.sha256(dump(snapshot).encode()).hexdigest();payload={"previous_status":old["market_status"],"previous_price_cents":old["asking_price_cents"],"market_status":status,"asking_price_cents":price,"listing_url":next_url,"note":note.strip()}
+                digest=hashlib.sha256(dump(snapshot).encode()).hexdigest();payload={"previous_status":old["market_status"],"previous_price_cents":old["asking_price_cents"],"market_status":status,"asking_price_cents":price,"listing_url":next_url,"note":note.strip(),"effective_date":effective_date or None}
                 c.execute("INSERT OR IGNORE INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,price_cents,payload_json,content_hash,event_kind) VALUES(?,?,?,?,?,?,?,?, 'manual_update')",(secrets.token_urlsafe(15),campaign_id,stamp,next_url,status,price,dump(payload),digest))
                 event_id=secrets.token_urlsafe(15);event_kind="listing_changed"
                 c.execute("INSERT OR IGNORE INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,?,?,?)",(event_id,campaign_id,"manual-update:"+campaign_id+":"+digest,event_kind,stamp,dump(payload)))
