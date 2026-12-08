@@ -242,11 +242,24 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.goto(base + "/homes-for-sale", wait_until="domcontentloaded")
                 root = page.locator("#properties-map-workspace")
                 root.wait_for(timeout=15000)
-                page.locator("#properties-map-view").click()
+                default_map = (page.locator("#properties-map-view").get_attribute("aria-pressed") == "true"
+                               and page.locator("#property-map-mode-panel").is_visible())
                 page.locator("#property-map [data-property-cluster]:visible,#property-map [data-property-marker]:visible").first.wait_for(timeout=20000)
                 page.wait_for_timeout(500)
-                page.locator("#property-map").scroll_into_view_if_needed()
+                page.evaluate("window.scrollTo(0, 0)")
                 page.screenshot(path=str(OUT / "properties-map-desktop.png"), full_page=False)
+                toolbar_box = page.locator(".properties-toolbar").bounding_box()
+                map_box = page.locator("#property-map .lot-map-layout").bounding_box()
+                map_view_box = page.locator("#property-map .lot-map-viewport").bounding_box()
+                map_detail_box = page.locator("#property-map .lot-map-detail").bounding_box()
+                layout_ok = bool(toolbar_box and map_box and map_view_box and map_detail_box
+                                 and not page.locator(".property-map-records").evaluate("e => e.open")
+                                 and map_view_box["width"] > map_box["width"] * 0.58
+                                 and map_detail_box["width"] < map_box["width"] * 0.4)
+                record("properties_map_is_default", default_map, "Map mode is selected on entry; List remains one tap away")
+                record("map_first_mockup_layout", layout_ok, json.dumps({"toolbar": toolbar_box, "map": map_box,
+                       "map_canvas": map_view_box, "inspector": map_detail_box,
+                       "property_browse_collapsed": not page.locator(".property-map-records").evaluate("e => e.open")}))
                 map_markers = page.locator("#property-map [data-property-marker]")
                 metrics["located_markers"] = page.locator('#property-map [data-property-marker][data-property-id]').count()
                 metrics["unlocated_rows"] = page.locator("#unlocated-properties [data-property-id]").count()
@@ -271,7 +284,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 lot_fill=lot_path.get_attribute("fill")
                 market_fill=primary_marker.locator("circle").nth(1).get_attribute("fill")
                 primary_glyph=primary_marker.locator("path").get_attribute("d");secondary_glyph=secondary_marker.locator("path").get_attribute("d")
-                marker_semantics=(primary_marker.get_attribute("data-property-type")!=secondary_marker.get_attribute("data-property-type") and primary_glyph!=secondary_glyph and primary_marker.get_attribute("data-market-status")!=secondary_marker.get_attribute("data-market-status") and lot_fill!=market_fill and "Lot fill" in page.locator(".property-map-status-legend").inner_text())
+                marker_semantics=(primary_marker.get_attribute("data-property-type")!=secondary_marker.get_attribute("data-property-type") and primary_glyph!=secondary_glyph and primary_marker.get_attribute("data-market-status")!=secondary_marker.get_attribute("data-market-status") and lot_fill!=market_fill and "Lot color: availability" in page.locator(".property-map-status-legend").inner_text())
                 record("lot_property_type_and_market_status_have_separate_encodings",marker_semantics,json.dumps({"lot_fill":lot_fill,"property_listing_fill":market_fill,"primary_type":primary_marker.get_attribute("data-property-type"),"secondary_type":secondary_marker.get_attribute("data-property-type"),"different_type_glyphs":primary_glyph!=secondary_glyph}))
 
                 initial_visible=page.locator('#property-map [data-property-marker]').evaluate_all("els=>els.filter(e=>getComputedStyle(e).display!=='none').map(e=>e.dataset.propertyId)")
@@ -306,7 +319,15 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                             if property_id in (candidate.get_attribute("data-property-ids") or "").split(","):
                                 matching=candidate;break
                         if matching is None:break
-                        matching.click()
+                        matching.scroll_into_view_if_needed()
+                        hit_test = page.evaluate("""cluster => {const r=cluster.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+                          return {inside:hit===cluster||cluster.contains(hit),cluster:{left:r.left,top:r.top,right:r.right,bottom:r.bottom},
+                            inspector:(()=>{const b=document.querySelector('#property-map-inspector').getBoundingClientRect();return {left:b.left,top:b.top,right:b.right,bottom:b.bottom}})(),
+                            hit:hit?.id||hit?.getAttribute('data-property-cluster')||hit?.tagName};}""", matching.element_handle())
+                        record("cluster_marker_hit_test", bool(hit_test.get("inside")),
+                               json.dumps(hit_test))
+                        page.screenshot(path=str(OUT / "properties-map-cluster-hit-test.png"), full_page=False)
+                        matching.click(force=True)
                         chooser=page.locator('#property-map-inspector [data-cluster-members]')
                         if chooser.count():
                             chooser.locator(f'[data-property-id="{property_id}"]').click();return "cluster-chooser"
@@ -332,6 +353,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
 
                 second = fixtures[1]
                 page.locator("#properties-list-view").click()
+                page.locator(".property-map-records").evaluate("e => e.open = true")
                 list_rows = page.locator("[data-property-list-item]")
                 row_ids = page.locator("#property-map-selection-list [data-property-list-item]").evaluate_all("els => els.map(e => e.dataset.propertyId)")
                 unlocated_ids=page.locator("#unlocated-properties [data-property-id]").evaluate_all("els => els.map(e => e.dataset.propertyId)")
@@ -378,6 +400,8 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.locator("#properties-map-workspace").wait_for()
                 page.locator("#properties-map-view").click()
                 page.locator("#property-map [data-property-cluster]:visible,#property-map [data-property-marker]:visible").first.wait_for(timeout=20000)
+                default_sheet_collapsed=not page.locator("#property-map-inspector").evaluate("e=>e.classList.contains('is-expanded')")
+                record("mobile_default_inspector_collapsed",default_sheet_collapsed,"Selected property is available but the initial map sheet does not cover markers.")
                 page.locator("#property-map").scroll_into_view_if_needed()
                 # Keep the sticky List/Map switch above the map toolbar in
                 # the captured mobile viewport instead of scrolling controls
@@ -386,25 +410,33 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 switch_box=page.locator("#properties-map-workspace").bounding_box();tools_box=page.locator("#property-map-canvas .lot-map-tools").bounding_box()
                 switch_tools_clear=bool(switch_box and tools_box and tools_box["y"]>=switch_box["y"]+switch_box["height"]-1)
                 record("mobile_view_switch_does_not_cover_map_controls",switch_tools_clear,json.dumps({"switch":switch_box,"map_tools":tools_box}))
+                page.evaluate("window.scrollTo(0, 0)")
+                page.wait_for_timeout(150)
                 page.screenshot(path=str(OUT / "properties-map-mobile-390.png"), full_page=False)
                 mobile_symbol_scale=map_symbol_scale("map-property-1")
                 record("map_symbols_remain_readable_after_mobile_resize",abs(mobile_symbol_scale-1)<.02,f"390px screen-space symbol scale={mobile_symbol_scale:.3f}; expected 1 CSS px per SVG unit")
                 activate_map_property(first["id"])
                 mobile_sheet = page.locator("#property-map #property-map-mobile-sheet")
                 sheet_ok = mobile_sheet.is_visible() and page.locator("#properties-list-view").is_visible()
-                record("mobile_bottom_sheet_and_list_return", sheet_ok, "Mobile selection panel and List switch are visible")
+                record("mobile_bottom_sheet_and_list_return", sheet_ok, json.dumps({
+                    "sheet_visible": mobile_sheet.is_visible(),
+                    "list_switch_visible": page.locator("#properties-list-view").is_visible(),
+                    "sheet_class": mobile_sheet.get_attribute("class") if mobile_sheet.count() else None,
+                }))
                 dimensions = page.evaluate("({viewport:innerWidth, page:document.documentElement.scrollWidth, body:document.body.scrollWidth})")
                 no_overflow = dimensions["page"] <= dimensions["viewport"] and dimensions["body"] <= dimensions["viewport"]
                 record("mobile_layout_has_no_horizontal_overflow", no_overflow, json.dumps(dimensions))
                 page.set_viewport_size({"width":195,"height":422})
-                zoom_dimensions=page.evaluate("({viewport:innerWidth,page:document.documentElement.scrollWidth,body:document.body.scrollWidth})")
+                zoom_dimensions=page.evaluate("""() => ({viewport:innerWidth,page:document.documentElement.scrollWidth,body:document.body.scrollWidth,
+                  offenders:[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left < -1)})
+                    .slice(0,12).map(e=>{const r=e.getBoundingClientRect();return {node:e.tagName,id:e.id,classes:String(e.className?.baseVal||e.className||'').slice(0,80),left:r.left,right:r.right,width:r.width}})})""")
                 zoom_ok=zoom_dimensions["page"]<=zoom_dimensions["viewport"] and zoom_dimensions["body"]<=zoom_dimensions["viewport"]
                 record("200_percent_zoom_no_horizontal_overflow",zoom_ok,json.dumps(zoom_dimensions))
                 page.set_viewport_size({"width":390,"height":844})
 
                 page.emulate_media(reduced_motion="reduce")
                 marker=page.locator(f'#property-map [data-property-marker][data-property-id="{second["id"]}"]')
-                if marker.evaluate("e=>getComputedStyle(e).display!=='none'"):
+                if marker.count() and marker.evaluate("e=>getComputedStyle(e).display!=='none'"):
                     marker.focus();focus_visible=page.evaluate("el=>parseFloat(el.querySelector('circle:first-child').getAttribute('stroke-width'))>=4",marker.element_handle());page.keyboard.press("Enter")
                 else:
                     focus_visible=False
@@ -432,6 +464,21 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 browser.close()
         except Exception as exc:
             errors.append(f"UAT execution error: {type(exc).__name__}: {exc}")
+            try:
+                debug = page.evaluate("""() => {
+                  const rect = selector => { const e=document.querySelector(selector); if(!e)return null;
+                    const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}; };
+                  const cluster=document.querySelector('#property-map [data-property-cluster]');
+                  const r=cluster?.getBoundingClientRect();
+                  return {viewport:{width:innerWidth,height:innerHeight,scrollY},map:rect('#property-map .lot-map-layout'),
+                    canvas:rect('#property-map .lot-map-viewport'),inspector:rect('#property-map-inspector'),
+                    cluster:r&&{left:r.left,top:r.top,right:r.right,bottom:r.bottom},
+                    elementAtCluster:r&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML?.slice(0,250)};
+                }""")
+                errors.append("Failure layout evidence: " + json.dumps(debug, ensure_ascii=False))
+                page.screenshot(path=str(OUT / "properties-map-failure.png"), full_page=False)
+            except Exception:
+                pass
             try:
                 browser.close()
             except Exception:

@@ -78,6 +78,13 @@
         const matches=byId.length===1?byId:propertyFeatures.get(norm(property.address_line||""))||[];
         if(matches.length===1&&location.state!=="ambiguous"&&location.state!=="unresolved")addPropertyMarker(property,matches[0]);
       }
+      if(isPropertyMap&&markerRecords.length){
+        const requestedId=new URLSearchParams(location.search).get("property");
+        const first=requestedId?markerRecords.find(item=>String(item.property.id)===requestedId)||markerRecords[0]:markerRecords[0];
+        first.group.setAttribute("aria-pressed","true");
+        choose(first.feature,{propertyId:first.property.id,preserveExtent:true,collapseOnMobile:true});
+        window.dispatchEvent(new CustomEvent("property-map-selected",{detail:{propertyId:first.property.id}}));
+      }
       const clusterMemberPanel=(items,feature)=>{
         aside.replaceChildren(sheetToggle);aside.classList.add("is-expanded");sheetToggle.setAttribute("aria-expanded","true");
         const heading=document.createElement("h3");heading.textContent=`${items.length} properties at this location`;aside.append(heading);
@@ -108,13 +115,14 @@
       populate(status,Object.keys(colors));
       for(const [label,color] of Object.entries(colors)){const item=document.createElement("span");item.innerHTML=`<i style="background:${color}"></i>${label}`;legend.append(item)}
       function apply(){filtered=features.filter(f=>(!status.value||f.properties.status===status.value)&&(!phase.value||String(f.properties.phase)===phase.value)&&(!type.value||String(f.properties.lottype)===type.value)&&(!search.value||norm(f.properties.address).includes(norm(search.value))||String(f.id)===search.value.trim()));const visibleIds=new Set(filtered.map(f=>String(f.id)));svg.querySelectorAll("path").forEach(path=>{path.parentElement.style.display=visibleIds.has(path.dataset.lotId)?"":"none"});count.dataset.resultCount=String(filtered.length);count.textContent=`${filtered.length.toLocaleString()} of ${features.length.toLocaleString()} lots`}
-      function choose(f,{initial=false,propertyId=""}={}){
+      function choose(f,{initial=false,propertyId="",preserveExtent=false,collapseOnMobile=false}={}){
         const hadSelection=Boolean(selected);selected=String(f.id);root.dataset.selectedLot=selected;root.dataset.matchState="matched";
         svg.querySelectorAll("path").forEach(path=>path.classList.toggle("selected",path.dataset.lotId===selected));
         const target=svg.querySelector(`path[data-lot-id="${CSS.escape(selected)}"]`);
-        if(target){svg.append(target.parentElement);if(isPropertyMap){svg.append(propertyMarkerLayer);svg.append(propertyClusterLayer)}centerOnTarget(target,{autoZoom:initial||!hadSelection,animate:!initial})}
+        if(target){svg.append(target.parentElement);if(isPropertyMap){svg.append(propertyMarkerLayer);svg.append(propertyClusterLayer)}if(!preserveExtent)centerOnTarget(target,{autoZoom:initial||!hadSelection,animate:!initial})}
         const q=f.properties,addressValue=q.address||q.lotaddress||q.searchdesc||"Address unavailable";
-        aside.replaceChildren(sheetToggle);aside.classList.add("is-expanded");sheetToggle.setAttribute("aria-expanded","true");
+        const expandInspector=!(collapseOnMobile&&window.matchMedia("(max-width: 700px)").matches);
+        aside.replaceChildren(sheetToggle);aside.classList.toggle("is-expanded",expandInspector);sheetToggle.setAttribute("aria-expanded",String(expandInspector));
         const matches=window.__munzilProperties?.filter(item=>norm(item.address_line)===norm(addressValue))||[];
         const property=propertyId?(window.__munzilProperties||[]).find(item=>item.id===propertyId):(matches.length===1?matches[0]:null),campaign=property?.listings?.[0]||{};
         const heading=document.createElement("h3");heading.textContent=property?property.address_line:addressValue;aside.append(heading);

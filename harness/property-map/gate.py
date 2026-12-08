@@ -19,6 +19,9 @@ EVIDENCE = ROOT / ".harness" / "property-map" / "evidence.json"
 REVIEW = ROOT / ".harness" / "property-map" / "review.json"
 UAT = ROOT / ".harness" / "property-map" / "uat-report.json"
 REQUIRED_UAT = {
+    "properties_map_is_default",
+    "map_first_mockup_layout",
+    "mobile_default_inspector_collapsed",
     "workspace_initial_state",
     "located_and_unlocated_coverage",
     "one_marker_per_property_identity",

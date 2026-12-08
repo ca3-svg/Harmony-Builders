@@ -186,6 +186,9 @@
       ],
       "acceptance": [
         "Properties opens a map/list workspace while retaining the list view and direct property detail URLs.",
+        "The Map view is selected by default and the List view remains directly reachable from the same compact control row.",
+        "The page follows a map-first visual hierarchy: compact heading and controls, a wide map with a selected-property inspector, and expandable secondary property browsing.",
+        "On mobile the default selected-property summary starts collapsed so it never covers map markers; a user selection can expand it.",
         "Each located property appears once as a marker; each unresolved property appears in the Unlocated properties list.",
         "Marker selection and list selection remain synchronized by stable property ID.",
         "Selected-property panel shows address, photo when available, listing status, family review stage, price/price per sq ft when calculable, MLS/source link, and Open property action.",
@@ -195,6 +198,7 @@
         "Property symbols remain legible at map zoom extremes and do not overlap; dense points cluster and all cluster members remain individually selectable."
       ],
       "tests": [
+        "The Properties route opens in Map mode; the desktop map is the primary workspace, the inspector remains secondary, and the duplicate browse list is collapsed.",
         "Located/unlocated coverage reconciles to the property API result set with no hidden records.",
         "Selecting each marker opens the correct property and selecting its list item highlights the same marker.",
         "A property with multiple listing campaigns yields one marker and displays the latest status plus listing history.",

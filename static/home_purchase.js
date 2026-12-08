@@ -149,7 +149,7 @@
     if (!list) return;
     list.replaceChildren(node("p", "Loading saved properties…", "muted"));
     const params = new URLSearchParams();
-    const q = $("home-property-search")?.value.trim();
+    const q = (document.body.dataset.initialView==="homes-for-sale"?($("global-search")?.value||""):"").trim();
     if (q) params.set("q", q);
     try {
       const {properties} = await api(`/api/home-properties?${params}`);
@@ -438,6 +438,7 @@
     window.refreshPropertyMapList=()=>renderHomes();
     const listMode=$("properties-list-view"),mapMode=$("properties-map-view"),listPanel=$("property-list-mode-panel"),mapPanel=$("property-map-mode-panel");
     function setPropertyMode(mode){const map=mode==="map";listPanel.hidden=map;mapPanel.hidden=!map;listMode.setAttribute("aria-pressed",String(!map));mapMode.setAttribute("aria-pressed",String(map));listMode.classList.toggle("is-active",!map);mapMode.classList.toggle("is-active",map);if(map){const canvas=$("property-map-canvas");if(!canvas.dataset.mapLoaded||canvas.dataset.mapLoaded==="false")window.MunzilLotMap?.mount(canvas,window.munzilSelectedPropertyAddress||"")}}
+    window.setPropertyViewMode=setPropertyMode;
     window.applyPropertyMapFilters=function(){const status=$("property-market-status-filter")?.value||"",stage=$("property-review-stage-filter")?.value||"";let count=0;document.querySelectorAll("#property-map-selection-list [data-property-id]").forEach(item=>{const shown=(!status||item.dataset.marketStatus===status)&&(!stage||item.dataset.reviewStage===stage);item.hidden=!shown;if(shown)count++});document.querySelectorAll("[data-property-marker]").forEach(marker=>{const item=document.querySelector(`#property-map-selection-list [data-property-list-item][data-property-id="${CSS.escape(marker.dataset.propertyId)}"]`);marker.dataset.filtered=String(Boolean(item?.hidden))});document.querySelectorAll("#home-property-list [data-property-list-item]").forEach(item=>{item.hidden=Boolean((status&&item.dataset.marketStatus!==status)||(stage&&item.dataset.reviewStage!==stage))});const countNode=$("property-map-result-count");if(countNode)countNode.textContent=`${count} properties shown`;window.dispatchEvent(new CustomEvent("property-map-filter-changed"))}
     $("property-market-status-filter")?.addEventListener("change",applyPropertyMapFilters);$("property-review-stage-filter")?.addEventListener("change",applyPropertyMapFilters);$("property-map-reset-filters")?.addEventListener("click",()=>{$("property-market-status-filter").value="";$("property-review-stage-filter").value="";applyPropertyMapFilters()});
     window.addEventListener("property-map-ready",()=>renderHomes());
@@ -446,7 +447,6 @@
     const dialog=$("home-property-dialog"),form=$("home-property-form");
     $("add-home-property")?.addEventListener("click",()=>dialog?.showModal());
     $("close-home-dialog")?.addEventListener("click",()=>dialog?.close());
-    $("home-property-search")?.addEventListener("input",renderHomes);
     const watchForm=$("listing-watch-form");watchForm?.addEventListener("submit",async event=>{event.preventDefault();const status=$("listing-watch-status"),button=watchForm.querySelector("button");button.disabled=true;const values=Object.fromEntries(new FormData(watchForm).entries());try{await api("/api/listing-watch-rules",{method:"POST",body:JSON.stringify(values)});watchForm.reset();status.textContent="Alert saved. It checks listings you add here; no outside service is monitored.";renderListingAlerts()}catch(error){status.textContent=error.message}finally{button.disabled=false}});
     renderListingAlerts();
     form?.addEventListener("submit",async event=>{
@@ -592,12 +592,16 @@
     const homeForm=$("home-search-form"),homeInput=$("home-search"),globalForm=document.querySelector(".workspace-search"),globalInput=$("global-search");
     homeForm?.addEventListener("submit",event=>{event.preventDefault();runGlobalSearch(homeInput.value,$("home-search-results"))});
     globalForm?.addEventListener("submit",event=>{event.preventDefault();runGlobalSearch(globalInput.value,$("global-search-results"))});
+    if(document.body.dataset.initialView==="homes-for-sale"){
+      const slot=document.querySelector(".properties-search-slot"),results=$("global-search-results");
+      if(slot&&globalForm){slot.append(globalForm);if(results)slot.append(results);if(globalInput){globalInput.placeholder="Address, city or MLS number";globalInput.setAttribute("aria-label","Search all Munzil research and filter saved properties");globalInput.addEventListener("input",renderHomes)}}
+    }
     const query=new URLSearchParams(location.search).get("q");
     if(query&&globalInput){globalInput.value=query;runGlobalSearch(query,$("global-search-results"));}
   }
 
   window.renderPurchaseView = (view,id) => {
-    if(view==="homes-for-sale")renderHomes();
+    if(view==="homes-for-sale"){renderHomes();window.setPropertyViewMode?.("map");}
     if(view==="home-property-detail")renderHomePropertyDetail(id);
     if(view==="build-new")renderBuildNew();
     if(view==="build-project-detail")renderBuildProjectDetail(id);

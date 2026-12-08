@@ -32,7 +32,9 @@ class PropertyMapGateTests(unittest.TestCase):
                                    for phase in plan["phases"]}}
             uat = {"plan_id": plan["plan_id"], "source_fingerprint": source_fingerprint(),
                    "reviewed_commit": "intentionally-stale-test-commit", "passed": True,
-                   "passed_scenarios": ["workspace_initial_state", "located_and_unlocated_coverage",
+                   "passed_scenarios": ["properties_map_is_default", "map_first_mockup_layout",
+                                         "mobile_default_inspector_collapsed",
+                                         "workspace_initial_state", "located_and_unlocated_coverage",
                                          "one_marker_per_property_identity", "marker_selection_and_detail_panel",
                                          "list_selection_and_marker_sync", "market_status_and_review_stage_filters",
                                          "list_view_preserves_all_properties", "mobile_bottom_sheet_and_list_return",
