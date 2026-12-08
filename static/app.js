@@ -207,12 +207,12 @@ function modelDescriptionData(m){
 }
 function appendModelDescription(parent,m,compact=false){
  const info=modelDescriptionData(m),box=el('section',undefined,'card-description'+(compact?' card-description-compact':''));
- box.append(el('p',info.summary,'card-description-summary'));
+ box.append(window.MunzilDescriptions?.render(info.summary,'card-description-summary')||el('p',info.summary,'card-description-summary'));
  if(info.status!=='published'){
   box.append(statusBadge('Description research in progress','unknown'));
   if(info.researchNote){const note=el('details',undefined,'card-description-research-note');note.append(el('summary','Why this is pending'),el('p',info.researchNote));box.append(note)}
  }
- if(info.highlights.length){const group=el('div',undefined,'card-description-highlights');group.setAttribute('aria-label','Model highlights');for(const item of info.highlights)group.append(el('span',item,'card-description-chip'));box.append(group)}
+ if(info.highlights.length){const group=el('ul',undefined,'card-description-list card-description-highlights');group.setAttribute('aria-label','Model highlights');for(const item of info.highlights)group.append(el('li',item));box.append(group)}
  if(info.sources.length){const sources=el('div',undefined,'card-description-sources');sources.append(el('span','Sources','muted'));for(const source of info.sources)sources.append(link(source.url,source.title||'Source'));box.append(sources)}
  parent.append(box);return box;
 }
@@ -221,6 +221,7 @@ function appendRecordDescription(parent,r){
  const details=r.details||{},parts=[];if(Number.isFinite(r.area))parts.push(Number(r.area).toLocaleString()+' sq ft');if(Number.isFinite(r.beds))parts.push(r.beds+' bedrooms');if(Number.isFinite(r.baths))parts.push(r.baths+' bathrooms');
  const summary=r.category==='Quote'?'Purchase quote for '+(r.model||'this home')+(parts.length?' · '+parts.join(' · '):'')+'.':r.category==='Listing'?'Published listing for '+(r.model||'this home')+(parts.length?' · '+parts.join(' · '):'')+'.':'Catalogue record for '+(r.model||'this home')+'.';
  const box=el('section',undefined,'card-description card-description-compact');box.append(el('p',summary,'card-description-summary'));
+ const description=details.description||details.summary;if(description)box.append(window.MunzilDescriptions?.render(description,'record-description')||el('p',description,'card-description-summary'));
  const features=Array.isArray(details.features)?details.features.filter(x=>typeof x==='string'&&x.trim()).slice(0,4):[];
  if(features.length){const list=el('ul',undefined,'card-description-list');for(const item of features)list.append(el('li',item));box.append(el('strong',r.category==='Quote'?'Quote details':'Published features','card-description-label'),list)}
  const src=(r.source_ids||[]).map(id=>data.sources.find(s=>s.source_id===id)).find(s=>s?.url);if(src){const sources=el('div',undefined,'card-description-sources');sources.append(el('span','Source','muted'),link(src.url,src.title||'Original source'));box.append(sources)}
@@ -229,7 +230,23 @@ function appendRecordDescription(parent,r){
 }
 function entityHeader(kicker,title,lead,actions=[]){const wrap=el("div",undefined,"entity-hero"),copy=el("div");add(copy,el("p",kicker,"entity-kicker"),el("h2",title),el("p",lead,"section-lead"));const actionBox=el("div",undefined,"entity-actions");for(const a of actions)actionBox.append(a);add(wrap,copy,actionBox);return wrap}
 function relationLink(href,title,meta){const a=el("a",undefined,"relationship-item");a.href=href;const copy=el("div");add(copy,el("strong",title),el("small",meta));a.append(copy,el("span","View →","muted"));return a}
-function renderBuilders(){const p=$("builder-list");if(!p)return;p.replaceChildren();for(const b of data.builders){const rs=data.rows.filter(r=>r.builder_id===b.builder_id),models=new Set(rs.map(r=>r.model_id).filter(Boolean)),quotes=rs.filter(r=>r.category==="Quote").length,listings=rs.filter(r=>r.category==="Listing").length;const c=el("article",undefined,"property-card builder-card");add(c,el("h3",b.builder),el("p",val(b.stage),"muted"),statusBadge(models.size+" models","confirmed"),el("p",b.description||`${models.size} home plans are linked to this builder in the local catalogue.`,"card-description-summary"),el("p",`${models.size} home plans · ${quotes} quote records · ${listings} address listings in this catalogue.`,"muted"));const sources=el("div",undefined,"card-description-sources"),seen=new Set();for(const id of b.description_source_ids||b.source_ids||[]){const source=data.sources.find(item=>item.source_id===id);if(!source?.url||seen.has(source.url))continue;seen.add(source.url);sources.append(link(source.url,source.title||"Source"))}const u=b.community_page||b.web_roster?.community_page;if(u&&!seen.has(u))sources.append(link(u,"Builder website"));if(sources.childElementCount)c.append(sources);for(const contact of b.contacts||[])c.append(el("p",val(contact),"muted"));const view=el("a","Open builder","btn btn-primary");view.href="/builders/"+encodeURIComponent(b.builder_id);c.append(view);const docs=el("details");docs.append(el("summary","Builder specifications and documents"));documentPanel(docs,docsFor("builder",b.builder_id),"builder",b.builder_id);c.append(docs);p.append(c)}}
+function renderBuilders(){
+ const p=$("builder-list");if(!p)return;p.replaceChildren();
+ for(const b of data.builders){
+  const rs=data.rows.filter(r=>r.builder_id===b.builder_id),models=new Set(rs.map(r=>r.model_id).filter(Boolean)),quotes=rs.filter(r=>r.category==="Quote").length,listings=rs.filter(r=>r.category==="Listing").length;
+  const c=el("article",undefined,"property-card builder-card");
+  add(c,el("h3",b.builder),el("p",val(b.stage),"muted"),statusBadge(models.size+" models","confirmed"));
+  const description=b.description||`${models.size} home plans are linked to this builder in the local catalogue.`;
+  c.append(window.MunzilDescriptions?.render(description,"card-description-summary builder-description")||el("p",description,"card-description-summary"));
+  c.append(el("p",`${models.size} home plans · ${quotes} quote records · ${listings} address listings in this catalogue.`,"muted"));
+  const sources=el("div",undefined,"card-description-sources"),seen=new Set();
+  for(const id of b.description_source_ids||b.source_ids||[]){const source=data.sources.find(item=>item.source_id===id);if(!source?.url||seen.has(source.url))continue;seen.add(source.url);sources.append(link(source.url,source.title||"Source"))}
+  const u=b.community_page||b.web_roster?.community_page;if(u&&!seen.has(u))sources.append(link(u,"Builder website"));if(sources.childElementCount)c.append(sources);
+  for(const contact of b.contacts||[])c.append(el("p",val(contact),"muted"));
+  const view=el("a","Open builder","btn btn-primary");view.href="/builders/"+encodeURIComponent(b.builder_id);c.append(view);
+  const docs=el("details");docs.append(el("summary","Builder specifications and documents"));documentPanel(docs,docsFor("builder",b.builder_id),"builder",b.builder_id);c.append(docs);p.append(c);
+ }
+}
 function preferenceEditor(modelId){const box=el("section",undefined,"panel preference-editor"),reviewer=el("select",undefined,"form-select"),favorite=el("input"),priority=el("select",undefined,"form-select"),comment=el("textarea",undefined,"form-control"),status=el("span",undefined,"muted");for(const name of reviewers)reviewer.append(option(name,name));for(let i=0;i<=5;i++)priority.append(option(String(i),i?i+" / 5 priority":"No priority"));favorite.type="checkbox";comment.rows=3;comment.maxLength=5000;comment.placeholder="What makes this model worth discussing?";const favLabel=el("label",undefined,"check-label");favLabel.append(favorite,document.createTextNode(" Add to Munzil favorites"));const save=button("Save preference",async()=>{save.disabled=true;status.textContent="Saving…";try{const payload={model_id:modelId,reviewer:reviewer.value,favourite:favorite.checked,priority:Number(priority.value),comment:comment.value};const out=await api("/api/model-preferences",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});data.model_preferences=(data.model_preferences||[]).filter(p=>!(p.model_id===modelId&&p.reviewer===payload.reviewer)).concat(out.preferences);status.textContent="Saved";renderFavorites()}catch(e){status.textContent=e.message}finally{save.disabled=false}});function load(){const p=modelPrefs(modelId).find(x=>x.reviewer===reviewer.value)||{};favorite.checked=Boolean(p.favourite);priority.value=String(p.priority||0);comment.value=p.comment||""}reviewer.onchange=load;load();box.append(el("h3","Munzil preference"),el("p","Each person can favorite, set a priority, and leave context. The Favorites screen ranks the combined signal.","muted"),el("label","Reviewer", "form-label"),reviewer,el("label","Priority", "form-label"),priority,favLabel,el("label","Comment","form-label"),comment,save,status);return box}
 async function renderFavorites(){
  const p=$("favorites-list");if(!p||!data)return;p.replaceChildren();

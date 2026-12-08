@@ -40,7 +40,7 @@ def fake_listing_fetch(_key, url):
     if "unavailable-fixture" in url:
         raise app.exa_listing_import.ExaImportError("Exa could not access this listing page (HTTP 403)")
     candidate = "candidate-fixture" in url
-    fields = ({"address_line":"66 Candidate Way","city":"Calgary","region":"AB","postal_code":"T3Z 0C1","mls_system":"CREB","mls_number":"UT-66001","asking_price":675000,"currency":"CAD","market_status":"listed","property_type":"Detached","bedrooms":4,"bathrooms":3,"floor_area_sqft":2500,"stories":2,"garage_spaces":2,"description":"A four-bedroom home with an open kitchen and a south-facing yard.","features":["Open kitchen","South-facing yard"]} if candidate else {"address_line":"55 Harness Avenue","city":"Calgary","region":"AB","postal_code":"T3Z 0A1","mls_system":"CREB","mls_number":"UT-55001","asking_price":625000,"currency":"CAD","market_status":"listed","property_type":"Detached","bedrooms":3,"bathrooms":2.5,"floor_area_sqft":2100,"stories":2,"garage_spaces":2,"description":"A three-bedroom home with flexible family living space.","features":["Open kitchen","Family room"]})
+    fields = ({"address_line":"66 Candidate Way","city":"Calgary","region":"AB","postal_code":"T3Z 0C1","mls_system":"CREB","mls_number":"UT-66001","asking_price":675000,"currency":"CAD","market_status":"listed","property_type":"Detached","bedrooms":4,"bathrooms":3,"floor_area_sqft":2500,"stories":2,"garage_spaces":2,"description":"A four-bedroom home with an open kitchen and a south-facing yard. The main floor connects the kitchen, dining area and family room. Upstairs, a bonus room offers flexible space.\\n\\n• Loft: Optional third-storey retreat\\n• Walk-through pantry and mudroom","features":["Open kitchen","South-facing yard"]} if candidate else {"address_line":"55 Harness Avenue","city":"Calgary","region":"AB","postal_code":"T3Z 0A1","mls_system":"CREB","mls_number":"UT-55001","asking_price":625000,"currency":"CAD","market_status":"listed","property_type":"Detached","bedrooms":3,"bathrooms":2.5,"floor_area_sqft":2100,"stories":2,"garage_spaces":2,"description":"A three-bedroom home with flexible family living space. The main floor connects the kitchen and dining area. Upstairs, the primary bedroom includes a walk-in closet. The backyard offers space to relax.","features":["Open kitchen","Family room"]})
     photo_svg='<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="672" viewBox="0 0 1280 672"><rect width="1280" height="672" fill="#e7edf0"/><path d="M0 430 260 280l230 120 280-210 510 240v242H0Z" fill="#9aaf91"/><rect x="305" y="285" width="650" height="300" rx="8" fill="#f5f1e7"/><path d="m265 310 365-220 365 220v55H265Z" fill="#315448"/><rect x="390" y="375" width="150" height="210" fill="#283d35"/><rect x="615" y="365" width="120" height="95" fill="#9cc1cc"/><rect x="765" y="365" width="120" height="95" fill="#9cc1cc"/><path d="M0 590h1280v82H0Z" fill="#78896a"/></svg>'
     photos=[]
     for background,alt in [('#e7edf0','Front exterior'),('#dbe9eb','Side exterior view'),('#e4ecd9','Rear exterior view'),('#efe3d6','Exterior streetscape')]:
@@ -119,7 +119,16 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.go_back(wait_until="domcontentloaded");assert page.url.endswith("/build-new")
                 page.go_forward(wait_until="domcontentloaded");assert page.url.endswith("/homes-for-sale")
                 results.append("direct routes remain addressable and browser back/forward works")
+                page.goto(base+"/builders",wait_until="networkidle")
+                builder_description=page.locator(".builder-description").first
+                builder_description.wait_for()
+                assert builder_description.locator("p").count()>=1 or builder_description.locator("ul").count()>=1
+                results.append("builder descriptions use separated paragraphs and preserve any authored lists")
                 page.goto(base+"/models/st-capone",wait_until="networkidle")
+                model_description=page.locator("#model-detail-content .card-description-summary")
+                assert model_description.locator("p").count()>=1
+                assert page.locator("#model-detail-content .card-description-list li").count()==4
+                results.append("model descriptions pair readable prose with scannable highlight bullets")
                 page.get_by_role("button",name="Start a build project").click()
                 page.wait_for_url("**/builds/**")
                 page.locator("#build-project-detail-content h1").wait_for()
@@ -194,6 +203,11 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert "Listing source details" in candidate_source_details.inner_text()
                 candidate_source_details.click()
                 page.get_by_role("heading",name="Details retrieved from the listing page").wait_for()
+                candidate_description=page.locator(".exa-listing-description")
+                assert candidate_description.locator(".description-feature-list li").count()==2
+                assert candidate_description.get_by_text("Optional third-storey retreat").is_visible()
+                assert candidate_description.locator(".description-feature-list strong").inner_text()=="Loft:"
+                results.append("listing descriptions render readable paragraphs, semantic source bullets, and bold feature labels")
                 candidate_detail=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property",candidate_property_id)
                 assert candidate_detail["listings"][0]["mls_number"] == "UT-66001", candidate_detail
                 assert candidate_detail["listings"][0]["asking_price_cents"] == 67500000, candidate_detail
@@ -236,6 +250,8 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.wait_for_url("**/homes/**")
                 property_id = page.url.rstrip("/").split("/")[-1]
                 page.get_by_role("heading", name="55 Harness Avenue").wait_for()
+                assert page.locator("#property-overview-section .property-description-lead p").count()==1
+                assert page.locator("#property-overview-section .property-full-description .formatted-description p").count()>=1
                 page.locator(".exa-listing-details > summary").wait_for()
                 assert page.locator(".exa-listing-details").evaluate("e=>!e.open")
                 manual_detail=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property",property_id)
