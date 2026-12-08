@@ -31,7 +31,7 @@ class PropertyMapGateTests(unittest.TestCase):
                         "phases": {phase["id"]: {"status": "complete", "criteria": {}}
                                    for phase in plan["phases"]}}
             uat = {"plan_id": plan["plan_id"], "source_fingerprint": source_fingerprint(),
-                   "reviewed_commit": "unknown", "passed": True,
+                   "reviewed_commit": "intentionally-stale-test-commit", "passed": True,
                    "passed_scenarios": ["workspace_initial_state", "located_and_unlocated_coverage",
                                          "one_marker_per_property_identity", "marker_selection_and_detail_panel",
                                          "list_selection_and_marker_sync", "market_status_and_review_stage_filters",
@@ -41,7 +41,7 @@ class PropertyMapGateTests(unittest.TestCase):
                    "coverage": {"saved_properties": 5, "located_markers": 4, "unlocated_rows": 1,
                                 "duplicate_markers": 0}, "screenshots": {}}
             review = {"plan_id": plan["plan_id"], "reviewer": {"id": "fake", "independent": True},
-                      "reviewed_commit": "unknown", "reviewed_source_fingerprint": source_fingerprint(),
+                      "reviewed_commit": "intentionally-stale-test-commit", "reviewed_source_fingerprint": source_fingerprint(),
                       "decision": "KEEP", "scores": {item["id"]: 100 for item in rubric["dimensions"]},
                       "hard_gates": {name: True for name in rubric["hard_gates"]}, "blockers": []}
             paths = [root / name for name in ("evidence.json", "review.json", "uat.json")]
