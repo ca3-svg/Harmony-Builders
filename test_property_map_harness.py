@@ -50,7 +50,8 @@ class PropertyMapGateTests(unittest.TestCase):
             result = evaluate(*paths)
         self.assertEqual(result["status"], "MODIFY")
         self.assertTrue(any("criterion evidence" in issue for issue in result["problems"]))
-        self.assertTrue(any("UAT report is missing or stale" in issue for issue in result["problems"]))
+        self.assertTrue(any("UAT report is missing or stale for the current source/commit" in issue
+                            for issue in result["problems"]))
         self.assertTrue(any("screenshot" in issue for issue in result["problems"]))
 
 
