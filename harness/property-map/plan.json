@@ -3,14 +3,17 @@
   "version": 1,
   "created": "2026-12-07",
   "status": "planned",
-  "goal": "Make Properties a map-first workspace for locating, understanding, and progressing saved property reviews while preserving the current list, detail routes, LotWorks map, and property data.",
+  "goal": "Make Properties an adaptable workspace for browsing saved homes as photo cards, comparing them in a sortable table, or locating them on the existing map. Opening a property from Cards or Table shows its full review in an accessible full-screen modal.",
   "scope": {
     "includes": [
-      "A synchronized map and property list in the Properties workspace",
+      "Three synchronized views of the same property collection: Map, Cards, and Table",
+      "Photo-forward card grid with status, review stage, asking price, price per sq ft, and key home facts",
+      "Sortable property table with a responsive overflow strategy",
+      "Full-screen property review modal from card and table selection, reusing the full property detail workflow",
       "Property markers over the existing Harmony lot map and basemap",
       "Reliable property-to-lot/location matching with explicit confidence and unresolved states",
       "Listing market status and Munzil review stage shown as separate concepts",
-      "Desktop detail panel and mobile bottom sheet",
+      "Map-only desktop detail inspector and mobile bottom sheet",
       "Property import, relisting, duplicate, history, and existing detail-page integration",
       "Automated data QC, browser UAT, responsive/accessibility checks, independent review, and a bounded repair loop"
     ],
@@ -23,13 +26,15 @@
   },
   "design_basis": {
     "principles": [
-      "Map and list are two synchronized views of the same saved property records.",
+      "Map, Cards, and Table are synchronized views of the same saved property records and filters.",
       "The map clarifies location; the property record remains the durable source of truth.",
       "Use one marker per property, not one marker per listing campaign.",
       "Color and text/shape together communicate listing status; review stage stays distinct.",
       "A parcel-level match is labeled as a lot location, never presented as a verified building coordinate.",
       "Keep map controls compact, selection context stable, and details expandable.",
-      "Mobile uses a full map with a compact, expandable property sheet; list mode remains one tap away.",
+      "Cards are the initial browse view; Table supports sorting for decision comparisons, while Map remains one tap away.",
+      "Card and table selection open the same full-screen accessible property modal; Escape/back close it and restore focus.",
+      "Mobile cards use a single-column layout; the full-screen property modal keeps content scrollable without a side inspector.",
       "No property disappears when its location is unknown, ambiguous, or unavailable.",
       "Lot polygon fill communicates LotWorks lot availability/status; a separate house symbol communicates that a saved property record is associated with that parcel.",
       "Property marker fill communicates latest listing market status while the glyph communicates property type; lot status, property type, market status, and family review stage remain distinct.",
@@ -186,9 +191,12 @@
       ],
       "acceptance": [
         "Properties opens a map/list workspace while retaining the list view and direct property detail URLs.",
-        "The Map view is selected by default and the List view remains directly reachable from the same compact control row.",
-        "The page follows a map-first visual hierarchy: compact heading and controls, a wide map with a selected-property inspector, and expandable secondary property browsing.",
-        "On mobile the default selected-property summary starts collapsed so it never covers map markers; a user selection can expand it.",
+        "Cards is selected by default and Map and Table remain directly reachable from the same compact control row.",
+        "The Cards view follows the mockup hierarchy: compact heading and controls, a clear photo-forward card grid, and consistent property status and price facts.",
+        "Table view sorts property rows by address, price, price per sq ft, bedrooms, bathrooms, area, status, and review stage.",
+        "Selecting a property card or table address opens the same full-screen property detail modal with gallery, key facts, description, contacts, comments, evidence, costs, and due diligence.",
+        "The detail modal is keyboard accessible, supports Escape and browser Back, and restores focus to the triggering card or row.",
+        "On mobile Cards is a single column and the full-screen detail modal remains scrollable and usable.",
         "Each located property appears once as a marker; each unresolved property appears in the Unlocated properties list.",
         "Marker selection and list selection remain synchronized by stable property ID.",
         "Selected-property panel shows address, photo when available, listing status, family review stage, price/price per sq ft when calculable, MLS/source link, and Open property action.",
@@ -198,7 +206,7 @@
         "Property symbols remain legible at map zoom extremes and do not overlap; dense points cluster and all cluster members remain individually selectable."
       ],
       "tests": [
-        "The Properties route opens in Map mode; the desktop map is the primary workspace, the inspector remains secondary, and the duplicate browse list is collapsed.",
+        "The Properties route opens in Cards mode and the desktop card grid follows the supplied layout; Table is sortable and Map remains available.",
         "Located/unlocated coverage reconciles to the property API result set with no hidden records.",
         "Selecting each marker opens the correct property and selecting its list item highlights the same marker.",
         "A property with multiple listing campaigns yields one marker and displays the latest status plus listing history.",

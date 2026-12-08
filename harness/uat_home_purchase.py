@@ -88,7 +88,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                     focus_path.append(active["text"])
                     focus_visible=focus_visible or (active["visible"] and active["outline"]!="none")
                 assert any("Build a new home" in value for value in focus_path),focus_path
-                assert any("Review homes for sale" in value for value in focus_path),focus_path
+                assert any("Review properties" in value for value in focus_path),focus_path
                 assert focus_visible,focus_path
                 more=page.locator(".workspace-more summary");more.focus();page.keyboard.press("Enter")
                 assert page.locator(".workspace-more").evaluate("e=>e.open")
@@ -203,15 +203,15 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 candidate_card=page.get_by_role("button",name="Open 66 Candidate Way property review")
                 candidate_summary=page.evaluate("async()=> (await (await fetch('/api/home-properties')).json()).properties.find(p=>p.address_line==='66 Candidate Way')")
                 assert candidate_summary["photo_url"] and candidate_summary["price_per_sqft_cad"]==270,candidate_summary
-                assert candidate_card.locator(".property-result-photo img").count()==1,candidate_card.evaluate("e=>e.outerHTML")
-                assert candidate_card.locator(".property-result-photo img").get_attribute("alt")=="Front exterior"
+                assert candidate_card.locator(".property-card-photo img").count()==1,candidate_card.evaluate("e=>e.outerHTML")
+                assert candidate_card.locator(".property-card-photo img").get_attribute("alt")=="Front exterior"
                 assert candidate_card.get_by_text("$270 / sq ft",exact=True).is_visible()
                 page.set_viewport_size({"width":390,"height":844})
                 page.screenshot(path=str(OUT/"homes-for-sale-list-mobile.png"),full_page=True)
                 page.set_viewport_size({"width":1280,"height":800})
                 results.append("homes-for-sale cards show available listing photo and calculated price per square foot")
                 before_manual_failure=page.evaluate("async()=> (await (await fetch('/api/home-properties')).json()).properties.length")
-                page.get_by_role("button", name="Add a home").click()
+                page.get_by_role("button", name="Add property").click()
                 failed_dialog=page.locator("#home-property-dialog")
                 failed_dialog.locator("[name=listing_url]").fill("https://failed.example/harmony/unavailable-fixture")
                 failed_dialog.locator("#save-home-property").click()
@@ -220,7 +220,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert page.evaluate("async()=> (await (await fetch('/api/home-properties')).json()).properties.length") == before_manual_failure
                 page.locator("#close-home-dialog").click()
                 results.append("manual URL submission stays unsaved and keeps the form open when Exa fails")
-                page.get_by_role("button", name="Add a home").click()
+                page.get_by_role("button", name="Add property").click()
                 dialog = page.locator("#home-property-dialog")
                 dialog.locator("[name=address_line]").fill("55 Harness Avenue")
                 dialog.locator("[name=city]").fill("Calgary")
@@ -263,7 +263,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert page.locator(".property-detail-summary-grid h2").all_text_contents()==["Property details","Research status"]
                 assert page.locator(".property-facts-strip").evaluate("e=>e.getBoundingClientRect().width") > page.locator(".property-photo-column").evaluate("e=>e.getBoundingClientRect().width")
                 assert page.get_by_text("$298 / sq ft",exact=True).is_visible()
-                assert page.get_by_text("No exact match in saved Munzil homes",exact=True).is_visible()
+                assert page.get_by_text("No exact match in saved Munzil properties",exact=True).is_visible()
                 page.get_by_role("button",name="Edit property").click()
                 edit_dialog=page.locator("dialog.property-edit-dialog")
                 edit_dialog.wait_for(state="visible")
@@ -372,7 +372,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.goto(base+"/",wait_until="networkidle")
                 page.locator("#home-search").fill("UT-55001")
                 page.locator("#home-search-form button").click()
-                page.get_by_role("link", name="Home for sale", exact=False).wait_for(timeout=5000)
+                page.locator(".global-search-result[href^='/homes/']").wait_for(timeout=5000)
                 page.goto(base+"/homes-for-sale",wait_until="networkidle")
                 page.locator("#listing-alerts summary").click()
                 notification_count=page.evaluate("async()=> (await (await fetch('/api/listing-notifications')).json()).notifications.length")
@@ -383,7 +383,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.goto(base+"/homes-for-sale",wait_until="networkidle")
                 page.locator("#listing-alerts summary").click()
                 assert page.get_by_role("link",name="Open property review").count()==notification_count
-                page.get_by_role("button",name="Add a home").click()
+                page.get_by_role("button",name="Add property").click()
                 page.locator("#home-property-dialog [name=address_line]").fill("77 Comparison Way")
                 page.locator("#home-property-dialog [name=city]").fill("Calgary")
                 page.locator("#home-property-dialog #save-home-property").click()
@@ -413,15 +413,15 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
 
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.goto(base + "/homes-for-sale", wait_until="networkidle")
-                page.locator(".property-result").first.wait_for()
+                page.locator(".property-card").first.wait_for()
                 page.screenshot(path=str(OUT / "homes-mobile-390.png"), full_page=True)
                 page.get_by_role("button",name="Open 55 Harness Avenue property review").click()
-                page.wait_for_url("**/homes/**")
-                assert page.url.endswith(property_id)
-                page.wait_for_selector(".property-detail-heading h1")
+                page.locator("#home-property-modal").wait_for(state="visible")
+                assert f"property={property_id}" in page.url
+                page.wait_for_selector("#home-property-modal-content .property-detail-heading h1")
                 action_probe=page.evaluate("()=>{const b=document.createElement('button');b.className='btn btn-outline-danger';window.decorateHarmonyAction(b,'Delete property review');return b.querySelectorAll('svg.action-icon').length}")
                 assert action_probe==1
-                mobile_source_details=page.locator(".exa-listing-details")
+                mobile_source_details=page.locator("#home-property-modal-content .exa-listing-details")
                 mobile_source_details.locator("summary").wait_for()
                 assert mobile_source_details.evaluate("e=>!e.open")
                 mobile_source_details.locator("summary").click()

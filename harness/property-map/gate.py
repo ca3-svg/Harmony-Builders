@@ -19,7 +19,15 @@ EVIDENCE = ROOT / ".harness" / "property-map" / "evidence.json"
 REVIEW = ROOT / ".harness" / "property-map" / "review.json"
 UAT = ROOT / ".harness" / "property-map" / "uat-report.json"
 REQUIRED_UAT = {
-    "properties_map_is_default",
+    "properties_cards_default",
+    "property_cards_grid_layout",
+    "card_opens_fullscreen_modal",
+    "modal_close_restores_focus",
+    "browser_back_closes_property_modal",
+    "property_table_view_sorting",
+    "mobile_cards_grid_and_modal",
+    "mobile_modal_escape_and_focus",
+    "mobile_modal_stacks_property_media_and_summary",
     "map_first_mockup_layout",
     "mobile_default_inspector_collapsed",
     "workspace_initial_state",

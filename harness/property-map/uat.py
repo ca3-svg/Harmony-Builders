@@ -242,8 +242,44 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.goto(base + "/homes-for-sale", wait_until="domcontentloaded")
                 root = page.locator("#properties-map-workspace")
                 root.wait_for(timeout=15000)
-                default_map = (page.locator("#properties-map-view").get_attribute("aria-pressed") == "true"
-                               and page.locator("#property-map-mode-panel").is_visible())
+                default_cards=(page.locator("#properties-cards-view").get_attribute("aria-pressed")=="true"
+                               and page.locator("#property-list-mode-panel").is_visible())
+                card_grid=page.locator("#home-property-list")
+                card_grid.locator(".property-card").first.wait_for(timeout=15000)
+                card_columns=page.evaluate("getComputedStyle(document.querySelector('#home-property-list')).gridTemplateColumns.split(' ').length")
+                record("properties_cards_default",default_cards,"Card browsing is the initial Properties view; Map and Table remain one tap away.")
+                record("property_cards_grid_layout",card_columns>=2 and card_grid.locator(".property-card").count()==len(fixtures),f"Desktop columns={card_columns}; cards={card_grid.locator('.property-card').count()}")
+                page.evaluate("window.scrollTo(0,0)");page.screenshot(path=str(OUT / "properties-cards-desktop.png"),full_page=False)
+                first_card=card_grid.locator(".property-card-open").first
+                first_card.focus();first_card.click()
+                modal=page.locator("#home-property-modal")
+                modal.wait_for(state="visible",timeout=10000)
+                modal_heading=page.locator("#home-property-modal-content .property-detail-heading h1")
+                modal_heading.wait_for(state="visible",timeout=15000)
+                modal_box=modal.bounding_box()
+                modal_layout=bool(modal_box and modal_box["width"]>=page.viewport_size["width"]-2 and modal_box["height"]>=page.viewport_size["height"]-2)
+                record("card_opens_fullscreen_modal",modal_layout and modal_heading.inner_text()==fixtures[0]["address_line"],json.dumps({"box":modal_box,"viewport":page.viewport_size,"title":modal_heading.inner_text()}))
+                page.screenshot(path=str(OUT / "properties-modal-desktop.png"),full_page=False)
+                opener=first_card
+                page.locator("#home-property-modal-close").click()
+                opener_restored=not modal.evaluate("e=>e.open") and opener.evaluate("e=>document.activeElement===e")
+                record("modal_close_restores_focus",opener_restored,"Closing the property dialog returns focus to the card that opened it.")
+                page.locator(".property-card-open").first.click()
+                page.locator("#home-property-modal").wait_for(state="visible",timeout=10000)
+                page.go_back(wait_until="domcontentloaded",timeout=10000)
+                browser_back_closed=not page.locator("#home-property-modal").evaluate("e=>e.open") and "property=" not in page.url
+                record("browser_back_closes_property_modal",browser_back_closed,json.dumps({"url":page.url,"dialog_open":page.locator("#home-property-modal").evaluate("e=>e.open")}))
+                page.locator("#properties-table-view").click()
+                table=page.locator("#property-table-mode-panel")
+                table_visible=table.is_visible() and page.locator("#home-property-table-body tr").count()==len(fixtures)
+                initial_order=page.locator("#home-property-table-body tr").evaluate_all("els=>els.map(e=>e.dataset.propertyId)")
+                page.locator('[data-property-sort="price"]').click()
+                sorted_order=page.locator("#home-property-table-body tr").evaluate_all("els=>els.map(e=>e.dataset.propertyId)")
+                sort_state=page.locator('[data-property-sort="price"]').evaluate("e=>e.closest('th').getAttribute('aria-sort')")
+                record("property_table_view_sorting",table_visible and initial_order!=sorted_order and sort_state=="ascending",json.dumps({"rows":len(sorted_order),"initial":initial_order,"sorted":sorted_order,"aria_sort":sort_state}))
+                page.screenshot(path=str(OUT / "properties-table-desktop.png"),full_page=False)
+                page.locator("#properties-cards-view").click()
+                page.locator("#properties-map-view").click()
                 page.locator("#property-map [data-property-cluster]:visible,#property-map [data-property-marker]:visible").first.wait_for(timeout=20000)
                 page.wait_for_timeout(500)
                 page.evaluate("window.scrollTo(0, 0)")
@@ -256,7 +292,6 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                                  and not page.locator(".property-map-records").evaluate("e => e.open")
                                  and map_view_box["width"] > map_box["width"] * 0.58
                                  and map_detail_box["width"] < map_box["width"] * 0.4)
-                record("properties_map_is_default", default_map, "Map mode is selected on entry; List remains one tap away")
                 record("map_first_mockup_layout", layout_ok, json.dumps({"toolbar": toolbar_box, "map": map_box,
                        "map_canvas": map_view_box, "inspector": map_detail_box,
                        "property_browse_collapsed": not page.locator(".property-map-records").evaluate("e => e.open")}))
@@ -352,7 +387,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 record("existing_property_detail_route_remains_openable",route_ok,"Selected property links to its existing full detail route")
 
                 second = fixtures[1]
-                page.locator("#properties-list-view").click()
+                page.locator("#properties-cards-view").click()
                 page.locator(".property-map-records").evaluate("e => e.open = true")
                 list_rows = page.locator("[data-property-list-item]")
                 row_ids = page.locator("#property-map-selection-list [data-property-list-item]").evaluate_all("els => els.map(e => e.dataset.propertyId)")
@@ -373,9 +408,9 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 filtered_ids = page.locator("#property-map-selection-list [data-property-list-item]:not([hidden])").evaluate_all("els => els.map(e => e.dataset.propertyId)")
                 filters_ok = filtered_ids == ["map-property-3"]
                 record("market_status_and_review_stage_filters", filters_ok, f"Expected only sold property 3, got {filtered_ids}")
-                page.locator("#properties-list-view").click()
+                page.locator("#properties-cards-view").click()
                 filtered_list_ids=page.locator("#home-property-list [data-property-list-item]:not([hidden])").evaluate_all("els => els.map(e => e.dataset.propertyId)")
-                record("filters_follow_list_map_switch",filtered_list_ids==["map-property-3"],f"Same active filters show {filtered_list_ids} in List mode")
+                record("filters_follow_cards_map_switch",filtered_list_ids==["map-property-3"],f"Same active filters show {filtered_list_ids} in Cards mode")
                 page.locator("#properties-map-view").click()
                 status_filter.select_option("")
                 stage_filter.select_option("")
@@ -398,6 +433,25 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.goto(base + "/homes-for-sale", wait_until="domcontentloaded")
                 page.locator("#properties-map-workspace").wait_for()
+                mobile_cards=page.locator("#properties-cards-view").get_attribute("aria-pressed")=="true" and page.locator("#home-property-list .property-card").count()==len(fixtures)
+                mobile_columns=page.evaluate("getComputedStyle(document.querySelector('#home-property-list')).gridTemplateColumns.split(' ').length")
+                record("mobile_cards_grid_and_modal",mobile_cards and mobile_columns==1,json.dumps({"cards":page.locator('#home-property-list .property-card').count(),"grid_columns":mobile_columns}))
+                page.evaluate("window.scrollTo(0,0)");page.screenshot(path=str(OUT / "properties-cards-mobile-390.png"),full_page=False)
+                mobile_opener=page.locator("#home-property-list .property-card-open").first
+                mobile_opener.click();mobile_modal=page.locator("#home-property-modal");mobile_modal.wait_for(state="visible",timeout=10000)
+                mobile_dialog_box=mobile_modal.bounding_box()
+                mobile_modal_full=bool(mobile_dialog_box and mobile_dialog_box["width"]>=390-2 and mobile_dialog_box["height"]>=844-2)
+                page.locator("#home-property-modal-content .property-detail-heading h1").wait_for(state="visible",timeout=15000)
+                mobile_photo=page.locator("#home-property-modal-content .property-photo-column").bounding_box()
+                mobile_summary=page.locator("#home-property-modal-content .property-value-card").bounding_box()
+                mobile_detail_scroll=page.locator("#home-property-modal-content").evaluate("e=>({scroll:e.scrollWidth,client:e.clientWidth})")
+                mobile_modal_layout=bool(mobile_photo and mobile_summary and mobile_summary["y"]>=mobile_photo["y"]+mobile_photo["height"]-1 and mobile_detail_scroll["scroll"]<=mobile_detail_scroll["client"]+1)
+                record("mobile_modal_stacks_property_media_and_summary",mobile_modal_layout,json.dumps({"photo":mobile_photo,"summary":mobile_summary,"scroll":mobile_detail_scroll}))
+                page.screenshot(path=str(OUT / "properties-modal-mobile-390.png"),full_page=False)
+                page.keyboard.press("Escape")
+                page.wait_for_function("!document.querySelector('#home-property-modal').open")
+                mobile_focus_restored=mobile_opener.evaluate("e=>document.activeElement===e")
+                record("mobile_modal_escape_and_focus",mobile_modal_full and mobile_focus_restored,json.dumps({"box":mobile_dialog_box,"focus_restored":mobile_focus_restored}))
                 page.locator("#properties-map-view").click()
                 page.locator("#property-map [data-property-cluster]:visible,#property-map [data-property-marker]:visible").first.wait_for(timeout=20000)
                 default_sheet_collapsed=not page.locator("#property-map-inspector").evaluate("e=>e.classList.contains('is-expanded')")
@@ -417,10 +471,10 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 record("map_symbols_remain_readable_after_mobile_resize",abs(mobile_symbol_scale-1)<.02,f"390px screen-space symbol scale={mobile_symbol_scale:.3f}; expected 1 CSS px per SVG unit")
                 activate_map_property(first["id"])
                 mobile_sheet = page.locator("#property-map #property-map-mobile-sheet")
-                sheet_ok = mobile_sheet.is_visible() and page.locator("#properties-list-view").is_visible()
+                sheet_ok = mobile_sheet.is_visible() and page.locator("#properties-cards-view").is_visible()
                 record("mobile_bottom_sheet_and_list_return", sheet_ok, json.dumps({
                     "sheet_visible": mobile_sheet.is_visible(),
-                    "list_switch_visible": page.locator("#properties-list-view").is_visible(),
+                    "cards_switch_visible": page.locator("#properties-cards-view").is_visible(),
                     "sheet_class": mobile_sheet.get_attribute("class") if mobile_sheet.count() else None,
                 }))
                 dimensions = page.evaluate("({viewport:innerWidth, page:document.documentElement.scrollWidth, body:document.body.scrollWidth})")
@@ -455,7 +509,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 keyboard_ok = focus_visible and second["address_line"] in keyboard_detail
                 record("keyboard_selection_and_visible_focus", keyboard_ok, f"focus visible={focus_visible}; target={second['id']}; inspector={keyboard_detail[:500]}")
                 reduced_motion = page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
-                page.locator("#properties-list-view").click()
+                page.locator("#properties-cards-view").click()
                 list_after_tiles = (page.locator("#property-map-selection-list [data-property-list-item]").count()
                                     + page.locator("#unlocated-properties [data-property-id]").count()) == len(fixtures)
                 base_unavailable=page.locator("#property-map-canvas").get_attribute("data-basemap-status")=="unavailable"
@@ -501,13 +555,19 @@ application.run(host='127.0.0.1', port={port}, debug=False)
     passed = {item["id"] for item in cases if item["passed"]}
     required = {
         "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "dense_properties_cluster_without_overlap", "lot_property_type_and_market_status_have_separate_encodings", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
-        "marker_selection_and_detail_panel", "list_selection_and_marker_sync", "market_status_and_review_stage_filters", "filters_follow_list_map_switch",
+        "properties_cards_default", "property_cards_grid_layout", "card_opens_fullscreen_modal", "modal_close_restores_focus", "property_table_view_sorting", "mobile_cards_grid_and_modal", "mobile_modal_escape_and_focus",
+        "marker_selection_and_detail_panel", "list_selection_and_marker_sync", "market_status_and_review_stage_filters", "filters_follow_cards_map_switch",
         "list_view_preserves_all_properties", "mobile_bottom_sheet_and_list_return", "mobile_layout_has_no_horizontal_overflow", "200_percent_zoom_no_horizontal_overflow",
         "keyboard_selection_and_visible_focus", "reduced_motion_and_failed_tiles_recover", "existing_property_detail_route_remains_openable",
     }
     screenshot_paths = {
-        "desktop": OUT / "properties-map-desktop.png",
-        "mobile": OUT / "properties-map-mobile-390.png",
+        "desktop_cards": OUT / "properties-cards-desktop.png",
+        "desktop_table": OUT / "properties-table-desktop.png",
+        "desktop_modal": OUT / "properties-modal-desktop.png",
+        "desktop_map": OUT / "properties-map-desktop.png",
+        "mobile_cards": OUT / "properties-cards-mobile-390.png",
+        "mobile_modal": OUT / "properties-modal-mobile-390.png",
+        "mobile_map": OUT / "properties-map-mobile-390.png",
     }
     screenshots = {}
     for key, path in screenshot_paths.items():
