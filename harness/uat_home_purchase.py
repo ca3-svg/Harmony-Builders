@@ -306,13 +306,13 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.get_by_role("button",name="Edit property").click()
                 edit_dialog=page.locator("dialog.property-edit-dialog")
                 edit_dialog.wait_for(state="visible")
-                edit_dialog.locator('[name="floor_area_sqft"]').fill("2500")
+                edit_dialog.locator('[name="floor_area_sqft"]').fill("2300")
                 edit_dialog.locator('[name="bedrooms"]').fill("5")
                 edit_dialog.get_by_role("button",name="Save changes").click()
-                page.get_by_text("$250 / sq ft",exact=True).wait_for()
+                page.get_by_text("$272 / sq ft",exact=True).wait_for()
                 edited_detail=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property",property_id)
                 assert edited_detail["listings"][0]["exa_import"]["fields"]["floor_area_sqft"] == 2100
-                assert edited_detail["listings"][0]["display_fields"]["floor_area_sqft"] == 2500
+                assert edited_detail["listings"][0]["display_fields"]["floor_area_sqft"] == 2300
                 original_campaign_id=manual_detail["listings"][0]["id"]
                 page.locator("#property-comments").wait_for(state="visible")
                 assert page.get_by_role("link",name="Comments, 0").is_visible()
@@ -338,6 +338,43 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.keyboard.press("Escape")
                 assert not mobile_viewer.is_visible()
                 results.append("mobile photo viewer fills the viewport, supports touch-swipe navigation, and closes with Escape")
+                page.set_viewport_size({"width":1280,"height":800})
+                page.goto(base+"/homes-for-sale",wait_until="networkidle")
+                page.locator("#home-property-list .property-card").nth(1).wait_for()
+                card_titles=page.locator("#home-property-list .property-card-identity strong")
+                assert page.locator("#property-card-sort option").all_text_contents()==["Newest","Price ascending","Price descending","House size"]
+                page.locator("#property-card-sort").select_option("price-asc")
+                page.wait_for_function("() => [...document.querySelectorAll('#home-property-list .property-card-identity strong')].slice(0,2).map(e=>e.textContent).join('|')==='55 Harness Avenue|66 Candidate Way'")
+                assert card_titles.all_text_contents()[:2]==["55 Harness Avenue","66 Candidate Way"]
+                page.locator("#property-card-sort").select_option("price-desc")
+                page.wait_for_function("() => [...document.querySelectorAll('#home-property-list .property-card-identity strong')].slice(0,2).map(e=>e.textContent).join('|')==='66 Candidate Way|55 Harness Avenue'")
+                assert card_titles.all_text_contents()[:2]==["66 Candidate Way","55 Harness Avenue"]
+                page.locator("#property-card-sort").select_option("area-desc")
+                page.wait_for_function("() => [...document.querySelectorAll('#home-property-list .property-card-identity strong')].slice(0,2).map(e=>e.textContent).join('|')==='66 Candidate Way|55 Harness Avenue'")
+                assert card_titles.all_text_contents()[:2]==["66 Candidate Way","55 Harness Avenue"]
+                page.get_by_role("button",name="Filters").click()
+                filter_dialog=page.get_by_role("dialog",name="Filter properties")
+                assert filter_dialog.is_visible()
+                filter_dialog.locator('[name="bedrooms_min"]').fill("5")
+                filter_dialog.get_by_role("button",name="Apply filters").click()
+                page.wait_for_function("() => document.querySelectorAll('#home-property-list .property-card').length===1")
+                assert page.locator("#home-property-list .property-card").inner_text().find("55 Harness Avenue")>=0
+                assert page.locator("#property-filter-badge").inner_text()=="1"
+                page.get_by_role("button",name="Filters").click()
+                page.locator("#property-filter-reset").click()
+                page.wait_for_function("() => document.querySelectorAll('#home-property-list .property-card').length===2")
+                results.append("card sorting covers newest, both price directions, and largest home; common filters apply and reset")
+                page.set_viewport_size({"width":390,"height":844})
+                page.goto(base+"/homes-for-sale",wait_until="networkidle")
+                page.get_by_role("button",name="Filters").click()
+                mobile_filter=page.get_by_role("dialog",name="Filter properties")
+                assert mobile_filter.is_visible()
+                mobile_filter_size=page.evaluate("()=>{const r=document.querySelector('#property-filter-dialog').getBoundingClientRect();return {width:r.width,height:r.height,viewport:innerWidth,scroll:document.documentElement.scrollWidth}}")
+                assert mobile_filter_size["width"]<=mobile_filter_size["viewport"] and mobile_filter_size["scroll"]<=mobile_filter_size["viewport"],mobile_filter_size
+                page.screenshot(path=str(OUT/"property-filters-mobile-390.png"))
+                page.get_by_role("button",name="Close filters").click()
+                results.append("property filters open as a full-screen, no-overflow mobile dialog")
+                page.goto(base+f"/homes/{property_id}",wait_until="networkidle")
                 page.screenshot(path=str(DESIGN_OUT/"property-detail-mobile.png"))
                 page.locator("#home-property-detail-content").screenshot(path=str(DESIGN_OUT/"property-detail-mobile-full.png"))
                 page.set_viewport_size({"width":1280,"height":800})
@@ -377,8 +414,9 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 detail.get_by_label("Original listing URL").fill("https://example.org/listing/harness-relist")
                 page.get_by_role("button",name="Add listing campaign").click()
                 assert page.locator('a[href*="realtor.ca/map#"]').count()==0
-                assert page.locator(".property-listing-source-link").get_attribute("href").startswith("https://housesigma.com/")
-                results.append("HouseSigma source links open the captured listing; unrelated MLS numbers no longer generate broken REALTOR.ca search links")
+                page.get_by_role("link",name="Open original listing").wait_for()
+                assert page.get_by_role("link",name="Open original listing").get_attribute("href")=="https://example.org/listing/harness-relist"
+                results.append("HouseSigma source links open captured listings; unrelated MLS numbers do not generate broken REALTOR.ca search links")
                 page.locator("details.evidence-details").filter(has_text="Listing history").locator("summary").click()
                 page.get_by_text("Listing history (2)").wait_for()
                 listing_snapshots=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property.listings.map(x=>JSON.parse(x.source_snapshot_json))",property_id)

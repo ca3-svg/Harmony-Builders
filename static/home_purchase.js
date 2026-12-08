@@ -49,7 +49,7 @@
     return null;
   };
   const stages = [["inbox","Inbox"],["researching","Researching"],["shortlisted","Shortlisted"],["viewing","Viewing"],["due_diligence","Due diligence"],["offer","Offer"],["purchased","Purchased"],["declined","Declined"],["archived","Archived"]];
-  let propertyTableSort={key:"address",direction:"asc"},propertyModalOpener=null,activePropertyModalId=null,ignorePropertyModalPopstate=false;
+  let propertyTableSort={key:"address",direction:"asc"},propertyCardSort="newest",propertyFilters={},propertyModalOpener=null,activePropertyModalId=null,ignorePropertyModalPopstate=false;
   let propertyCardSize=(()=>{try{return localStorage.getItem("munzil-property-card-size")==="comfortable"?"comfortable":"compact"}catch(_){return"compact"}})();
   const propertyIconPaths={
     pin:"M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z M12 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
@@ -61,6 +61,8 @@
     lot:"M4 6h16M6 6v12m12-12v12M4 18h16M9 10h6",
     heart:"M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z",
     comment:"M21 11.5a8.4 8.4 0 0 1-9 8.5 9.5 9.5 0 0 1-4-.9L3 21l1.8-4.6A8.1 8.1 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5Z M8 11h8 M8 15h5",
+    filter:"M3 5h18l-7 8v5l-4 3v-8L3 5Z",
+    sort:"M4 7h12m-12 5h8m-8 5h4m9-9v12m-3-3 3 3 3-3",
     shield:"M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Zm-3 9 2 2 4-4",
     dollar:"M12 2v20m5-16c0-2-2-3-5-3S7 4 7 6s2 3 5 4 5 2 5 4-2 4-5 4-5-1-5-3"
   };
@@ -170,6 +172,19 @@
   function statusDisplay(campaign){const status=normalizedListingStatus(campaign),date=statusEffectiveDate(campaign);return `${statusTitle(status)}${date?` · ${date}`:status==="sold"||status==="delisted"?" · date unknown":""}`}
   function propertyStatusLabel(property){return normalizedListingStatus(property.listings?.[0])}
   function propertyStageLabel(property){return property.review?.stage||property.stage||"inbox"}
+  function propertyFilterActiveCount(filters=propertyFilters){return Object.entries(filters).filter(([key,value])=>key==="favorites_only"?Boolean(value):String(value??"")!=="").length}
+  function propertyRangeMatches(value,min,max){const hasMin=String(min??"")!=="",hasMax=String(max??"")!=="";if(!hasMin&&!hasMax)return true;if(value===null||value===undefined||value===""||!Number.isFinite(Number(value)))return false;const number=Number(value);return(!hasMin||number>=Number(min))&&(!hasMax||number<=Number(max))}
+  function propertyMatchesFilters(property,filters=propertyFilters){const campaign=property.listings?.[0],fields=displayFields(campaign),price=displayPriceCents(campaign)==null?null:displayPriceCents(campaign)/100;
+    if(filters.status&&propertyStatusLabel(property)!==filters.status)return false;if(filters.stage&&propertyStageLabel(property)!==filters.stage)return false;if(filters.favorites_only&&!property.is_favorite)return false;
+    if(filters.property_type&&!String(fields.property_type||"").toLowerCase().includes(filters.property_type.toLowerCase()))return false;
+    return propertyRangeMatches(price,filters.price_min,filters.price_max)&&propertyRangeMatches(property.price_per_sqft_cad,filters.ppsf_min,filters.ppsf_max)&&propertyRangeMatches(fields.bedrooms,filters.bedrooms_min,"")&&propertyRangeMatches(fields.bathrooms,filters.bathrooms_min,"")&&propertyRangeMatches(fields.floor_area_sqft,filters.area_min,filters.area_max)&&propertyRangeMatches(fields.lot_area_sqft,filters.lot_min,filters.lot_max)&&propertyRangeMatches(fields.stories,filters.stories_min,filters.stories_max)&&propertyRangeMatches(fields.garage_spaces,filters.garage_min,"")&&propertyRangeMatches(fields.year_built,filters.year_min,filters.year_max)
+  }
+  function sortCardProperties(properties){const ordered=[...properties],direction=propertyCardSort==="price-desc"||propertyCardSort==="area-desc"?-1:1;const value=p=>{const campaign=p.listings?.[0],fields=displayFields(campaign);if(propertyCardSort==="price-asc"||propertyCardSort==="price-desc")return displayPriceCents(campaign);if(propertyCardSort==="area-desc")return fields.floor_area_sqft==null?null:Number(fields.floor_area_sqft);return Date.parse(p.created_at||campaign?.created_at||campaign?.housesigma_archive?.provenance?.captured_at||latestSnapshot(campaign)?.retrieved_at||"")||null};
+    return ordered.sort((a,b)=>{const left=value(a),right=value(b);if(left==null)return right==null?listingTitle(a).localeCompare(listingTitle(b),"en-CA"):1;if(right==null)return -1;if(propertyCardSort==="newest")return (right-left)||listingTitle(a).localeCompare(listingTitle(b),"en-CA");return ((left-right)*direction)||listingTitle(a).localeCompare(listingTitle(b),"en-CA")})
+  }
+  function resetCardFilters(){propertyFilters={};$("property-filter-form")?.reset();renderHomes()}
+  function readCardFilters(form){const values={};for(const element of form.elements){if(!element.name)continue;if(element.name==="favorites_only")values[element.name]=element.checked;else values[element.name]=element.value.trim()}return values}
+  function fillCardFilters(form,values){form.reset();for(const element of form.elements){if(!element.name)continue;if(element.name==="favorites_only")element.checked=Boolean(values[element.name]);else if(values[element.name]!=null)element.value=values[element.name]}}
   function propertyTableValue(property,key){
     const campaign=property.listings?.[0],fields=displayFields(campaign);
     const values={address:listingTitle(property),price:displayPriceCents(campaign),ppsf:property.price_per_sqft_cad,bedrooms:fields.bedrooms,bathrooms:fields.bathrooms,area:fields.floor_area_sqft,status:propertyStatusLabel(property),stage:propertyStageLabel(property)};
@@ -221,6 +236,9 @@
     try {
       const {properties} = await api(`/api/home-properties?${params}`);
       window.__munzilProperties=properties;
+      const visibleProperties=sortCardProperties(properties.filter(property=>propertyMatchesFilters(property)));
+      const resultsNote=$("property-card-result-count");if(resultsNote)resultsNote.textContent=`Showing ${visibleProperties.length} of ${properties.length} properties`;
+      const activeBadge=$("property-filter-badge");if(activeBadge){const activeCount=propertyFilterActiveCount();activeBadge.textContent=activeCount?String(activeCount):"";activeBadge.hidden=!activeCount}
       const mapChoices=$("property-map-selection-list");
       if(mapChoices){mapChoices.replaceChildren();const unresolved=node("section",undefined,"unlocated-properties");unresolved.id="unlocated-properties";unresolved.append(node("h3","Unlocated properties"));let unlocatedCount=0;for(const property of properties){const choice=node("button",undefined,"property-result");choice.type="button";choice.dataset.propertyListItem="";choice.dataset.propertyId=property.id;choice.dataset.marketStatus=propertyStatusLabel(property);choice.dataset.reviewStage=property.review?.stage||property.stage||"inbox";const campaign=property.listings?.[0];const title=node("strong",listingTitle(property));const status=node("span",`${statusDisplay(campaign)} · ${property.review?.stage||property.stage||"inbox"}`,"muted");if(property.photo_url){const photo=node("img");photo.src=property.photo_url;photo.alt="";photo.loading="lazy";photo.className="property-map-list-photo";choice.append(photo)}choice.append(title,status);const marker=document.querySelector(`#property-map [data-property-marker][data-property-id="${CSS.escape(property.id)}"]`);choice.addEventListener("click",()=>{if(marker){marker.dispatchEvent(new MouseEvent("click",{bubbles:true}))}else renderUnlocatedMapProperty(property.id)});if(marker)mapChoices.append(choice);else{unlocatedCount++;const item=node("button",undefined,"property-result");item.type="button";item.dataset.propertyId=property.id;item.dataset.marketStatus=choice.dataset.marketStatus;item.dataset.reviewStage=choice.dataset.reviewStage;item.append(title.cloneNode(true),node("span",`${property.map_location?.state==="ambiguous"?"Location ambiguous":"Location unresolved"} · ${statusDisplay(campaign)} · ${property.review?.stage||property.stage||"inbox"}`,"muted"));item.addEventListener("click",()=>renderUnlocatedMapProperty(property.id));unresolved.append(item)}}if(!unlocatedCount)unresolved.append(node("p","Every saved property has a unique exact parcel match.","muted"));mapChoices.append(unresolved);window.applyPropertyMapFilters?.()}
       list.replaceChildren();
@@ -228,7 +246,8 @@
         list.append(node("div", "No properties saved yet. Add an address or listing link to start a private property review.", "empty-state"));
         renderPropertyTable([]);return;
       }
-      for (const p of properties) {
+      if(!visibleProperties.length){const empty=node("div",undefined,"empty-state property-filter-empty");empty.append(node("strong","No properties match these filters."),node("span","Adjust or clear filters to see more homes."));const clear=node("button","Clear filters","btn btn-outline-secondary");clear.type="button";clear.addEventListener("click",()=>resetCardFilters());empty.append(clear);list.append(empty);renderPropertyTable([]);return}
+      for (const p of visibleProperties) {
         const campaign=p.listings?.[0],fields=displayFields(campaign),card=node("article",undefined,"property-result property-card");
         card.dataset.propertyId=p.id;card.dataset.propertyListItem="";card.dataset.marketStatus=propertyStatusLabel(p);card.dataset.reviewStage=propertyStageLabel(p);
         const open=node("button",undefined,"property-card-open");open.type="button";open.setAttribute("aria-label",`Open ${listingTitle(p)} property review`);
@@ -246,7 +265,7 @@
         const favorite=node("button",undefined,"property-card-favorite");favorite.type="button";favorite.setAttribute("aria-label",p.is_favorite?`Remove ${listingTitle(p)} from favorites`:`Save ${listingTitle(p)} as a favorite`);favorite.setAttribute("aria-pressed",String(Boolean(p.is_favorite)));favorite.title=favorite.getAttribute("aria-label");favorite.append(propertyIcon("heart"));if(p.is_favorite)favorite.classList.add("is-favorite");favorite.addEventListener("click",async()=>{favorite.disabled=true;try{await api(`/api/home-properties/${encodeURIComponent(p.id)}/favorite`,{method:"PUT",body:JSON.stringify({favorite:!p.is_favorite})});await renderHomes()}catch(error){favorite.disabled=false;favorite.title=error.message}});
         card.append(open,favorite);list.append(card);
       }
-      renderPropertyTable(properties);
+      renderPropertyTable(visibleProperties);
       window.applyPropertyMapFilters?.();
     } catch (error) { list.replaceChildren(node("p", error.message, "error-message")); }
   }
@@ -527,16 +546,18 @@
     window.refreshPropertyMapList=()=>renderHomes();
     const modeButtons={map:$("properties-map-view"),cards:$("properties-cards-view"),table:$("properties-table-view")},mapPanel=$("property-map-mode-panel"),cardsPanel=$("property-list-mode-panel"),tablePanel=$("property-table-mode-panel");
     function setPropertyCardSize(size){propertyCardSize=size==="comfortable"?"comfortable":"compact";const list=$("home-property-list");if(list)list.dataset.cardSize=propertyCardSize;document.querySelectorAll("[data-property-card-size]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.propertyCardSize===propertyCardSize)));try{localStorage.setItem("munzil-property-card-size",propertyCardSize)}catch(_){}}
+    const cardSort=$("property-card-sort");if(cardSort){cardSort.value=propertyCardSort;cardSort.addEventListener("change",()=>{propertyCardSort=cardSort.value;renderHomes()})}
+    const filterDialog=$("property-filter-dialog"),filterForm=$("property-filter-form");$("property-open-filters")?.addEventListener("click",()=>{if(filterForm)fillCardFilters(filterForm,propertyFilters);filterDialog?.showModal()});$("property-filter-close")?.addEventListener("click",()=>filterDialog?.close());filterForm?.addEventListener("submit",event=>{event.preventDefault();propertyFilters=readCardFilters(filterForm);filterDialog.close();renderHomes()});$("property-filter-reset")?.addEventListener("click",()=>{propertyFilters={};filterForm?.reset();renderHomes()});
     function setPropertyMode(mode){const selected=["map","cards","table"].includes(mode)?mode:"cards";mapPanel.hidden=selected!=="map";cardsPanel.hidden=selected!=="cards";tablePanel.hidden=selected!=="table";for(const [key,button]of Object.entries(modeButtons)){button?.setAttribute("aria-pressed",String(key===selected));button?.classList.toggle("is-active",key===selected)}if(selected==="map"){const canvas=$("property-map-canvas");if(!canvas.dataset.mapLoaded||canvas.dataset.mapLoaded==="false")window.MunzilLotMap?.mount(canvas,window.munzilSelectedPropertyAddress||"")}}
     window.setPropertyViewMode=setPropertyMode;
     setPropertyCardSize(propertyCardSize);
-    window.applyPropertyMapFilters=function(){const status=$("property-market-status-filter")?.value||"",stage=$("property-review-stage-filter")?.value||"";let count=0;document.querySelectorAll("#property-map-selection-list [data-property-id]").forEach(item=>{const shown=(!status||item.dataset.marketStatus===status)&&(!stage||item.dataset.reviewStage===stage);item.hidden=!shown;if(shown)count++});document.querySelectorAll("[data-property-marker]").forEach(marker=>{const item=document.querySelector(`#property-map-selection-list [data-property-list-item][data-property-id="${CSS.escape(marker.dataset.propertyId)}"]`);marker.dataset.filtered=String(Boolean(item?.hidden))});document.querySelectorAll("#home-property-list [data-property-list-item],#home-property-table-body [data-property-list-item]").forEach(item=>{item.hidden=Boolean((status&&item.dataset.marketStatus!==status)||(stage&&item.dataset.reviewStage!==stage))});const countNode=$("property-map-result-count");if(countNode)countNode.textContent=`${count} properties shown`;window.dispatchEvent(new CustomEvent("property-map-filter-changed"))}
+    window.applyPropertyMapFilters=function(){const status=$("property-market-status-filter")?.value||"",stage=$("property-review-stage-filter")?.value||"";let count=0;document.querySelectorAll("#property-map-selection-list [data-property-id]").forEach(item=>{const shown=(!status||item.dataset.marketStatus===status)&&(!stage||item.dataset.reviewStage===stage);item.hidden=!shown;if(shown)count++});document.querySelectorAll("[data-property-marker]").forEach(marker=>{const item=document.querySelector(`#property-map-selection-list [data-property-list-item][data-property-id="${CSS.escape(marker.dataset.propertyId)}"]`);marker.dataset.filtered=String(Boolean(item?.hidden))});const countNode=$("property-map-result-count");if(countNode)countNode.textContent=`${count} properties shown`;window.dispatchEvent(new CustomEvent("property-map-filter-changed"))}
     $("property-market-status-filter")?.addEventListener("change",applyPropertyMapFilters);$("property-review-stage-filter")?.addEventListener("change",applyPropertyMapFilters);$("property-map-reset-filters")?.addEventListener("click",()=>{$("property-market-status-filter").value="";$("property-review-stage-filter").value="";applyPropertyMapFilters()});
     window.addEventListener("property-map-ready",()=>renderHomes());
     window.addEventListener("property-map-selected",event=>{const id=event.detail?.propertyId;if(!id)return;window.munzilSelectedPropertyAddress="";mapPanel.querySelectorAll("[data-property-list-item]").forEach(item=>{const selected=item.dataset.propertyId===id;item.classList.toggle("is-selected",selected);item.setAttribute("aria-current",selected?"true":"false")});history.pushState({property:id},"",`/homes-for-sale?property=${encodeURIComponent(id)}`)});
     for(const [mode,button]of Object.entries(modeButtons))button?.addEventListener("click",()=>setPropertyMode(mode));
     document.querySelectorAll("[data-property-card-size]").forEach(button=>button.addEventListener("click",()=>setPropertyCardSize(button.dataset.propertyCardSize)));
-    document.querySelectorAll("[data-property-sort]").forEach(button=>button.addEventListener("click",()=>{const key=button.dataset.propertySort;propertyTableSort={key,direction:propertyTableSort.key===key&&propertyTableSort.direction==="asc"?"desc":"asc"};renderPropertyTable(window.__munzilProperties||[])}));
+    document.querySelectorAll("[data-property-sort]").forEach(button=>button.addEventListener("click",()=>{const key=button.dataset.propertySort;propertyTableSort={key,direction:propertyTableSort.key===key&&propertyTableSort.direction==="asc"?"desc":"asc"};renderPropertyTable((window.__munzilProperties||[]).filter(property=>propertyMatchesFilters(property)))}));
     const propertyModal=$("home-property-modal");$("home-property-modal-close")?.addEventListener("click",()=>closeHomePropertyModal());$("home-property-modal-back")?.addEventListener("click",()=>closeHomePropertyModal());propertyModal?.addEventListener("cancel",event=>{event.preventDefault();closeHomePropertyModal()});propertyModal?.addEventListener("click",event=>{if(event.target===propertyModal)closeHomePropertyModal()});
     const dialog=$("home-property-dialog"),form=$("home-property-form");
     $("add-home-property")?.addEventListener("click",()=>dialog?.showModal());
