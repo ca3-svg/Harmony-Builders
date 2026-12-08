@@ -77,6 +77,9 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.wait_for_url(base + "/")
                 page.wait_for_selector(".journey-cards a")
                 assert page.locator(".journey-cards a").count() == 2
+                font_check = page.evaluate("async () => { await document.fonts.ready; return {body: getComputedStyle(document.body).fontFamily, heading: getComputedStyle(document.querySelector('h1')).fontFamily, loaded: document.fonts.check('400 16px Manrope') && document.fonts.check('700 24px Manrope')}; }")
+                assert font_check["body"].startswith('Manrope') and font_check["heading"].startswith('Manrope') and font_check["loaded"], font_check
+                results.append("Manrope variable font loads locally and is applied to body and heading text")
                 page.screenshot(path=str(OUT / "overview-desktop.png"), full_page=True)
                 results.append("overview exposes exactly the two buying paths")
                 page.locator(".workspace-brand").focus()
