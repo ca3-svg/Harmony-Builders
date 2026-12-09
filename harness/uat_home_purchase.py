@@ -98,6 +98,18 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 more_builder=page.locator(".workspace-more-links").get_by_role("link",name="Builders",exact=True)
                 more_builder.wait_for()
                 assert more_builder.locator("svg.workspace-icon").count()==1
+                more_models=page.locator(".workspace-more-links").get_by_role("link",name="Models",exact=True)
+                more_models.click();page.wait_for_url("**/models")
+                assert page.locator("body").get_attribute("data-initial-view")=="models"
+                page.locator("#model-explorer").wait_for(state="visible")
+                assert page.locator("#model-explorer").is_visible()
+                page.locator(".workspace-more summary").click()
+                page.locator(".workspace-more-links").get_by_role("link",name="Favorites",exact=True).click()
+                page.wait_for_url("**/favorites")
+                assert page.locator("body").get_attribute("data-initial-view")=="favorites"
+                page.locator("#favorites").wait_for(state="visible")
+                assert page.locator("#favorites").is_visible()
+                results.append("desktop More menu opens the Models workspace and Favorites page by click")
                 assert page.get_by_role("button",name="Search",exact=True).locator("svg.workspace-icon").count()==1
                 results.append("keyboard reaches both journey cards and More; nav and search icons preserve accessible labels")
                 page.set_viewport_size({"width":390,"height":844})
@@ -105,8 +117,19 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 mobile_overview=page.evaluate("({viewport:innerWidth,scroll:document.documentElement.scrollWidth})")
                 assert mobile_overview["scroll"]<=mobile_overview["viewport"],mobile_overview
                 page.locator(".workspace-more summary").click()
-                mobile_menu=page.evaluate("()=>{const menu=document.querySelector('.workspace-more-links'),nav=document.querySelector('.workspace-nav'),r=menu.getBoundingClientRect(),n=nav.getBoundingClientRect();return {menuBottom:r.bottom,navTop:n.top,menuWidth:r.width,viewport:innerWidth,links:menu.querySelectorAll('a').length,iconless:[...menu.querySelectorAll('a')].filter(a=>!a.querySelector('svg.workspace-icon')).length}}")
-                assert mobile_menu["menuBottom"]<=mobile_menu["navTop"]+1 and mobile_menu["menuWidth"]<=mobile_menu["viewport"] and mobile_menu["links"]==9 and mobile_menu["iconless"]==0,mobile_menu
+                mobile_menu=page.evaluate("()=>{const menu=document.querySelector('.workspace-more-links'),nav=document.querySelector('.workspace-nav'),r=menu.getBoundingClientRect(),n=nav.getBoundingClientRect(),links=[...menu.querySelectorAll('a')];return {menuBottom:r.bottom,navTop:n.top,menuWidth:r.width,viewport:innerWidth,links:links.length,iconless:links.filter(a=>!a.querySelector('svg.workspace-icon')).length,targetHeights:Object.fromEntries(links.filter(a=>['Models','Favorites'].includes(a.innerText.trim())).map(a=>[a.innerText.trim(),a.getBoundingClientRect().height]))}}")
+                assert mobile_menu["menuBottom"]<=mobile_menu["navTop"]+1 and mobile_menu["menuWidth"]<=mobile_menu["viewport"] and mobile_menu["links"]==9 and mobile_menu["iconless"]==0 and all(height>=44 for height in mobile_menu["targetHeights"].values()),mobile_menu
+                page.locator(".workspace-more-links").get_by_role("link",name="Models",exact=True).click()
+                page.wait_for_url("**/models")
+                page.locator("#model-explorer").wait_for(state="visible")
+                assert page.locator("#model-explorer").is_visible()
+                page.locator(".workspace-more summary").click()
+                page.locator(".workspace-more-links").get_by_role("link",name="Favorites",exact=True).click()
+                page.wait_for_url("**/favorites")
+                page.locator("#favorites").wait_for(state="visible")
+                assert page.locator("#favorites").is_visible()
+                results.append("mobile More menu items for Models and Favorites remain visible, tappable, and navigate successfully")
+                page.goto(base+"/",wait_until="networkidle")
                 page.locator(".workspace-more summary").click()
                 page.screenshot(path=str(OUT/"overview-mobile-390.png"),full_page=True)
                 page.set_viewport_size({"width":1280,"height":800})
