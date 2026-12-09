@@ -1,4 +1,4 @@
-import os,tempfile,unittest,io,json
+import os,tempfile,unittest,io,json,sqlite3
 os.environ["HARMONY_TEST"]="1"
 from app import create_app
 from seed import catalogue
@@ -94,6 +94,25 @@ class AppTests(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         self.assertEqual(response.mimetype,"image/png")
         self.assertEqual(response.data,photo)
+
+    def test_cleanup_keeps_photo_referenced_by_listing_snapshot(self):
+        import hashlib
+        token=self.login()
+        contact=self.client.post("/api/contacts",json={"name":"Cleanup trigger"},headers={"X-CSRF-Token":token}).json["contact"]
+        photo=b"\x89PNG\r\n\x1a\nlisting snapshot photo"
+        sha=hashlib.sha256(photo).hexdigest()
+        db_path=os.path.join(self.tmp.name,"harmony.sqlite")
+        with sqlite3.connect(db_path) as conn:
+            conn.execute("INSERT INTO home_properties(id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?)",("photo-property","Shaun","now","Shaun","now"))
+            snapshot=json.dumps({"exa_import":{"photos":[{"url":"/purchase-media/"+sha,"asset_sha":sha}]}})
+            conn.execute("INSERT INTO listing_campaigns(id,property_id,source_snapshot_json,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?)",("photo-listing","photo-property",snapshot,"Shaun","now","Shaun","now"))
+            conn.execute("INSERT INTO assets(sha,name,data) VALUES(?,?,?)",(sha,"listing-photo.png",photo))
+        deleted=self.client.delete("/api/contacts/"+contact["id"],headers={"X-CSRF-Token":token})
+        self.assertEqual(deleted.status_code,200,deleted.data)
+        with sqlite3.connect(db_path) as conn:
+            self.assertIsNotNone(conn.execute("SELECT 1 FROM assets WHERE sha=?",(sha,)).fetchone())
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute("DELETE FROM assets WHERE sha=?",(sha,))
     def test_catalogue_rejects_missing_builder_name_without_activating(self):
         token=self.login();old=self.client.get("/api/catalogue").json["meta"]["sha"]
         d=catalogue();d["builders"][0].pop("builder")

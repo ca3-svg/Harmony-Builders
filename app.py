@@ -435,6 +435,14 @@ def create_app(config=None):
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(3,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(4,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         """)
+        c.execute("""CREATE TRIGGER IF NOT EXISTS protect_listing_photo_assets
+            BEFORE DELETE ON assets
+            WHEN EXISTS (
+                SELECT 1 FROM listing_campaigns lc,
+                    json_tree(CASE WHEN json_valid(lc.source_snapshot_json) THEN lc.source_snapshot_json ELSE '{}' END) AS photo_ref
+                WHERE photo_ref.key='asset_sha' AND photo_ref.value=OLD.sha
+            )
+            BEGIN SELECT RAISE(ABORT,'Asset is still referenced by a listing photo'); END""")
         for existing_property in list(c.execute("SELECT id,address_line,parcel_identifier FROM home_properties")):
             if not c.execute("SELECT 1 FROM home_property_locations WHERE property_id=?",(existing_property["id"],)).fetchone():
                 save_property_map_location(c,existing_property["id"],existing_property["address_line"],existing_property["parcel_identifier"])
