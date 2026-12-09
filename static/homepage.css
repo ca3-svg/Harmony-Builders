@@ -475,6 +475,11 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
 .property-hero-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,.78fr);align-items:stretch;gap:16px;margin-bottom:16px}
 .property-photo-column{display:grid;gap:12px;min-width:0}
 .property-photo-gallery{min-width:0;padding:10px;border:1px solid var(--home-line);border-radius:var(--home-radius);background:var(--home-card);box-shadow:var(--home-shadow)}
+.property-photo-upload{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:10px;padding:12px;border:1px solid var(--home-line);border-radius:12px;background:var(--home-paper)}
+.property-photo-upload label{grid-column:1/-1;display:grid;gap:6px;font-weight:600;color:var(--home-ink)}
+.property-photo-upload input[type=file]{max-width:100%;font-size:.86rem}
+.property-photo-upload .form-control{min-width:0}
+.property-photo-upload [role=status]{grid-column:1/-1}
 .property-photo-stage{position:relative;display:grid;place-items:center;aspect-ratio:16/8.4;min-height:260px;overflow:hidden;border-radius:12px;background:#e8ece3}
 .property-photo-open{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;border-radius:inherit;background:transparent;cursor:zoom-in}
 .property-photo-open>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
