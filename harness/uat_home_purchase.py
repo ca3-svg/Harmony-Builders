@@ -103,13 +103,14 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert page.locator("body").get_attribute("data-initial-view")=="models"
                 page.locator("#model-explorer").wait_for(state="visible")
                 assert page.locator("#model-explorer").is_visible()
-                page.locator(".workspace-more summary").click()
-                page.locator(".workspace-more-links").get_by_role("link",name="Favorites",exact=True).click()
-                page.wait_for_url("**/favorites")
+                favorite_link=page.locator(".workspace-favorites")
+                assert favorite_link.locator("svg.workspace-icon").count()==1
+                favorite_link.click();page.wait_for_url("**/favorites")
                 assert page.locator("body").get_attribute("data-initial-view")=="favorites"
-                page.locator("#favorites").wait_for(state="visible")
-                assert page.locator("#favorites").is_visible()
-                results.append("desktop More menu opens the Models workspace and Favorites page by click")
+                page.locator("#homes-for-sale").wait_for(state="visible")
+                assert page.locator("#homes-for-sale").is_visible()
+                assert all(page.locator(selector).is_visible() for selector in ["#properties-map-view","#properties-cards-view","#properties-table-view"])
+                results.append("desktop header heart opens property favorites with map, cards, and table modes")
                 assert page.get_by_role("button",name="Search",exact=True).locator("svg.workspace-icon").count()==1
                 results.append("keyboard reaches both journey cards and More; nav and search icons preserve accessible labels")
                 page.set_viewport_size({"width":390,"height":844})
@@ -117,23 +118,22 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 mobile_overview=page.evaluate("({viewport:innerWidth,scroll:document.documentElement.scrollWidth})")
                 assert mobile_overview["scroll"]<=mobile_overview["viewport"],mobile_overview
                 page.locator(".workspace-more summary").click()
-                mobile_menu=page.evaluate("()=>{const menu=document.querySelector('.workspace-more-links'),nav=document.querySelector('.workspace-nav'),r=menu.getBoundingClientRect(),n=nav.getBoundingClientRect(),links=[...menu.querySelectorAll('a')];return {menuBottom:r.bottom,navTop:n.top,menuWidth:r.width,viewport:innerWidth,links:links.length,iconless:links.filter(a=>!a.querySelector('svg.workspace-icon')).length,targetHeights:Object.fromEntries(links.filter(a=>['Models','Favorites'].includes(a.innerText.trim())).map(a=>[a.innerText.trim(),a.getBoundingClientRect().height]))}}")
-                assert mobile_menu["menuBottom"]<=mobile_menu["navTop"]+1 and mobile_menu["menuWidth"]<=mobile_menu["viewport"] and mobile_menu["links"]==9 and mobile_menu["iconless"]==0 and all(height>=44 for height in mobile_menu["targetHeights"].values()),mobile_menu
+                mobile_menu=page.evaluate("()=>{const menu=document.querySelector('.workspace-more-links'),nav=document.querySelector('.workspace-nav'),r=menu.getBoundingClientRect(),n=nav.getBoundingClientRect(),links=[...menu.querySelectorAll('a')];return {menuBottom:r.bottom,navTop:n.top,menuWidth:r.width,viewport:innerWidth,links:links.length,iconless:links.filter(a=>!a.querySelector('svg.workspace-icon')).length,targetHeights:Object.fromEntries(links.filter(a=>['Models'].includes(a.innerText.trim())).map(a=>[a.innerText.trim(),a.getBoundingClientRect().height]))}}")
+                assert mobile_menu["menuBottom"]<=mobile_menu["navTop"]+1 and mobile_menu["menuWidth"]<=mobile_menu["viewport"] and mobile_menu["links"]==8 and mobile_menu["iconless"]==0 and all(height>=44 for height in mobile_menu["targetHeights"].values()),mobile_menu
                 page.locator(".workspace-more-links").get_by_role("link",name="Models",exact=True).click()
                 page.wait_for_url("**/models")
                 page.locator("#model-explorer").wait_for(state="visible")
                 assert page.locator("#model-explorer").is_visible()
-                page.locator(".workspace-more summary").click()
-                page.locator(".workspace-more-links").get_by_role("link",name="Favorites",exact=True).click()
-                page.wait_for_url("**/favorites")
-                page.locator("#favorites").wait_for(state="visible")
-                assert page.locator("#favorites").is_visible()
-                results.append("mobile More menu items for Models and Favorites remain visible, tappable, and navigate successfully")
+                page.locator(".workspace-favorites").click();page.wait_for_url("**/favorites")
+                page.locator("#homes-for-sale").wait_for(state="visible")
+                assert page.locator("#homes-for-sale").is_visible()
+                assert page.locator(".workspace-favorites").is_visible()
+                results.append("mobile menu keeps Favorites separate; header heart opens the saved-property workspace")
                 page.goto(base+"/",wait_until="networkidle")
                 page.locator(".workspace-more summary").click()
                 page.screenshot(path=str(OUT/"overview-mobile-390.png"),full_page=True)
                 page.set_viewport_size({"width":1280,"height":800})
-                for route,expected in [("/build-new","build-new"),("/homes-for-sale","homes-for-sale"),("/compare","compare"),("/builders","builders"),("/models","models"),("/favorites","favorites"),("/contacts","contacts"),("/configure",None),("/community","community"),("/lots","lots"),("/records","records"),("/research","research")]:
+                for route,expected in [("/build-new","build-new"),("/homes-for-sale","homes-for-sale"),("/compare","compare"),("/builders","builders"),("/models","models"),("/favorites","favorites"),("/favorites/models","model-favorites"),("/contacts","contacts"),("/configure",None),("/community","community"),("/lots","lots"),("/records","records"),("/research","research")]:
                     page.goto(base+route,wait_until="domcontentloaded")
                     actual=page.locator("body").get_attribute("data-initial-view")
                     assert actual==expected,(route,actual)
@@ -341,7 +341,23 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.get_by_role("button",name="Remove from favorites").wait_for()
                 assert page.evaluate("async()=> (await (await fetch('/api/home-properties?favorites=1')).json()).properties.length") == 1
                 page.goto(base+"/favorites",wait_until="networkidle")
-                page.locator(".favorite-property-card").get_by_role("heading",name="55 Harness Avenue").wait_for()
+                assert page.locator("#homes-for-sale").is_visible()
+                page.locator("#home-property-list .property-card").get_by_text("55 Harness Avenue").wait_for()
+                assert page.locator("#property-card-result-count").inner_text()=="Showing 1 saved property"
+                page.locator("#properties-table-view").click()
+                assert page.locator("#property-table-mode-panel").is_visible()
+                assert page.locator(".property-results-table tbody tr").count()==1
+                page.locator("#properties-map-view").click()
+                assert page.locator("#property-map-mode-panel").is_visible()
+                page.locator("#properties-cards-view").click()
+                page.locator("#property-open-filters").click()
+                assert page.locator("#property-filter-dialog").is_visible()
+                page.locator("#property-filter-close").click()
+                assert page.locator("#workspace-favorites-count").inner_text()=="+1"
+                page.get_by_role("link",name="Model favorites").click();page.wait_for_url("**/favorites/models")
+                page.locator("#favorites").wait_for(state="visible")
+                assert page.locator("#favorites").is_visible()
+                results.append("favorites page uses property workspace filters and view modes, badge count updates, and model rankings remain available")
                 page.goto(base+f"/homes/{property_id}",wait_until="networkidle")
                 assert page.locator("body[data-initial-view='home-property-detail'] .workspace-search").is_hidden()
                 assert page.locator(".property-heading-actions [aria-label='Property review stage']").is_visible()

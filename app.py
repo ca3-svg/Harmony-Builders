@@ -658,7 +658,10 @@ def create_app(config=None):
     def logout():
         session.clear();return redirect(url_for("login"))
     def catalogue_page(view="explore", entity_id=None):
-        return render_template("index.html",csrf=session["csrf"],initial_view=view,entity_id=entity_id or "")
+        with db() as c:
+            property_favorites=c.execute("SELECT COUNT(*) FROM home_properties WHERE is_favorite=1").fetchone()[0]
+            model_favorites=c.execute("SELECT COUNT(DISTINCT model_id) FROM model_preferences WHERE favourite=1").fetchone()[0]
+        return render_template("index.html",csrf=session["csrf"],initial_view=view,entity_id=entity_id or "",favorites_count=int(property_favorites or 0)+int(model_favorites or 0))
     @app.get("/")
     def index(): return catalogue_page("explore")
     @app.get("/builders")
@@ -691,6 +694,8 @@ def create_app(config=None):
     def records_page(): return catalogue_page("records")
     @app.get("/favorites")
     def favorites_page(): return catalogue_page("favorites")
+    @app.get("/favorites/models")
+    def model_favorites_page(): return catalogue_page("model-favorites")
     @app.get("/contacts")
     def contacts_page(): return catalogue_page("contacts")
     @app.get("/models/<model_id>")
@@ -1299,6 +1304,13 @@ def create_app(config=None):
             return jsonify(error=f"Listing details were not imported, so this candidate remains unapproved. {exc}"),502
         except sqlite3.IntegrityError:
             return jsonify(error="Could not add candidate; check for an existing listing"),409
+    @app.get("/api/favorites/count")
+    def favorites_count():
+        with db() as c:
+            properties=c.execute("SELECT COUNT(*) FROM home_properties WHERE is_favorite=1").fetchone()[0]
+            models=c.execute("SELECT COUNT(DISTINCT model_id) FROM model_preferences WHERE favourite=1").fetchone()[0]
+        return jsonify(count=int(properties or 0)+int(models or 0))
+
     @app.get("/api/home-properties")
     def list_home_properties():
         query=request.args.get("q","").strip().casefold()

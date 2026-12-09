@@ -1,5 +1,5 @@
 {% set active_view = initial_view|default("planner") %}
-{% set section = {"builder-detail": "builders", "model-detail": "models", "property-detail": "lots", "home-property-detail": "homes-for-sale", "build-project-detail": "build-new"}.get(active_view, active_view) %}
+{% set section = {"builder-detail": "builders", "model-detail": "models", "property-detail": "lots", "home-property-detail": "homes-for-sale", "build-project-detail": "build-new", "model-favorites": "favorites"}.get(active_view, active_view) %}
 {% macro icon(name) -%}
 <svg class="workspace-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
   {% if name == "home" %}<path d="m3 10 9-7 9 7M5.5 9v12h13V9M10 21v-7h4v7"/>
@@ -37,14 +37,17 @@
       </a>
       {% endfor %}
       <details class="workspace-more">
-        <summary{% if section in ["community", "lots", "research", "records", "planner", "contacts", "builders", "models", "favorites"] %} class="workspace-current"{% endif %}>{{ icon("more") }}<span>More</span></summary>
+        <summary{% if section in ["community", "lots", "research", "records", "planner", "contacts", "builders", "models"] %} class="workspace-current"{% endif %}>{{ icon("more") }}<span>More</span></summary>
         <div class="workspace-more-links">
-          {% for key, href, label in [("builders", "/builders", "Builders"), ("models", "/models", "Models"), ("favorites", "/favorites", "Favorites"), ("contacts", "/contacts", "Contacts"), ("planner", "/configure", "Move-in planner"), ("community", "/community", "Community"), ("lots", "/lots", "Lots and addresses"), ("records", "/records", "Catalogue records"), ("research", "/research", "Research and imports")] %}
+          {% for key, href, label in [("builders", "/builders", "Builders"), ("models", "/models", "Models"), ("contacts", "/contacts", "Contacts"), ("planner", "/configure", "Move-in planner"), ("community", "/community", "Community"), ("lots", "/lots", "Lots and addresses"), ("records", "/records", "Catalogue records"), ("research", "/research", "Research and imports")] %}
           <a href="{{ href }}"{% if section == key %} aria-current="{% if section == active_view %}page{% else %}location{% endif %}"{% endif %}>{{ icon(key) }}<span>{{ label }}</span></a>
           {% endfor %}
         </div>
       </details>
     </nav>
+    <a class="workspace-favorites{% if favorites_count|default(0) > 0 %} has-favorites{% endif %}" href="/favorites"{% if section == "favorites" %} aria-current="page"{% endif %} aria-label="Favorites{% if favorites_count|default(0) > 0 %}, {{ favorites_count }} saved{% endif %}" title="Favorites">
+      {{ icon("favorites") }}<span id="workspace-favorites-count" class="workspace-favorites-count"{% if favorites_count|default(0) == 0 %} hidden{% endif %}>+{{ favorites_count|default(0) }}</span>
+    </a>
     <form method="post" action="/logout" class="workspace-account">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <button type="submit" aria-label="Sign out" title="Sign out">{{ icon("account") }}<span class="visually-hidden">Sign out</span></button>
