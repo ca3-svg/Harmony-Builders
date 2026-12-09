@@ -434,6 +434,7 @@ def create_app(config=None):
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(2,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(3,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(4,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+        INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(5,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         """)
         c.execute("""CREATE TRIGGER IF NOT EXISTS protect_listing_photo_assets
             BEFORE DELETE ON assets
@@ -463,6 +464,8 @@ def create_app(config=None):
         property_columns={row["name"] for row in c.execute("PRAGMA table_info(home_properties)")}
         if "is_favorite" not in property_columns:
             c.execute("ALTER TABLE home_properties ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0 CHECK(is_favorite IN (0,1))")
+        if "is_showhome" not in property_columns:
+            c.execute("ALTER TABLE home_properties ADD COLUMN is_showhome INTEGER NOT NULL DEFAULT 0 CHECK(is_showhome IN (0,1))")
         if not c.execute("SELECT 1 FROM settings WHERE key='active'").fetchone():
             d=parse_seed(); import_data(c,d,dump(d).encode(),"Starter index; import full research ZIP")
         relational.schema(c)
@@ -927,6 +930,7 @@ def create_app(config=None):
         prop=c.execute("SELECT * FROM home_properties WHERE id=?",(property_id,)).fetchone()
         if not prop:return None
         result=dict(prop)
+        result["is_showhome"]=bool(result.get("is_showhome"))
         map_location=c.execute("SELECT state,method,lot_feature_id,precision,source,confidence,latitude,longitude,confirmed_by,confirmed_at,updated_at FROM home_property_locations WHERE property_id=?",(property_id,)).fetchone()
         result["map_location"]=dict(map_location) if map_location else {"state":"unresolved","method":"none","precision":"unknown","confidence":"none"}
         result["location_state"]=result["map_location"]["state"]
@@ -1327,6 +1331,7 @@ def create_app(config=None):
             result=[]
             for row in rows:
                 item=dict(row)
+                item["is_showhome"]=bool(item.get("is_showhome"))
                 if favorites_only and not item.get("is_favorite"):continue
                 saved_location=c.execute("SELECT state,method,lot_feature_id,precision,source,confidence,latitude,longitude,confirmed_by,confirmed_at,updated_at FROM home_property_locations WHERE property_id=?",(item["id"],)).fetchone()
                 item["map_location"]=dict(saved_location) if saved_location else {"state":"unresolved","method":"none","precision":"unknown","confidence":"none"}
@@ -1394,6 +1399,8 @@ def create_app(config=None):
                             listing_text.append(imported.get("title",""))
                             listing_text.append(json.dumps(imported.get("fields",{}),ensure_ascii=False,default=str))
                     search_values=[item.get(key,"") for key in ("address_line","unit","city","region","postal_code","country","parcel_identifier","notes","stage")]
+                    if item.get("is_showhome"):
+                        search_values.extend(("show home","show homes","showhome","model home"))
                     search_values.append(json.dumps(fields,ensure_ascii=False,default=str))
                     search_values.extend(price_text+related_names+listing_text+comments)
                     search_values.extend(" ".join(str(value or "") for value in row) for row in contact_rows)
@@ -1433,7 +1440,7 @@ def create_app(config=None):
             for prop in properties:
                 campaigns=[dict(x) for x in c.execute("SELECT * FROM listing_campaigns WHERE property_id=?",(prop["id"],))]
                 mls=" ".join(x.get("mls_system","")+" "+x.get("mls_number","") for x in campaigns)
-                add("Property",prop["address_line"] or "Property without confirmed address",", ".join(filter(None,(prop["city"],prop["region"]))),"/homes/"+prop["id"],[prop["address_line"],prop["unit"],prop["city"],prop["region"],prop["postal_code"],mls])
+                add("Property",prop["address_line"] or "Property without confirmed address",", ".join(filter(None,(prop["city"],prop["region"]))),"/homes/"+prop["id"],[prop["address_line"],prop["unit"],prop["city"],prop["region"],prop["postal_code"],mls,"show home" if prop["is_showhome"] else "","showhome" if prop["is_showhome"] else ""])
             for project in c.execute("SELECT id,name,model_id,stage FROM build_projects ORDER BY updated_at DESC"):
                 add("Build project",project["name"],project["stage"],"/builds/"+project["id"],[project["name"],project["model_id"],project["stage"]])
             for contact in c.execute("SELECT * FROM contacts ORDER BY name COLLATE NOCASE"):
@@ -1546,6 +1553,8 @@ def create_app(config=None):
         address_status=x.get("address_status")
         if address_status is not None and address_status not in ("unknown","reported","confirmed"):
             return jsonify(error="Choose a valid address verification status"),400
+        showhome=x.get("is_showhome")
+        if showhome is not None and not isinstance(showhome,bool):return jsonify(error="Show home status must be true or false"),400
         raw_overrides=x.get("manual_overrides",{})
         if not isinstance(raw_overrides,dict):return jsonify(error="Invalid property details"),400
         text_limits={"property_type":120,"garage_type":120,"description":1200,"listing_date":40}
@@ -1576,16 +1585,18 @@ def create_app(config=None):
                 c.execute("BEGIN IMMEDIATE")
                 prop=c.execute("SELECT * FROM home_properties WHERE id=?",(property_id,)).fetchone()
                 if not prop:return jsonify(error="Property not found"),404
-                if values or address_status:
+                if values or address_status or showhome is not None:
                     assignments={**values}
                     if address_status:assignments["address_status"]=address_status
+                    if showhome is not None:assignments["is_showhome"]=int(showhome)
                     if "address_line" in values and values["address_line"] and not address_status and prop["address_status"]=="unknown":assignments["address_status"]="reported"
                     sql=", ".join(f"{key}=?" for key in assignments)
                     c.execute(f"UPDATE home_properties SET {sql},updated_by_name=?,updated_at=? WHERE id=?",(*assignments.values(),actor,stamp,property_id))
-                    prior_location=c.execute("SELECT state FROM home_property_locations WHERE property_id=?",(property_id,)).fetchone()
-                    location_identity_changed=any(key in values and values[key]!=prop[key] for key in ("address_line","parcel_identifier"))
-                    if prior_location and prior_location["state"]=="confirmed" and location_identity_changed:c.execute("DELETE FROM home_property_locations WHERE property_id=?",(property_id,))
-                    save_property_map_location(c,property_id,values.get("address_line",prop["address_line"]),values.get("parcel_identifier",prop["parcel_identifier"]))
+                    if any(key in values for key in ("address_line","parcel_identifier")):
+                        prior_location=c.execute("SELECT state FROM home_property_locations WHERE property_id=?",(property_id,)).fetchone()
+                        location_identity_changed=any(key in values and values[key]!=prop[key] for key in ("address_line","parcel_identifier"))
+                        if prior_location and prior_location["state"]=="confirmed" and location_identity_changed:c.execute("DELETE FROM home_property_locations WHERE property_id=?",(property_id,))
+                        save_property_map_location(c,property_id,values.get("address_line",prop["address_line"]),values.get("parcel_identifier",prop["parcel_identifier"]))
                 if overrides:
                     campaign=c.execute("SELECT * FROM listing_campaigns WHERE property_id=? ORDER BY COALESCE(last_seen_at,created_at) DESC,id DESC LIMIT 1",(property_id,)).fetchone()
                     if not campaign:return jsonify(error="Add a listing before editing listing facts"),409
