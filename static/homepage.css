@@ -27,7 +27,7 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
 .home-active #alert { margin: 12px 0; }
 
 /* Compact, evergreen navigation, with the same icon system throughout the app. */
-.workspace-header { overflow: visible; color: var(--home-card); background: var(--home-evergreen); box-shadow: none; }
+.workspace-header { position:relative; z-index:100; overflow:visible; color:var(--home-card); background:var(--home-evergreen); box-shadow:none; }
 .workspace-header::after { display: none; }
 .workspace-header > .workspace-header-inner {
   display: grid;

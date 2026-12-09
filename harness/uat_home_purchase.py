@@ -355,6 +355,18 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert page.locator("#property-activity-section").is_visible()
                 assert page.locator(".property-activity-timeline").is_visible()
                 assert page.locator("#property-notes-section #property-comments").count()==1
+                page.locator(".workspace-more summary").click()
+                menu_layer=page.evaluate("""()=>{
+                  const menu=document.querySelector('.workspace-more-links');
+                  return [...menu.querySelectorAll('a')].map(link=>{
+                    const r=link.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+                    const top=document.elementFromPoint(x,y);
+                    return {name:link.innerText.trim(),inViewport:r.top>=0&&r.bottom<=innerHeight,topmost:!!top&&link.contains(top)};
+                  }).filter(item=>item.inViewport)
+                }""")
+                assert menu_layer and all(item["topmost"] for item in menu_layer),menu_layer
+                page.locator(".workspace-more summary").click()
+                results.append("desktop More menu stays above the sticky property section bar; every visible menu row is clickable")
                 map_disclosure=page.locator("#property-location-section .property-map-disclosure")
                 property_map=page.locator("#property-location-section .lot-map-viewport")
                 property_map.wait_for(state="visible")
