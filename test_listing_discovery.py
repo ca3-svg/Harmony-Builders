@@ -145,6 +145,69 @@ class ListingDiscoveryApiTests(unittest.TestCase):
             self.assertEqual(json.loads(listing["source_snapshot_json"])["exa_import"]["source"],"Exa Contents")
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM listing_candidate_notifications WHERE candidate_id=?", (candidate_id,)).fetchone()[0], 1)
 
+    def test_candidate_import_holds_possible_address_and_mls_duplicates(self):
+        self.csrf=self.login();self.app.config["EXA_API_KEY"]="test-only"
+        existing=self.client.post("/api/home-properties",json={"address_line":"123 Harmony Way","city":"Springbank","region":"AB","postal_code":"T3Z 0A1"},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(existing.status_code,201,existing.data)
+        existing_id=existing.json["property"]["id"]
+        mls_existing=self.client.post("/api/home-properties",json={"address_line":"8 Prairie View","city":"Springbank","region":"AB","mls_system":"CREB","mls_number":"A9999999"},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(mls_existing.status_code,201,mls_existing.data)
+        mls_existing_id=mls_existing.json["property"]["id"]
+        items=[{"url":f"https://broker.example/harmony/duplicate-{n}","domain":"broker.example","url_hash":listing_discovery.url_key(f"https://broker.example/harmony/duplicate-{n}")} for n in (1,2,3)]
+        with patch("app.listing_discovery.search",return_value=items):
+            self.assertEqual(self.client.post("/api/listing-discovery/run",json={},headers={"X-CSRF-Token":self.csrf}).status_code,200)
+        candidates=self.client.get("/api/listing-candidates").json["candidates"]
+        by_url={row["source_url"]:row["id"] for row in candidates}
+        address_page={"fields":{"address_line":" 123   HARMONY WAY ","unit":"Unit 2","city":"Springbank","region":"AB","postal_code":"T3Z 0A1","mls_system":"CREB","mls_number":"A1111111","currency":"CAD","asking_price":700000}}
+        mls_page={"fields":{"address_line":"77 Different Lane","city":"Springbank","region":"AB","mls_system":"CREB","mls_number":"A9999999","currency":"CAD","asking_price":700000}}
+        separate_page={"fields":{"address_line":"123 Harmony Way","city":"Springbank","region":"AB","postal_code":"T3Z 0A1","mls_system":"CREB","mls_number":"A3333333","currency":"CAD","asking_price":700000}}
+        with patch("app.exa_listing_import.fetch_listing",side_effect=[address_page,mls_page,separate_page]):
+            address_result=self.client.post(f"/api/listing-candidates/{by_url[items[0]['url']]}/import",json={},headers={"X-CSRF-Token":self.csrf})
+            mls_result=self.client.post(f"/api/listing-candidates/{by_url[items[1]['url']]}/import",json={},headers={"X-CSRF-Token":self.csrf})
+            separate_result=self.client.post(f"/api/listing-candidates/{by_url[items[2]['url']]}/import",json={},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(address_result.status_code,409,address_result.data)
+        self.assertIn("address match; unit incomplete",address_result.json["duplicate_check"]["matches"][0]["methods"])
+        self.assertEqual(address_result.json["duplicate_check"]["matches"][0]["property_id"],existing_id)
+        self.assertEqual(mls_result.status_code,409,mls_result.data)
+        self.assertIn("MLS number",mls_result.json["duplicate_check"]["matches"][0]["methods"])
+        self.assertEqual(self.client.get("/api/listing-candidates").json["total_count"],3)
+        with self.db() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM home_properties").fetchone()[0],2)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM listing_campaigns").fetchone()[0],1)
+        with patch("app.exa_listing_import.fetch_listing",return_value=mls_page):
+            forced_mls=self.client.post(f"/api/listing-candidates/{by_url[items[1]['url']]}/import",json={"allow_possible_duplicate":True},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(forced_mls.status_code,409)
+        with patch("app.exa_listing_import.fetch_listing",side_effect=[address_page,mls_page,separate_page]):
+            attached_address=self.client.post(f"/api/listing-candidates/{by_url[items[0]['url']]}/import",json={"attach_to_property_id":existing_id},headers={"X-CSRF-Token":self.csrf})
+            attached_mls=self.client.post(f"/api/listing-candidates/{by_url[items[1]['url']]}/import",json={"attach_to_property_id":mls_existing_id},headers={"X-CSRF-Token":self.csrf})
+            explicit_separate=self.client.post(f"/api/listing-candidates/{by_url[items[2]['url']]}/import",json={"allow_possible_duplicate":True},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(attached_address.status_code,201,attached_address.data)
+        self.assertEqual(attached_address.json["property"]["id"],existing_id)
+        self.assertEqual(attached_mls.status_code,201,attached_mls.data)
+        self.assertEqual(attached_mls.json["property"]["id"],mls_existing_id)
+        self.assertEqual(explicit_separate.status_code,201,explicit_separate.data)
+        self.assertNotIn(explicit_separate.json["property"]["id"],[existing_id,mls_existing_id])
+        with self.db() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM home_properties").fetchone()[0],3)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM listing_campaigns").fetchone()[0],3)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM listing_observations WHERE campaign_id=(SELECT id FROM listing_campaigns WHERE property_id=? LIMIT 1)",(mls_existing_id,)).fetchone()[0],2)
+
+    def test_scheduled_discovery_skips_canonical_listing_url_duplicates(self):
+        self.csrf=self.login()
+        self.app.config["EXA_API_KEY"]="test-only"
+        saved=self.client.post("/api/home-properties",json={"mls_system":"CREB","mls_number":"A7654321"},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(saved.status_code,201,saved.data)
+        with self.db() as conn:
+            conn.execute("UPDATE listing_campaigns SET listing_url=? WHERE property_id=?",("https://broker.example/harmony/home?source=mail",saved.json["property"]["id"]))
+        url="https://BROKER.example/harmony/home?utm_source=weekly&source=mail"
+        item={"url":listing_discovery.safe_candidate_url(url,[])[0],"domain":"broker.example","url_hash":listing_discovery.url_key(url)}
+        with patch("app.listing_discovery.search",return_value=[item]):
+            result=self.client.post("/api/listing-discovery/run",json={},headers={"X-CSRF-Token":self.csrf})
+        self.assertEqual(result.status_code,200,result.data)
+        self.assertEqual(result.json["new_count"],0)
+        self.assertEqual(result.json["duplicate_count"],1)
+        self.assertEqual(self.client.get("/api/listing-candidates").json["total_count"],0)
+
     def test_failed_run_keeps_prior_candidates_and_exposes_error(self):
         self.csrf = self.login()
         self.app.config.update({"EXA_API_KEY": "test-only", "LISTING_DISCOVERY_ALLOWED_DOMAINS": "broker.example", "LISTING_DISCOVERY_AUTHORIZATION_REF": "permission-record-1"})

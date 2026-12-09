@@ -884,13 +884,15 @@ def create_app(config=None):
         for row in rows:
             methods=[]
             system=normalize_system(row["mls_system"] or "");number=normalize_mls(row["mls_number"] or "")
-            if target_mls[0] and target_mls[1] and target_mls==(system,number):methods.append("MLS number")
+            if target_mls[1] and number and target_mls[1]==number:methods.append("MLS number")
             if target_url and target_url==canonical_url(row["listing_url"]):methods.append("listing link")
             existing_address=address_identity(row)
             if target_address and existing_address:
-                core_match=target_address[:4]==existing_address[:4]
+                street_city_region_match=(target_address[0],target_address[2],target_address[3])==(existing_address[0],existing_address[2],existing_address[3])
+                unit_compatible=not(target_address[1] and existing_address[1]) or target_address[1]==existing_address[1]
                 postal_compatible=not(target_address[4] and existing_address[4]) or target_address[4]==existing_address[4]
-                if core_match and postal_compatible:methods.append("normalized address")
+                if street_city_region_match and unit_compatible and postal_compatible:
+                    methods.append("address match; unit incomplete" if target_address[1]!=existing_address[1] else "normalized address")
             if methods:
                 match=matches.setdefault(row["id"],{"property_id":row["id"],"address_line":row["address_line"],"unit":row["unit"],"city":row["city"],"region":row["region"],"methods":[]})
                 match["methods"]=sorted(set(match["methods"]+methods))
@@ -1108,7 +1110,10 @@ def create_app(config=None):
             with db() as c:
                 c.execute("BEGIN IMMEDIATE")
                 for item in found:
-                    if c.execute("SELECT 1 FROM listing_campaigns WHERE listing_url=? LIMIT 1",(item["url"],)).fetchone():
+                    normalized_candidate=listing_discovery.safe_candidate_url(item["url"],[])
+                    candidate_url=normalized_candidate[0] if normalized_candidate else item["url"]
+                    existing_urls=c.execute("SELECT listing_url FROM listing_campaigns WHERE listing_url<>''")
+                    if any((listing_discovery.safe_candidate_url(row["listing_url"],[]) or (row["listing_url"],))[0]==candidate_url for row in existing_urls):
                         duplicate_count+=1;continue
                     existing=c.execute("SELECT id,review_state FROM listing_candidates WHERE url_hash=?",(item["url_hash"],)).fetchone()
                     if existing:
@@ -1175,7 +1180,6 @@ def create_app(config=None):
                 if candidate["review_state"]=="imported" and candidate["property_id"]:
                     return jsonify(property=purchase_property_payload(c,candidate["property_id"]),already_imported=True),200
                 if candidate["review_state"]!="unverified":return jsonify(error="This candidate has already been reviewed"),409
-                property_id=secrets.token_urlsafe(15);review_id=secrets.token_urlsafe(15);campaign_id=secrets.token_urlsafe(15)
                 fields=extracted.get("fields",{});conflicts=[]
                 address={key:fields.get(key) for key in ("address_line","unit","city","region","postal_code","country","parcel_identifier")}
                 address={key:(value.strip() if isinstance(value,str) else "") for key,value in address.items()}
@@ -1185,29 +1189,87 @@ def create_app(config=None):
                 if mls_system and mls_number:
                     try:mls_system=normalize_system(mls_system);mls_norm=normalize_mls(mls_number)
                     except ValueError:mls_system=mls_number=mls_norm=""
-                    duplicate=c.execute("SELECT id FROM listing_campaigns WHERE mls_system=? AND mls_number_normalized=? LIMIT 1",(mls_system,mls_norm)).fetchone() if mls_norm else None
-                    if duplicate:
-                        conflicts.append({"field":"mls_number","listing_page":f"{mls_system} {mls_number}","reason":"That MLS identity is already attached to another listing"})
-                        mls_system=mls_number=mls_norm=""
                 else:mls_system=mls_number=mls_norm=""
                 currency=str(fields.get("currency") or "").upper()
                 try:price=configurator.amount(fields.get("asking_price")) if currency=="CAD" else None
                 except ValueError:price=None
                 market_status=fields.get("market_status") if fields.get("market_status") in ("listed","pending","sold","withdrawn","expired") else "unknown"
+                candidate_property={"id":"__candidate__",**address}
+                duplicate_check=property_duplicate_check(c,candidate_property,{"mls_system":mls_system,"mls_number":mls_number,"listing_url":candidate["source_url"]})
+                options=request.get_json(silent=True) or {}
+                if not isinstance(options,dict):return jsonify(error="Invalid duplicate review choice"),400
+                attach_id=options.get("attach_to_property_id")
+                if attach_id is not None and (not isinstance(attach_id,str) or not any(match["property_id"]==attach_id for match in duplicate_check["matches"])):
+                    return jsonify(error="Choose one of the properties shown in the duplicate review.",duplicate_check=duplicate_check),409
+                methods={method for match in duplicate_check["matches"] for method in match["methods"]}
+                if attach_id is None and duplicate_check["status"]=="possible_match" and options.get("allow_possible_duplicate") and methods.intersection({"MLS number","listing link"}):
+                    return jsonify(error="An exact MLS or listing-link match cannot be added as a second record. Attach it to the saved property.",duplicate_check=duplicate_check),409
+                if attach_id is None and duplicate_check["status"]=="possible_match" and not bool(options.get("allow_possible_duplicate")):
+                    return jsonify(error="This listing may already be saved. Attach it to a matching property or confirm it is a separate home.",duplicate_check=duplicate_check),409
+                if attach_id is not None:
+                    if mls_norm:
+                        identity=c.execute("SELECT id,property_id FROM listing_campaigns WHERE mls_system=? AND mls_number_normalized=? LIMIT 1",(mls_system,mls_norm)).fetchone()
+                        if identity and identity["property_id"]!=attach_id:
+                            return jsonify(error="This MLS number belongs to a different saved property. Attach it to the MLS match instead.",duplicate_check=duplicate_check),409
+                    canonical=listing_discovery.safe_candidate_url(candidate["source_url"],[])
+                    candidate_url=canonical[0] if canonical else candidate["source_url"]
+                    for linked in c.execute("SELECT id,property_id,listing_url FROM listing_campaigns WHERE listing_url<>''"):
+                        current=listing_discovery.safe_candidate_url(linked["listing_url"],[])
+                        if current and current[0]==candidate_url and linked["property_id"]!=attach_id:
+                            return jsonify(error="This listing link is attached to a different saved property. Attach it to that property instead.",duplicate_check=duplicate_check),409
+                elif duplicate_check["status"]=="no_match" and options.get("allow_possible_duplicate"):
+                    return jsonify(error="The candidate no longer matches a saved property. Retry the normal add action.",duplicate_check=duplicate_check),409
                 extracted["conflicts"]=conflicts
                 imported_snapshot={**extracted,"fields":fields,"conflicts":conflicts}
                 note="Listing details retrieved by Exa from the original page. Address and listing facts are source-reported and still need verification."
-                c.execute("INSERT INTO home_properties(id,address_line,unit,city,region,postal_code,country,parcel_identifier,address_status,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(property_id,address["address_line"],address["unit"],address["city"],address["region"],address["postal_code"],address["country"],address["parcel_identifier"],"reported" if address["address_line"] else "unknown",note,actor,stamp,actor,stamp))
-                save_property_map_location(c,property_id,address["address_line"],address["parcel_identifier"])
-                c.execute("INSERT INTO property_reviews(id,property_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(review_id,property_id,actor,stamp,actor,stamp))
-                for key,label in (("title","Title / ownership"),("inspection","Home inspection"),("financing","Financing"),("insurance","Insurance"),("utilities","Utilities and operating costs"),("documents","Property documents")):
-                    c.execute("INSERT INTO property_review_checklist(id,review_id,checklist_key,label,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(secrets.token_urlsafe(12),review_id,key,label,actor,stamp))
-                snapshot={"entry_method":"exa_enriched_candidate_import","source_url":candidate["source_url"],"details_verified":False,"exa_import":imported_snapshot}
-                c.execute("INSERT INTO listing_campaigns(id,property_id,mls_system,mls_number,mls_number_normalized,listing_url,market_status,asking_price_cents,first_seen_at,last_seen_at,source_kind,source_snapshot_json,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'manual',?,?,?,?,?)",(campaign_id,property_id,mls_system,mls_number,mls_norm,candidate["source_url"],market_status,price,stamp,stamp,dump(snapshot),actor,stamp,actor,stamp))
-                digest=hashlib.sha256(dump(snapshot).encode()).hexdigest()
-                c.execute("INSERT INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,price_cents,payload_json,content_hash,event_kind) VALUES(?,?,?,?,?,?,?,?, 'exa_import')",(secrets.token_urlsafe(15),campaign_id,stamp,candidate["source_url"],market_status,price,dump({"source":"Exa Contents","fields":fields,"photos":extracted.get("photos",[]),"conflicts":conflicts}),digest))
-                event_id=secrets.token_urlsafe(15)
-                c.execute("INSERT INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,'listing_added',?,?)",(event_id,campaign_id,"listing-created:"+campaign_id,stamp,dump({"source":"exa_enriched_candidate_import"})))
+                property_id=attach_id or secrets.token_urlsafe(15)
+                if not attach_id:
+                    review_id=secrets.token_urlsafe(15)
+                    c.execute("INSERT INTO home_properties(id,address_line,unit,city,region,postal_code,country,parcel_identifier,address_status,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(property_id,address["address_line"],address["unit"],address["city"],address["region"],address["postal_code"],address["country"],address["parcel_identifier"],"reported" if address["address_line"] else "unknown",note,actor,stamp,actor,stamp))
+                    save_property_map_location(c,property_id,address["address_line"],address["parcel_identifier"])
+                    c.execute("INSERT INTO property_reviews(id,property_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(review_id,property_id,actor,stamp,actor,stamp))
+                    for key,label in (("title","Title / ownership"),("inspection","Home inspection"),("financing","Financing"),("insurance","Insurance"),("utilities","Utilities and operating costs"),("documents","Property documents")):
+                        c.execute("INSERT INTO property_review_checklist(id,review_id,checklist_key,label,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(secrets.token_urlsafe(12),review_id,key,label,actor,stamp))
+                existing_campaign=None
+                if attach_id and mls_norm:
+                    existing_campaign=c.execute("SELECT * FROM listing_campaigns WHERE property_id=? AND mls_system=? AND mls_number_normalized=? LIMIT 1",(attach_id,mls_system,mls_norm)).fetchone()
+                if attach_id and not existing_campaign:
+                    canonical=listing_discovery.safe_candidate_url(candidate["source_url"],[])
+                    candidate_url=canonical[0] if canonical else candidate["source_url"]
+                    for linked in c.execute("SELECT * FROM listing_campaigns WHERE property_id=? AND listing_url<>''",(attach_id,)):
+                        current=listing_discovery.safe_candidate_url(linked["listing_url"],[])
+                        if current and current[0]==candidate_url:
+                            existing_campaign=linked;break
+                if existing_campaign:
+                    campaign_id=existing_campaign["id"]
+                    try:snapshot=json.loads(existing_campaign["source_snapshot_json"] or "{}")
+                    except (ValueError,TypeError):snapshot={}
+                    if not isinstance(snapshot,dict):snapshot={}
+                    previous_exa=snapshot.get("exa_import")
+                    if isinstance(previous_exa,dict):
+                        prior=snapshot.get("exa_import_history") if isinstance(snapshot.get("exa_import_history"),list) else []
+                        prior.append(previous_exa);snapshot["exa_import_history"]=prior[-20:]
+                    snapshot.update({"source_url":candidate["source_url"],"details_verified":False,"exa_import":imported_snapshot})
+                    sources=snapshot.get("candidate_sources") if isinstance(snapshot.get("candidate_sources"),list) else []
+                    sources.append({"source_url":candidate["source_url"],"observed_at":stamp});snapshot["candidate_sources"]=sources[-50:]
+                    next_status=market_status if market_status!="unknown" else existing_campaign["market_status"]
+                    next_price=price if price is not None else existing_campaign["asking_price_cents"]
+                    next_url=candidate["source_url"] or existing_campaign["listing_url"]
+                    c.execute("UPDATE listing_campaigns SET listing_url=?,market_status=?,asking_price_cents=?,last_seen_at=?,source_snapshot_json=?,updated_by_name=?,updated_at=? WHERE id=?",(next_url,next_status,next_price,stamp,dump(snapshot),actor,stamp,campaign_id))
+                    observation={"source":"Exa Contents","fields":fields,"photos":extracted.get("photos",[]),"candidate_id":candidate_id,"conflicts":conflicts}
+                    digest=hashlib.sha256(dump(observation).encode()).hexdigest()
+                    c.execute("INSERT OR IGNORE INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,price_cents,payload_json,content_hash,event_kind) VALUES(?,?,?,?,?,?,?,?, 'exa_candidate_refresh')",(secrets.token_urlsafe(15),campaign_id,stamp,candidate["source_url"],next_status,next_price,dump(observation),digest))
+                    event_id=secrets.token_urlsafe(15)
+                    c.execute("INSERT OR IGNORE INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,'listing_changed',?,?)",(event_id,campaign_id,"candidate-refresh:"+candidate_id,stamp,dump({"source":"exa_enriched_candidate_import","candidate_id":candidate_id,"previous_status":existing_campaign["market_status"],"market_status":next_status,"previous_price_cents":existing_campaign["asking_price_cents"],"asking_price_cents":next_price})))
+                else:
+                    campaign_id=secrets.token_urlsafe(15)
+                    snapshot={"entry_method":"exa_enriched_candidate_import","source_url":candidate["source_url"],"details_verified":False,"exa_import":imported_snapshot}
+                    c.execute("INSERT INTO listing_campaigns(id,property_id,mls_system,mls_number,mls_number_normalized,listing_url,market_status,asking_price_cents,first_seen_at,last_seen_at,source_kind,source_snapshot_json,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'manual',?,?,?,?,?)",(campaign_id,property_id,mls_system,mls_number,mls_norm,candidate["source_url"],market_status,price,stamp,stamp,dump(snapshot),actor,stamp,actor,stamp))
+                    observation={"source":"Exa Contents","fields":fields,"photos":extracted.get("photos",[]),"conflicts":conflicts}
+                    digest=hashlib.sha256(dump(observation).encode()).hexdigest()
+                    c.execute("INSERT INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,price_cents,payload_json,content_hash,event_kind) VALUES(?,?,?,?,?,?,?,?, 'exa_import')",(secrets.token_urlsafe(15),campaign_id,stamp,candidate["source_url"],market_status,price,dump(observation),digest))
+                    event_id=secrets.token_urlsafe(15)
+                    c.execute("INSERT INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,'listing_added',?,?)",(event_id,campaign_id,"listing-created:"+campaign_id,stamp,dump({"source":"exa_enriched_candidate_import"})))
                 notify_manual_listing_event(c,campaign_id,event_id)
                 c.execute("UPDATE listing_candidates SET review_state='imported',property_id=?,updated_at=? WHERE id=?",(property_id,stamp,candidate_id))
                 c.execute("UPDATE listing_candidate_notifications SET read_at=COALESCE(read_at,?),dismissed_at=COALESCE(dismissed_at,?) WHERE candidate_id=?",(stamp,stamp,candidate_id))

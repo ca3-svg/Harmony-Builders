@@ -18,7 +18,14 @@ def normalize_mls(value: str | None) -> str:
 def normalize_address(value: str | None) -> str:
     text = unicodedata.normalize("NFKC", value or "").casefold()
     text = re.sub(r"[^\w\s]", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
+    tokens = re.sub(r"\s+", " ", text).strip().split()
+    suffixes = {"drive": "dr", "avenue": "ave", "street": "st", "road": "rd", "boulevard": "blvd", "court": "ct", "crescent": "cres", "close": "cl", "place": "pl", "terrace": "ter", "trail": "trl", "way": "way"}
+    regions = {"alberta": "ab", "british columbia": "bc"}
+    normalized = [suffixes.get(token, token) for token in tokens]
+    result = " ".join(normalized)
+    for full, short in regions.items():
+        result = re.sub(rf"\b{re.escape(full)}\b", short, result)
+    return result
 
 
 def normalize_url(value: str | None) -> str:

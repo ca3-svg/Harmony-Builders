@@ -156,9 +156,9 @@ def _parse_result(result, requested_url):
             break
 
     title = _clean_text(result.get("title"), 240)
-    has_details = bool(bounded or deduped)
-    if not has_details:
-        raise ExaImportError("Exa reached the page but could not extract listing details")
+    has_identity = bool(bounded.get("address_line") or bounded.get("mls_number"))
+    if not has_identity:
+        raise ExaImportError("Exa reached the page but could not verify a property address or MLS number")
     return {
         "source": "Exa Contents",
         "source_url": requested_url,
