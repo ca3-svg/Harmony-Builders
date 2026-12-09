@@ -926,6 +926,32 @@ def create_app(config=None):
         found=list(matches.values())
         return {"status":"possible_match" if found else "no_match","scope":"saved Munzil homes","matches":found}
 
+    def property_photo_candidates(c,property_id,campaign=None,comments=None):
+        imported=campaign.get("exa_import") if isinstance(campaign,dict) and isinstance(campaign.get("exa_import"),dict) else {}
+        photos=imported.get("photos") if isinstance(imported.get("photos"),list) else []
+        candidates=[]
+        for photo in photos:
+            if not isinstance(photo,dict) or not isinstance(photo.get("url"),str):continue
+            url=photo["url"].strip()
+            if not url.startswith(("https://","data:image/","/purchase-media/","/media/")):continue
+            candidates.append({"url":url,"alt":str(photo.get("alt") or "Listing photo"),"source_url":photo.get("source_url") or (campaign.get("listing_url") if isinstance(campaign,dict) else "") or ""})
+        if comments is None:
+            attachments=c.execute("SELECT ca.asset_sha,ca.name,c.body FROM comments c JOIN comment_attachments ca ON ca.comment_id=c.id WHERE c.entity_type='home_property' AND c.entity_id=? AND ca.mime LIKE 'image/%' ORDER BY ca.created_at,ca.id",(property_id,))
+            for attachment in attachments:
+                candidates.append({"url":"/media/"+attachment["asset_sha"],"alt":str(attachment["body"] or attachment["name"] or "Family added property photo"),"source_url":""})
+        else:
+            for comment in comments:
+                for attachment in comment.get("attachments") or []:
+                    if attachment.get("is_image") and attachment.get("url"):
+                        candidates.append({"url":attachment["url"],"alt":str(comment.get("body") or attachment.get("name") or "Family added property photo"),"source_url":""})
+        unique=[];seen=set()
+        for photo in candidates:
+            if photo["url"] in seen:continue
+            seen.add(photo["url"]);unique.append(photo)
+        exterior=re.compile(r"\b(exterior|outside|front elevation|facade|façade|front view)\b",re.I)
+        unique.sort(key=lambda photo:0 if exterior.search(photo.get("alt") or "") else 1)
+        return unique
+
     def purchase_property_payload(c,property_id):
         prop=c.execute("SELECT * FROM home_properties WHERE id=?",(property_id,)).fetchone()
         if not prop:return None
@@ -955,6 +981,9 @@ def create_app(config=None):
             result["listings"].append(item)
         result["contacts"]=contacts_payload(c,"home_property",property_id)
         result["comments"]=list_comment_payloads(c,"home_property",property_id)
+        result["photos"]=property_photo_candidates(c,property_id,result["listings"][0] if result["listings"] else {},result["comments"])
+        result["photo_url"]=result["photos"][0]["url"] if result["photos"] else None
+        result["photo_alt"]=result["photos"][0]["alt"] if result["photos"] else None
         result["evidence"]=[dict(x) for x in c.execute("SELECT * FROM home_purchase_evidence WHERE entity_type='home_property' AND entity_id=? ORDER BY created_at DESC,id",(property_id,))]
         result["costs"]=[dict(x) for x in c.execute("SELECT * FROM purchase_cost_items WHERE property_id=? ORDER BY category,label",(property_id,))]
         result["offers"]=[dict(x,history=[dict(h) for h in c.execute("SELECT from_status,to_status,changed_by_name,changed_at,note FROM purchase_offer_history WHERE offer_id=? ORDER BY changed_at",(x["id"],))]) for x in c.execute("SELECT * FROM purchase_offers WHERE property_id=? ORDER BY created_at DESC,id",(property_id,))]
@@ -1353,10 +1382,9 @@ def create_app(config=None):
                 ppsf_price=fields.get("sold_price_cents") if latest.get("market_status")=="sold" else price
                 if latest.get("market_status")=="sold" and type(ppsf_price) is not int:ppsf_price=price
                 item["price_per_sqft_cad"]=(round(ppsf_price/100/area,2) if ppsf_price is not None and item["floor_area_sqft"] else None)
-                photos=imported.get("photos") if isinstance(imported.get("photos"),list) else []
-                exterior=re.compile(r"\b(exterior|outside|front elevation|facade|façade|front view)\b",re.I)
-                photo=next((p for p in photos if isinstance(p,dict) and isinstance(p.get("url"),str) and p["url"].startswith(("https://","data:image/","/purchase-media/")) and exterior.search(str(p.get("alt") or ""))),None)
-                if not photo:photo=next((p for p in photos if isinstance(p,dict) and isinstance(p.get("url"),str) and p["url"].startswith(("https://","data:image/","/purchase-media/"))),None)
+                latest["exa_import"]=imported
+                item["photos"]=property_photo_candidates(c,item["id"],latest)
+                photo=item["photos"][0] if item["photos"] else None
                 item["photo_url"]=photo.get("url") if photo else None
                 item["photo_alt"]=photo.get("alt") if photo else None
                 latest.pop("source_snapshot_json",None)
