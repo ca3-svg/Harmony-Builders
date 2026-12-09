@@ -727,7 +727,8 @@ body[data-initial-view="home-property-detail"] .global-search-results{display:no
 .property-heading-actions .property-stage-select{width:auto;min-width:145px;max-width:190px;margin:0}
 .property-favorite-toggle{display:grid;place-items:center;width:42px;height:42px;padding:8px;border-radius:10px;color:var(--home-evergreen)}
 .property-favorite-toggle .property-line-icon{width:22px;height:22px}
-.property-favorite-toggle.is-favorite{color:#7b5110;border-color:var(--home-gold);background:#fff6df}
+.property-favorite-toggle.is-favorite{color:#a83245;border-color:#e6aeb8;background:#fff3f4}
+.property-favorite-toggle.is-favorite .property-line-icon{fill:#d94d61;stroke:#a83245}
 .property-more-actions{position:relative}
 .property-more-actions>summary{list-style:none;display:grid;place-items:center;min-height:40px;padding:8px 10px;border:1px solid var(--home-line);border-radius:9px;color:var(--home-evergreen);font-size:.84rem;font-weight: 600;cursor:pointer}
 .property-more-actions>summary::-webkit-details-marker{display:none}
