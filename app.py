@@ -122,10 +122,15 @@ def create_app(config=None):
         VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(property_id) DO UPDATE SET state=excluded.state,method=excluded.method,lot_feature_id=excluded.lot_feature_id,precision=excluded.precision,source=excluded.source,confidence=excluded.confidence,latitude=NULL,longitude=NULL,updated_at=excluded.updated_at""",
         (property_id,state,method,feature_id,precision,source,confidence,None,None,now()))
     def asset_bytes(sha,row):
-        if row["data"] is not None:return row["data"]
+        if row is not None and row["data"] is not None:return row["data"]
         try:return media_storage.get(sha,app.config)
         except FileNotFoundError:abort(404)
-        except Exception:abort(503)
+        except Exception as exc:
+            response=getattr(exc,"response",{}) or {}
+            error=(response.get("Error") or {}).get("Code")
+            status=(response.get("ResponseMetadata") or {}).get("HTTPStatusCode")
+            if str(error) in ("404","NoSuchKey","NotFound") or status==404:abort(404)
+            abort(503)
     def validate(d):
         if not isinstance(d,dict): raise ValueError("Expected a catalogue JSON object")
         for c in ("builders","models","purchase_options","web_inventory_observations"):
@@ -803,7 +808,13 @@ def create_app(config=None):
             NOT EXISTS (SELECT 1 FROM comment_attachments a WHERE a.asset_sha=assets.sha) AND
             NOT EXISTS (SELECT 1 FROM r_document d WHERE d.asset_sha=assets.sha) AND
             NOT EXISTS (SELECT 1 FROM r_user_document d WHERE d.asset_sha=assets.sha) AND
-            NOT EXISTS (SELECT 1 FROM r_media_cache m WHERE m.sha=assets.sha)""")
+            NOT EXISTS (SELECT 1 FROM r_media_cache m WHERE m.sha=assets.sha) AND
+            NOT EXISTS (
+                SELECT 1 FROM listing_campaigns lc,
+                    json_tree(CASE WHEN json_valid(lc.source_snapshot_json) THEN lc.source_snapshot_json ELSE '{}' END) AS photo_ref
+                WHERE photo_ref.key='asset_sha'
+                  AND photo_ref.value=assets.sha
+            )""")
     def contact_payload(c,row):
         result=dict(row)
         result["links"]=[dict(x) for x in c.execute("SELECT category,label,url FROM contact_links WHERE contact_id=? ORDER BY id",(row["id"],))]
@@ -2210,12 +2221,15 @@ def create_app(config=None):
     def view_media(sha):
         if not re.fullmatch("[0-9a-f]{64}",sha):abort(404)
         with db() as c:r=c.execute("SELECT name,data FROM assets WHERE sha=?",(sha,)).fetchone()
-        if not r:abort(404)
+        # Imported listing photos may have a live object in the content-addressed
+        # media bucket even if an older cleanup removed their SQLite metadata row.
+        # The SHA is the object key and asset_bytes verifies the contents against it.
         data=asset_bytes(sha,r)
         mime,_=file_type(data)
         # Only inert raster images are displayed inline; PDF/SVG/other data download as attachments.
         inline=mime in ("image/png","image/jpeg","image/webp")
-        return send_file(io.BytesIO(data),mimetype=mime if inline else "application/octet-stream",as_attachment=not inline,download_name=PurePosixPath(r["name"]).name)
+        filename=PurePosixPath(r["name"]).name if r else sha
+        return send_file(io.BytesIO(data),mimetype=mime if inline else "application/octet-stream",as_attachment=not inline,download_name=filename)
     @app.get("/export/research")
     def export_research():
         with db() as c:
@@ -2377,11 +2391,11 @@ def create_app(config=None):
     def purchase_media(sha):
         if not re.fullmatch("[0-9a-f]{64}",sha):abort(404)
         with db() as c:r=c.execute("SELECT name,data FROM assets WHERE sha=?",(sha,)).fetchone()
-        if not r:abort(404)
         data=asset_bytes(sha,r)
         mime,ext=file_type(data)
         if mime not in ("image/jpeg","image/png","image/webp"):abort(404)
-        response=make_response(send_file(io.BytesIO(data),mimetype=mime,as_attachment=False,download_name=PurePosixPath(r["name"]).name))
+        filename=PurePosixPath(r["name"]).name if r else sha+{"image/jpeg":".jpg","image/png":".png","image/webp":".webp"}[mime]
+        response=make_response(send_file(io.BytesIO(data),mimetype=mime,as_attachment=False,download_name=filename))
         response.headers["X-Content-Type-Options"]="nosniff"
         response.headers["Cache-Control"]="private, max-age=86400"
         return response

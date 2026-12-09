@@ -80,6 +80,20 @@ class AppTests(unittest.TestCase):
         self.assertEqual(model_comment["attachments"][0]["url"],"/media/"+asset_sha)
         self.assertEqual(self.client.delete("/api/contacts/"+contact["id"],headers={"X-CSRF-Token":token}).status_code,200)
         self.assertEqual(self.client.get("/media/"+asset_sha).status_code,200)
+
+    def test_purchase_photo_survives_missing_sqlite_metadata(self):
+        import hashlib
+        import media_storage
+        photo=b"\x89PNG\r\n\x1a\nrecovered bucket photo"
+        sha=hashlib.sha256(photo).hexdigest()
+        media_dir=os.path.join(self.tmp.name,"media")
+        media_storage.put(sha,photo,"image/png",{"MEDIA_STORAGE_DIR":media_dir})
+        self.app.config["MEDIA_STORAGE_DIR"]=media_dir
+        self.login()
+        response=self.client.get("/purchase-media/"+sha)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.mimetype,"image/png")
+        self.assertEqual(response.data,photo)
     def test_catalogue_rejects_missing_builder_name_without_activating(self):
         token=self.login();old=self.client.get("/api/catalogue").json["meta"]["sha"]
         d=catalogue();d["builders"][0].pop("builder")
