@@ -417,6 +417,10 @@ def create_app(config=None):
             id TEXT PRIMARY KEY, candidate_id TEXT NOT NULL UNIQUE REFERENCES listing_candidates(id) ON DELETE CASCADE,
             created_at TEXT NOT NULL, read_at TEXT, dismissed_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS app_notification_reads(
+            user_name TEXT NOT NULL, source_type TEXT NOT NULL, source_id TEXT NOT NULL,
+            read_at TEXT NOT NULL, PRIMARY KEY(user_name,source_type,source_id)
+        );
         CREATE TABLE IF NOT EXISTS home_purchase_evidence(
             id TEXT PRIMARY KEY, entity_type TEXT NOT NULL CHECK(entity_type IN ('home_property','listing','property_review','build_project','offer')),
             entity_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', source_url TEXT NOT NULL DEFAULT '', source_label TEXT NOT NULL DEFAULT '',
@@ -1703,6 +1707,69 @@ def create_app(config=None):
         with db() as c:
             changed=c.execute(f"UPDATE listing_notifications SET {column}=COALESCE({column},?) WHERE id=?",(now(),notification_id)).rowcount
         return (jsonify(ok=True),200) if changed else (jsonify(error="Notification not found"),404)
+    @app.get("/api/notifications")
+    def app_notifications_api():
+        actor=session.get("display_name","Munzil")
+        with db() as c:
+            items=[]
+            for row in c.execute("""SELECT n.id,n.created_at,n.read_at,e.event_kind,e.occurred_at,e.payload_json,
+                p.id property_id,p.address_line,p.city,l.mls_number FROM listing_notifications n
+                JOIN listing_events e ON e.id=n.event_id JOIN listing_campaigns l ON l.id=e.campaign_id
+                JOIN home_properties p ON p.id=l.property_id WHERE n.dismissed_at IS NULL
+                ORDER BY e.occurred_at DESC LIMIT 60"""):
+                event=dict(row); payload=json.loads(event.get("payload_json") or "{}"); kind=event["event_kind"]
+                label={"listing_added":"New property listing","listing_changed":"Property listing updated","listing_status_changed":"Property status changed","price_changed":"Property price changed"}.get(kind,"Property research update")
+                detail=event.get("address_line") or event.get("mls_number") or "Saved property"
+                if payload.get("market_status"): detail += " · " + str(payload["market_status"]).replace("_"," ").title()
+                if payload.get("asking_price_cents") is not None: detail += " · $" + format(payload["asking_price_cents"]/100,",.0f")
+                items.append({"id":event["id"],"type":"listing","title":label,"detail":detail,"href":"/homes/"+event["property_id"],"created_at":event["occurred_at"],"legacy_read":False})
+            for row in c.execute("""SELECT x.id,x.source_url,x.source_domain,x.first_found_at,n.read_at
+                FROM listing_candidates x JOIN listing_candidate_notifications n ON n.candidate_id=x.id
+                WHERE x.review_state='unverified' AND n.dismissed_at IS NULL ORDER BY x.first_found_at DESC LIMIT 60"""):
+                item=dict(row);items.append({"id":item["id"],"type":"discovery","title":"New listing link found","detail":item["source_domain"] or item["source_url"],"href":"/homes-for-sale#listing-alerts","created_at":item["first_found_at"],"legacy_read":False})
+            for row in c.execute("""SELECT c.id,c.entity_type,c.entity_id,c.author_name,c.body,c.created_at,
+                (SELECT COUNT(*) FROM comment_attachments a WHERE a.comment_id=c.id) attachment_count
+                FROM comments c WHERE c.created_at>=? AND c.author_id<>? AND c.entity_type IN ('home_property','property','model','builder','build_project')
+                ORDER BY c.created_at DESC LIMIT 100""",((datetime.now(timezone.utc).replace(microsecond=0)-__import__('datetime').timedelta(days=60)).isoformat(),actor.casefold())):
+                comment=dict(row);kind=comment["entity_type"];eid=comment["entity_id"];target="Research item";href="/"
+                if kind in ("home_property","property"):
+                    target_row=c.execute("SELECT address_line FROM home_properties WHERE id=?",(eid,)).fetchone();target=target_row[0] if target_row else "Property";href="/homes/"+eid
+                elif kind=="model":
+                    target_row=c.execute("SELECT payload FROM records WHERE collection='models' AND rid=? ORDER BY rowid DESC LIMIT 1",(eid,)).fetchone()
+                    try: target=json.loads(target_row[0]).get("name","Home model") if target_row else "Home model"
+                    except Exception: target="Home model"
+                    href="/models/"+eid
+                elif kind=="builder":
+                    target_row=c.execute("SELECT payload FROM records WHERE collection='builders' AND rid=? ORDER BY rowid DESC LIMIT 1",(eid,)).fetchone()
+                    try: target=json.loads(target_row[0]).get("name","Builder") if target_row else "Builder"
+                    except Exception: target="Builder"
+                    href="/builders/"+eid
+                else: target="Build project";href="/builds/"+eid
+                body=(comment["body"] or "").strip().replace("\\n"," ")
+                detail=f"{comment['author_name']} · {target}"+(f" · {body[:100]}" if body else "")+(" · photo/file attached" if comment["attachment_count"] else "")
+                comment_anchor="#property-comments" if kind in ("home_property","property") else "#comments-"+kind+"-"+re.sub(r"[^A-Za-z0-9_-]","-",eid)
+                items.append({"id":comment["id"],"type":"comment","title":"New comment or attachment","detail":detail,"href":href+comment_anchor,"created_at":comment["created_at"],"legacy_read":False})
+            reads={(r["source_type"],r["source_id"]) for r in c.execute("SELECT source_type,source_id FROM app_notification_reads WHERE user_name=?",(actor,))}
+            for item in items:item["read"]=(item["type"],item["id"]) in reads or item["legacy_read"]
+            items.sort(key=lambda x:x["created_at"],reverse=True)
+            return jsonify(notifications=items[:100],unread_count=sum(not x["read"] for x in items),current_user=actor)
+    @app.put("/api/notifications/<source_type>/<source_id>")
+    def mark_app_notification_read(source_type,source_id):
+        if source_type not in ("listing","discovery","comment"):return jsonify(error="Unknown notification type"),400
+        actor=session.get("display_name","Munzil");stamp=now()
+        with db() as c:c.execute("INSERT INTO app_notification_reads(user_name,source_type,source_id,read_at) VALUES(?,?,?,?) ON CONFLICT(user_name,source_type,source_id) DO UPDATE SET read_at=excluded.read_at",(actor,source_type,source_id,stamp))
+        return jsonify(ok=True)
+    @app.post("/api/notifications/read-all")
+    def mark_all_app_notifications_read():
+        actor=session.get("display_name","Munzil");stamp=now()
+        with db() as c:
+            items=[]
+            items.extend(("listing",r[0]) for r in c.execute("SELECT n.id FROM listing_notifications n WHERE n.dismissed_at IS NULL AND n.read_at IS NULL"))
+            items.extend(("discovery",r[0]) for r in c.execute("SELECT x.id FROM listing_candidates x JOIN listing_candidate_notifications n ON n.candidate_id=x.id WHERE x.review_state='unverified' AND n.dismissed_at IS NULL AND n.read_at IS NULL"))
+            cutoff=(datetime.now(timezone.utc).replace(microsecond=0)-__import__('datetime').timedelta(days=60)).isoformat()
+            items.extend(("comment",r[0]) for r in c.execute("SELECT id FROM comments WHERE created_at>=? AND author_id<>? AND entity_type IN ('home_property','property','model','builder','build_project')",(cutoff,actor.casefold())))
+            c.executemany("INSERT INTO app_notification_reads(user_name,source_type,source_id,read_at) VALUES(?,?,?,?) ON CONFLICT(user_name,source_type,source_id) DO UPDATE SET read_at=excluded.read_at",((actor,t,i,stamp) for t,i in items))
+        return jsonify(ok=True,count=len(items))
     @app.put("/api/home-properties/<property_id>/stage")
     def change_property_stage(property_id):
         x=request.get_json(silent=True) or {};stage=x.get("stage")

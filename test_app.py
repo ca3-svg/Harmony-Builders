@@ -15,6 +15,27 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.get("/health").status_code,200)
         self.assertEqual(self.client.get("/api/catalogue").status_code,401)
         self.assertEqual(self.client.get("/export/catalogue").status_code,302)
+        self.assertEqual(self.client.get("/api/notifications").status_code,401)
+    def test_notifications_show_shared_comment_and_read_per_user(self):
+        amy=self.app.test_client();self.assertEqual(amy.post("/login",data={"password":"test-long-password","display_name":"Amy"}).status_code,302)
+        with amy.session_transaction() as s:amy_csrf=s["csrf"]
+        created=amy.post("/api/comments",data={"entity_type":"model","entity_id":"st-capone","body":"Amy added a photo note."},headers={"X-CSRF-Token":amy_csrf})
+        self.assertEqual(created.status_code,201,created.data)
+        shared_id="uat-shared-note"
+        with sqlite3.connect(os.path.join(self.tmp.name,"harmony.sqlite")) as conn:
+            conn.execute("INSERT INTO comments(id,entity_type,entity_id,author_id,author_name,body,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",(shared_id,"model","st-capone","sabrina","Sabrina","A shared research note.","2026-12-09T00:00:00+00:00","2026-12-09T00:00:00+00:00"))
+        shaun=self.app.test_client();self.assertEqual(shaun.post("/login",data={"password":"test-long-password","display_name":"Shaun"}).status_code,302)
+        with shaun.session_transaction() as s:shaun_csrf=s["csrf"]
+        inbox=shaun.get("/api/notifications").json
+        self.assertIn(created.json["comment"]["id"],[n["id"] for n in inbox["notifications"]])
+        note=next(n for n in inbox["notifications"] if n["type"]=="comment" and n["id"]==shared_id)
+        self.assertFalse(note["read"]);self.assertEqual(note["title"],"New comment or attachment");self.assertIn("/models/st-capone#comments-model-st-capone",note["href"])
+        marked=shaun.put(f"/api/notifications/comment/{note['id']}",headers={"X-CSRF-Token":shaun_csrf})
+        self.assertEqual(marked.status_code,200)
+        reread=shaun.get("/api/notifications").json
+        self.assertTrue(next(n for n in reread["notifications"] if n["id"]==note["id"])["read"])
+        amy_inbox=amy.get("/api/notifications").json
+        self.assertFalse(next(n for n in amy_inbox["notifications"] if n["id"]==note["id"])["read"])
     def test_data_and_compare_inputs(self):
         self.login();d=self.client.get("/api/catalogue").json
         self.assertEqual(d["counts"]["builders"],9)

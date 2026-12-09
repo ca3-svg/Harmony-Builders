@@ -7,6 +7,7 @@
   {% elif name == "models" %}<path d="m3 10 9-7 9 7M5.5 9v12h13V9M10 21v-7h4v7"/>
   {% elif name == "builders" %}<path d="M3 16h18l-2-8a2 2 0 0 0-2-1h-2V5a3 3 0 0 0-6 0v2H7a2 2 0 0 0-2 1l-2 8Zm-1 2c2 3 18 3 20 0M9 8v6m6-6v6M12 2v5"/>
   {% elif name == "favorites" %}<path d="M20.8 8.7c0 5.4-8.8 11.3-8.8 11.3S3.2 14.1 3.2 8.7A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5Z"/>
+  {% elif name == "notifications" %}<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
   {% elif name == "compare" %}<path d="M12 3v18M5 6h14M6 6l-4 8h8L6 6Zm12 0-4 8h8l-4-8ZM8 21h8"/>
   {% elif name == "more" %}<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>
   {% elif name == "account" %}<circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6.8 18a6 6 0 0 1 10.4 0"/>
@@ -48,6 +49,13 @@
     <a class="workspace-favorites{% if favorites_count|default(0) > 0 %} has-favorites{% endif %}" href="/favorites"{% if section == "favorites" %} aria-current="page"{% endif %} aria-label="Favorites{% if favorites_count|default(0) > 0 %}, {{ favorites_count }} saved{% endif %}" title="Favorites">
       {{ icon("favorites") }}<span id="workspace-favorites-count" class="workspace-favorites-count"{% if favorites_count|default(0) == 0 %} hidden{% endif %}>+{{ favorites_count|default(0) }}</span>
     </a>
+    <details class="workspace-notifications" id="workspace-notifications">
+      <summary aria-label="Notifications" title="Notifications">{{ icon("notifications") }}<span id="workspace-notifications-count" class="workspace-notifications-count" hidden></span></summary>
+      <section class="workspace-notifications-popover" aria-label="Notifications inbox">
+        <header><div><strong>Updates</strong><span id="workspace-notifications-caption">Your shared research inbox</span></div><button id="workspace-notifications-read-all" type="button">Mark all read</button></header>
+        <div id="workspace-notifications-list" aria-live="polite"><p class="workspace-notifications-empty">Loading updates…</p></div>
+      </section>
+    </details>
     <form method="post" action="/logout" class="workspace-account">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <button type="submit" aria-label="Sign out" title="Sign out">{{ icon("account") }}<span class="visually-hidden">Sign out</span></button>

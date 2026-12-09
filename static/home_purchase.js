@@ -551,7 +551,7 @@
       costPanel.append(costForm);
       root.append(back,heading,summary,evidencePanel("build_project",id,p.evidence,()=>renderBuildProjectDetail(id)),configs,costPanel);
       if(typeof window.contactEntityPanel==="function")root.append(window.contactEntityPanel("build_project",id));
-      if(typeof window.commentPanel==="function")root.append(window.commentPanel("build_project",id));
+      if(typeof window.commentPanel==="function"){const comments=window.commentPanel("build_project",id);comments.id="comments-build_project-"+id.replace(/[^a-zA-Z0-9_-]/g,"-");root.append(comments)}
     }catch(error){root.replaceChildren(node("p",error.message,"error-message"))}
   }
 
