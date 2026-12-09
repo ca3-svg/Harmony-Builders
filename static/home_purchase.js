@@ -564,8 +564,10 @@
     document.querySelectorAll("[data-property-sort]").forEach(button=>button.addEventListener("click",()=>{const key=button.dataset.propertySort;propertyTableSort={key,direction:propertyTableSort.key===key&&propertyTableSort.direction==="asc"?"desc":"asc"};renderPropertyTable((window.__munzilProperties||[]).filter(property=>propertyMatchesFilters(property)))}));
     const propertyModal=$("home-property-modal");$("home-property-modal-close")?.addEventListener("click",()=>closeHomePropertyModal());$("home-property-modal-back")?.addEventListener("click",()=>closeHomePropertyModal());propertyModal?.addEventListener("cancel",event=>{event.preventDefault();closeHomePropertyModal()});propertyModal?.addEventListener("click",event=>{if(event.target===propertyModal)closeHomePropertyModal()});
     const dialog=$("home-property-dialog"),form=$("home-property-form");
-    $("add-home-property")?.addEventListener("click",()=>dialog?.showModal());
-    $("close-home-dialog")?.addEventListener("click",()=>dialog?.close());
+    function openHomePropertyDialog(){if(!dialog)return;try{if(typeof dialog.showModal==="function")dialog.showModal();else dialog.setAttribute("open","")}catch(_){dialog.setAttribute("open","")}}
+    function closeHomePropertyDialog(){if(!dialog)return;try{if(typeof dialog.close==="function"&&dialog.open)dialog.close();else dialog.removeAttribute("open")}catch(_){dialog.removeAttribute("open")}}
+    $("add-home-property")?.addEventListener("click",openHomePropertyDialog);
+    $("close-home-dialog")?.addEventListener("click",closeHomePropertyDialog);
     const watchForm=$("listing-watch-form");watchForm?.addEventListener("submit",async event=>{event.preventDefault();const status=$("listing-watch-status"),button=watchForm.querySelector("button");button.disabled=true;const values=Object.fromEntries(new FormData(watchForm).entries());try{await api("/api/listing-watch-rules",{method:"POST",body:JSON.stringify(values)});watchForm.reset();status.textContent="Alert saved. It checks listings you add here; no outside service is monitored.";renderListingAlerts()}catch(error){status.textContent=error.message}finally{button.disabled=false}});
     renderListingAlerts();
     form?.addEventListener("submit",async event=>{
@@ -573,7 +575,7 @@
       const status=$("home-property-save-status"),button=$("save-home-property");
       button.disabled=true;status.textContent=form.elements.listing_url?.value?"Retrieving listing details with Exa before saving…":"Saving…";
       const values=Object.fromEntries(new FormData(form).entries());
-      try {const {property,exa_import}=await api("/api/home-properties",{method:"POST",body:JSON.stringify(values)});const failed=Boolean(values.listing_url&&exa_import?.status!=="complete");if(values.listing_url)status.textContent=failed?`Home saved. Exa did not retrieve the page: ${exa_import?.message||"You can retry from the property page."}`:"Home saved with details retrieved by Exa.";dialog.close();form.reset();location.href=`/homes/${encodeURIComponent(property.id)}${failed?"?exaImport=failed":""}`;}
+      try {const {property,exa_import}=await api("/api/home-properties",{method:"POST",body:JSON.stringify(values)});const failed=Boolean(values.listing_url&&exa_import?.status!=="complete");if(values.listing_url)status.textContent=failed?`Home saved. Exa did not retrieve the page: ${exa_import?.message||"You can retry from the property page."}`:"Home saved with details retrieved by Exa.";closeHomePropertyDialog();form.reset();location.href=`/homes/${encodeURIComponent(property.id)}${failed?"?exaImport=failed":""}`;}
       catch(error){status.textContent=error.message;}
       finally{button.disabled=false;}
     });

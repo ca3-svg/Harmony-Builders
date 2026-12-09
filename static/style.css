@@ -624,9 +624,12 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 #home-property-dialog::backdrop{background:#10251dcc}
 #home-property-form{display:grid;gap:12px}
 #home-property-form label{display:grid;gap:5px;font-weight:600}
+#home-property-form .detail-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#home-property-form .form-actions{position:sticky;bottom:0;padding:12px 0 max(8px,env(safe-area-inset-bottom));background:var(--paper,#fffdf7)}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .form-actions{display:flex;gap:12px;align-items:center}
 @media(max-width:700px){.journey-cards{grid-template-columns:1fr}.journey-cards>a{min-height:72px;padding:12px}.journey-start{grid-template-columns:1fr}.journey-toolbar{align-items:flex-start;flex-direction:column}.property-workspace{grid-template-columns:1fr}.journey-inspector{position:static}.workspace-heading{margin:8px 4px 18px}.form-grid{grid-template-columns:1fr 1fr}.cost-entry-form{grid-template-columns:1fr 1fr}.cost-entry-form h3,.cost-entry-form button,.cost-entry-form span{grid-column:1/-1}}
+@media(max-width:700px){#home-property-dialog{inset:0;width:100%;height:100dvh;max-width:none;max-height:100dvh;margin:0;border:0;border-radius:0;padding:0}#home-property-form{min-height:100%;padding:max(14px,env(safe-area-inset-top)) 16px 0}#home-property-form .detail-head{position:sticky;top:0;z-index:2;padding:8px 0;background:var(--paper,#fffdf7)}#home-property-form .form-actions{margin:0 -16px;padding:12px 16px max(12px,env(safe-area-inset-bottom));border-top:1px solid #d9d6ca}#save-home-property{min-height:48px;flex:1}}
 /* Reusable Harmony lot map */
 .lot-map-panel{margin:24px 0;padding:clamp(14px,2vw,24px);border:1px solid var(--line,#d9ded6);border-radius:18px;background:var(--paper,#fffdf7)}
 .munzil-lot-map{display:grid;gap:12px}
