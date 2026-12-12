@@ -202,22 +202,32 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 results.append("model to build project to saved model configuration")
 
                 page.goto(base + "/homes-for-sale", wait_until="networkidle")
+                page.locator("#property-import-status").wait_for()
+                page.locator("#property-import-status").click()
+                page.locator("#property-import-dialog[open]").wait_for()
+                import_status=page.locator("#property-import-status")
+                import_modal=page.locator("#property-import-dialog")
+                status_geometry=import_status.evaluate("e=>{const b=e.getBoundingClientRect(),l=document.querySelector('#property-list-mode-panel').getBoundingClientRect();return {top:b.top,listTop:l.top,state:e.dataset.state,count:document.querySelector('#property-import-count').textContent.trim(),badgeHidden:document.querySelector('#property-import-count').hidden}}")
+                modal_geometry=import_modal.evaluate("e=>{const b=e.getBoundingClientRect();return {width:b.width,height:b.height,open:e.open}}")
+                assert status_geometry["top"] < status_geometry["listTop"] and modal_geometry["open"] and modal_geometry["width"]<=800, f"Import inbox layout mismatch: {status_geometry}, {modal_geometry}"
+                results.append("property results status appears above the listings and opens a compact import modal")
                 page.locator("#listing-alerts summary").click()
                 page.get_by_label("Alert name").fill("Calgary test homes")
                 page.get_by_label("City (optional)").fill("Calgary")
                 page.locator("#listing-watch-form button").click()
                 page.get_by_text("Alert saved. It checks listings you add here; no outside service is monitored.").wait_for()
                 page.get_by_role("button", name="Find new listings").click()
-                page.get_by_text("Newly found links (2)").wait_for()
+                page.get_by_text("New property results (2)").wait_for()
+                assert import_status.get_attribute("data-state")=="available" and page.locator("#property-import-count").inner_text()=="2", "Result badge did not update after discovery search"
                 failed_candidate=page.locator(".build-project-card").filter(has_text="failed.example")
-                failed_candidate.get_by_role("button",name="Retrieve details, then add").click()
+                failed_candidate.get_by_role("button",name="Retrieve details and review").click()
                 failed_candidate.get_by_text("remains unapproved").wait_for()
-                assert failed_candidate.get_by_role("button",name="Retrieve details, then add").is_enabled()
+                assert failed_candidate.get_by_role("button",name="Retrieve details and review").is_enabled()
                 assert page.evaluate("async()=> (await (await fetch('/api/listing-candidates')).json()).total_count") == 2
                 assert page.evaluate("async()=> (await (await fetch('/api/home-properties')).json()).properties.length") == 0
                 results.append("Exa failure leaves the candidate unapproved and creates no blank home")
                 good_candidate=page.locator(".build-project-card").filter(has_text="broker.example")
-                good_candidate.get_by_role("button",name="Retrieve details, then add").click()
+                good_candidate.get_by_role("button",name="Retrieve details and review").click()
                 page.wait_for_url("**/homes/**")
                 candidate_property_id=page.url.rstrip("/").split("/")[-1]
                 page.get_by_role("heading",name="66 Candidate Way").wait_for()
@@ -556,6 +566,8 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.locator("#home-search-form button").click()
                 page.locator(".global-search-result[href^='/homes/']").wait_for(timeout=5000)
                 page.goto(base+"/homes-for-sale",wait_until="networkidle")
+                page.locator("#property-import-status").click()
+                page.locator("#property-import-dialog[open]").wait_for()
                 page.locator("#listing-alerts summary").click()
                 notification_count=page.evaluate("async()=> (await (await fetch('/api/listing-notifications')).json()).notifications.length")
                 candidate_count=page.evaluate("async()=> (await (await fetch('/api/listing-candidates')).json()).total_count")
@@ -563,8 +575,10 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.get_by_role("link",name="Open property review").first.click()
                 page.wait_for_url(f"**/homes/{property_id}")
                 page.goto(base+"/homes-for-sale",wait_until="networkidle")
-                page.locator("#listing-alerts summary").click()
+                page.locator("#property-import-status").click()
+                page.locator("#property-import-dialog[open]").wait_for()
                 assert page.get_by_role("link",name="Open property review").count()==notification_count
+                page.locator("#property-import-close").click()
                 page.get_by_role("button",name="Add property").click()
                 page.locator("#home-property-dialog [name=address_line]").fill("77 Comparison Way")
                 page.locator("#home-property-dialog [name=city]").fill("Calgary")
@@ -641,6 +655,13 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert all(fact["icon"]>=16 and fact["textSize"]>=12 for fact in mobile_icon_audit["factIcons"]),mobile_icon_audit
                 assert mobile_icon_audit["cardHasTextStatus"] and mobile_icon_audit["sortVisibleLabel"],mobile_icon_audit
                 results.append("mobile property controls use consistent semantic icons, visible metric cues, readable fact labels, and 44px touch targets")
+                page.locator("#property-import-status").click()
+                mobile_import=page.locator("#property-import-dialog")
+                mobile_import.wait_for(state="visible")
+                mobile_import_geometry=mobile_import.evaluate("e=>{const b=e.getBoundingClientRect();return {width:b.width,height:b.height,viewportWidth:innerWidth,viewportHeight:innerHeight,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth}}")
+                assert mobile_import_geometry["width"]==mobile_import_geometry["viewportWidth"] and mobile_import_geometry["height"]>=800 and mobile_import_geometry["scrollWidth"]<=mobile_import_geometry["clientWidth"],mobile_import_geometry
+                page.locator("#property-import-close").click()
+                results.append("mobile import inbox opens full-screen without horizontal overflow")
                 page.screenshot(path=str(OUT / "homes-mobile-390.png"), full_page=True)
                 page.set_viewport_size({"width":320,"height":780})
                 compact_width_audit=page.evaluate("""()=>{const area=document.querySelector('#home-property-list .property-card-fact[data-metric="sq ft"] span'),input=document.querySelector('.properties-search-slot #global-search'),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=getComputedStyle(input).font;const style=getComputedStyle(input),placeholderWidth=ctx.measureText(input.placeholder).width;return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,viewButtons:[...document.querySelectorAll('.properties-toolbar .property-view-switch button')].map(b=>({y:b.getBoundingClientRect().y,height:b.getBoundingClientRect().height})),sortLabelVisible:document.querySelector('.property-card-sort span')?.checkVisibility(),sortControl:document.querySelector('#property-card-sort').getBoundingClientRect().toJSON(),areaText:area?.textContent.trim(),areaOverflow:area?area.scrollWidth>area.clientWidth:false,placeholderFits:placeholderWidth<=input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)}}""")

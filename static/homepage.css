@@ -801,7 +801,7 @@ body[data-initial-view="home-property-detail"] .global-search-results{display:no
 .property-more-actions{position:relative}
 .property-more-actions>summary{list-style:none;display:grid;place-items:center;min-height:40px;padding:8px 10px;border:1px solid var(--home-line);border-radius:9px;color:var(--home-evergreen);font-size:.84rem;font-weight: 600;cursor:pointer}
 .property-more-actions>summary::-webkit-details-marker{display:none}
-.property-more-actions>button{position:absolute;z-index:5;right:0;top:calc(100% + 5px);white-space:nowrap;box-shadow:var(--home-shadow)}
+.property-more-actions>button{position:absolute;z-index:15;right:0;top:calc(100% + 5px);white-space:nowrap;box-shadow:var(--home-shadow)}
 .property-hero-grid{grid-template-columns:minmax(0,1.55fr) minmax(310px,.8fr);gap:16px;margin-bottom:12px}
 .property-photo-stage{aspect-ratio:2.65/1;min-height:260px}
 .property-photo-column{min-width:0}
