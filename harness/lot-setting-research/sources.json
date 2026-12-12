@@ -1,0 +1,106 @@
+{
+  "as_of": "2026-12-12",
+  "sources": [
+    {
+      "id": "rvc_harmony_geospatial_map",
+      "authority": "Rocky View County",
+      "url": "https://www.rockyview.ca/Portals/0/Files/Maps/Communities/Harmony-Map.pdf",
+      "observed": "Geospatial PDF, printed December 2026, 1:4,000 scale, Alberta 3TM 114W / EPSG:3776. Contains individual lot outlines, the Harmony hamlet boundary, mapped reserves/parks, and approved/unbuilt/subdivision-application status categories. GDAL exposes a native approximately 1.41 m/pixel geotransform.",
+      "supports": ["distance to County-mapped municipal reserve, environmental reserve, and provincial park", "lot-level visual screening", "candidate enclosure and development-edge measures when cross-checked against lot geometry"],
+      "does_not_support": ["all private Owners' Association or golf-course green space", "future conceptual greenways not shown as current County reserve", "building/window viewshed or obstruction status"],
+      "licence": "County map includes a discrepancy disclaimer; confirm reproduction/storage terms before redistribution"
+    },
+    {
+      "id": "rvc_legal_parcels",
+      "authority": "Rocky View County",
+      "url": "https://atlasmap.rockyview.ca/arcgis/rest/services/Land/Parcels_LegalDescriptions/MapServer/0",
+      "observed": "Public legal-parcel polygon query returned 1,994 features in the Harmony lot extent. A test overlay matched 1,524 of 1,572 LotWorks lot polygons at 85% or more overlap; remaining matches require review.",
+      "supports": ["independent lot geometry cross-check", "legal lot/block/plan identifiers", "parcel-level distance calculations for strong geometry matches"],
+      "does_not_support": ["home building footprints", "future private open-space designation", "viewshed"],
+      "licence": "Not specified in layer metadata; verify before redistribution"
+    },
+    {
+      "id": "rvc_conceptual_scheme",
+      "authority": "Rocky View County",
+      "url": "https://atlasmap.rockyview.ca/arcgis/rest/services/Land/ASP_ConceptualSchemes/MapServer/0",
+      "query": "vchPlanName = 'HARMONY'",
+      "observed": "Public REST query returned adopted Harmony conceptual-scheme polygon, bylaw C-6411-2007, status ADOPTED.",
+      "supports": ["adopted conceptual-scheme area", "plan boundary proximity"],
+      "does_not_support": ["current field edge", "detailed permanent greenspace polygons", "mountain or lake visibility"],
+      "licence": "Not specified in layer metadata; verify before redistribution"
+    },
+    {
+      "id": "rvc_land_use",
+      "authority": "Rocky View County",
+      "url": "https://atlasmap.rockyview.ca/arcgis/rest/services/LandUse/LandUse/MapServer/0",
+      "observed": "Public polygon layer exposes LandUse, LandUse_Category, bylaw, and last-edited attributes. Harmony extent query returned residential DC129 polygons overlapping the lot inventory; no open-space classification was confirmed by this run.",
+      "supports": ["parcel land-use evidence where code is interpreted against adopted bylaw"],
+      "does_not_support": ["assume every vacant or adjacent parcel is protected greenspace"],
+      "licence": "Not specified in layer metadata; verify before redistribution"
+    },
+    {
+      "id": "rvc_planning_applications",
+      "authority": "Rocky View County",
+      "url": "https://atlasmap.rockyview.ca/arcgis/rest/services/DevMaps/Planning_Applications/MapServer/0",
+      "observed": "Public polygon layer includes application status, stage, purpose, permit, and dates; this is not itself an adopted boundary layer.",
+      "supports": ["dated planning-application context"],
+      "does_not_support": ["treat pending applications as adopted plans"],
+      "licence": "Not specified in layer metadata; verify before redistribution"
+    },
+    {
+      "id": "rvc_water",
+      "authority": "Rocky View County",
+      "url": "https://atlasmap.rockyview.ca/arcgis/rest/services/BaseMaps/BaseMapPublic/MapServer/15",
+      "observed": "Existing project artifact includes water geometry and computed nearest-water distance for all 1,572 lots.",
+      "supports": ["water-body geometry", "distance to mapped water"],
+      "does_not_support": ["lake view"],
+      "licence": "Not specified in layer metadata; verify before redistribution"
+    },
+    {
+      "id": "osm_roads",
+      "authority": "OpenStreetMap contributors",
+      "url": "https://www.openstreetmap.org/",
+      "observed": "OpenStreetMap road centerlines in a queried Harmony extent; used to identify which side of each lot the nearest mapped road occupies.",
+      "supports": ["a low-confidence road-side/frontage orientation candidate"],
+      "does_not_support": ["exact driveway/front-door orientation", "house facade or window direction", "mountain or lake visibility"],
+      "licence": "Open Database Licence (ODbL); attribution required"
+    },
+    {
+      "id": "rvc_aerial_2026",
+      "authority": "Rocky View County",
+      "url": "https://atlasmap.rockyview.ca/arcgis/rest/services/Raster/Aerial_2026/ImageServer",
+      "observed": "Public image service metadata is queryable; imagery can help inspect current ground cover and visible structures, but does not establish permanence or vertical obstruction height.",
+      "supports": ["dated visual inspection of current conditions"],
+      "does_not_support": ["legal designation", "unobstructed view by itself"],
+      "licence": "Check County terms before exporting or storing imagery"
+    },
+    {
+      "id": "harmony_stage2_plan",
+      "authority": "Rocky View County / adopted Harmony Stage 2 Neighbourhood Plan",
+      "url": "https://www.rockyview.ca/media/2415",
+      "local_artifact": ".harness/lot-context/sources/harmony-plan.pdf",
+      "observed": "Official plan describes open-space layout and distinguishes approved from conceptual future development; figure is a plan illustration, not a parcel-precision GIS layer.",
+      "supports": ["adopted Stage 2 plan interpretation", "digitization candidate after georeferencing QC"],
+      "does_not_support": ["automatic exact-lot classification without georeferencing validation"],
+      "licence": "County plan publication; imagery reuse terms not specified here"
+    },
+    {
+      "id": "ab_dem_20k",
+      "authority": "Government of Alberta / AltaLIS",
+      "url": "https://open.alberta.ca/opendata/terrain-20k-digital-elevation-models",
+      "observed": "Terrain - 20K DEM product is listed under Alberta Open Government Licence; suitability and local resolution for scenario-level lot viewshed must be evaluated before use.",
+      "supports": ["coarse terrain screening if local tiles are available"],
+      "does_not_support": ["building/tree obstruction", "verified home-level view"],
+      "licence": "Open Government Licence - Alberta, subject to source terms"
+    },
+    {
+      "id": "nrcan_hrdem",
+      "authority": "Natural Resources Canada",
+      "url": "https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995",
+      "observed": "CanElevation HRDEM provides 1m/2m LiDAR-derived DTM/DSM where coverage exists; coverage at Harmony must be checked before treating it as available.",
+      "supports": ["potential terrain/surface viewshed inputs if a local tile covers Harmony"],
+      "does_not_support": ["assume full local coverage or current building conditions"],
+      "licence": "Review dataset-specific licence and coverage metadata"
+    }
+  ]
+}

@@ -25,6 +25,8 @@ class AppTests(unittest.TestCase):
             "development_edge":{"status":"current_field_edge","note":"Open fields visible beyond the current plan boundary."},
             "west_mountain_view":{"status":"candidate","scenario":"loft","note":"Potential only; verify from the lot."},
             "lake_view":{"status":"unknown","scenario":"","note":""},
+            "surrounding_homes":{"status":"some_sides","note":"Homes are shown on the north and east sides in the plan."},
+            "west_facing":{"status":"candidate","note":"Plan orientation suggests a possible west-facing rear yard."},
             "family_rating":5,"family_note":"Good open outlook for the household."
         }
         rejected=self.client.put(f"/api/lots/{lot_id}/context",json=payload)
@@ -34,7 +36,18 @@ class AppTests(unittest.TestCase):
         self.assertEqual(saved.json["context"]["assessments"]["lake_view"]["status"],"unknown")
         shared=self.client.get("/api/lot-context").json["context"][lot_id]
         self.assertEqual(shared["assessments"]["permanent_greenspace"]["status"],"adjacent")
+        self.assertEqual(shared["assessments"]["surrounding_homes"]["status"],"some_sides")
+        self.assertEqual(shared["assessments"]["west_facing"]["status"],"candidate")
         self.assertEqual(shared["updated_by_name"],"Shaun")
+        # A narrow edit made from another surface keeps every other lot value.
+        partial={"expected_updated_at":shared["updated_at"],"west_facing":{"status":"yes","note":"Rear yard orientation confirmed from the lot plan."}}
+        updated=self.client.put(f"/api/lots/{lot_id}/context",json=partial,headers={"X-CSRF-Token":token})
+        self.assertEqual(updated.status_code,200,updated.data)
+        saved_assessments=updated.json["context"]["assessments"]
+        self.assertEqual(saved_assessments["west_facing"]["status"],"yes")
+        self.assertEqual(saved_assessments["surrounding_homes"]["status"],"some_sides")
+        self.assertEqual(saved_assessments["permanent_greenspace"]["status"],"adjacent")
+        self.assertEqual(saved_assessments["family_rating"],5)
         stale=dict(payload);stale["expected_updated_at"]=""
         conflict=self.client.put(f"/api/lots/{lot_id}/context",json=stale,headers={"X-CSRF-Token":token})
         self.assertEqual(conflict.status_code,409)
@@ -49,10 +62,12 @@ class AppTests(unittest.TestCase):
         with sqlite3.connect(os.path.join(self.tmp.name,"harmony.sqlite")) as conn:
             conn.execute("INSERT INTO home_properties(id,address_line,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",("ctx-property","Lot context test address","Shaun",stamp,"Shaun",stamp))
             conn.execute("INSERT INTO home_property_locations(property_id,state,method,lot_feature_id,precision,source,confidence,updated_at) VALUES(?,?,?,?,?,?,?,?)",("ctx-property","confirmed","family_confirmed",lot_id,"parcel","UAT","family_confirmed",stamp))
-            conn.execute("INSERT INTO lot_context_assessments(lot_feature_id,assessment_json,updated_by_name,updated_at) VALUES(?,?,?,?)",(lot_id,json.dumps({"lake_view":{"status":"candidate","scenario":"loft","note":"Observed from nearby model home","source_url":""}}),"Amy",stamp))
+            conn.execute("INSERT INTO lot_context_assessments(lot_feature_id,assessment_json,updated_by_name,updated_at) VALUES(?,?,?,?)",(lot_id,json.dumps({"lake_view":{"status":"candidate","scenario":"loft","note":"Observed from nearby model home","source_url":""},"surrounding_homes":{"status":"open","note":"Open to the west","source_url":""},"west_facing":{"status":"yes","note":"Rear orientation confirmed","source_url":""}}),"Amy",stamp))
         result=self.client.get("/api/home-properties/ctx-property")
         self.assertEqual(result.status_code,200,result.data)
         self.assertEqual(result.json["property"]["lot_context"]["assessments"]["lake_view"]["status"],"candidate")
+        self.assertEqual(result.json["property"]["lot_context"]["assessments"]["surrounding_homes"]["status"],"open")
+        self.assertEqual(result.json["property"]["lot_context"]["assessments"]["west_facing"]["status"],"yes")
     def test_private(self):
         self.assertEqual(self.client.get("/health").status_code,200)
         self.assertEqual(self.client.get("/api/catalogue").status_code,401)

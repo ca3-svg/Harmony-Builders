@@ -1740,10 +1740,13 @@ def create_app(config=None):
             "development_edge":{"unknown","current_field_edge","not_edge"},
             "west_mountain_view":{"unknown","candidate","verified","blocked"},
             "lake_view":{"unknown","candidate","verified","blocked"},
+            "surrounding_homes":{"unknown","open","some_sides","surrounded"},
+            "west_facing":{"unknown","candidate","yes","no"},
         }
         source_fields={}
         for key,allowed in groups.items():
-            value=payload.get(key,{})
+            if key not in payload:continue
+            value=payload.get(key)
             if not isinstance(value,dict) or value.get("status","unknown") not in allowed:
                 return jsonify(error="Choose a valid value for "+key.replace("_"," ")),400
             source_url=value.get("source_url","");note=value.get("note","")
@@ -1751,7 +1754,7 @@ def create_app(config=None):
                 return jsonify(error="Source links must begin with http:// or https://"),400
             if not isinstance(note,str) or len(note)>1000:return jsonify(error="Notes must be 1,000 characters or fewer"),400
             status=value.get("status","unknown")
-            if status in {"adjacent","nearby","current_field_edge","candidate","verified","blocked"} and not (source_url.strip() or note.strip()):
+            if status not in {"unknown"} and not (source_url.strip() or note.strip()):
                 return jsonify(error="Add a short observation or source for a positive or evaluated setting"),400
             scenario=value.get("scenario","")
             if key in {"west_mountain_view","lake_view"} and scenario not in {"","two_storey","three_storey","loft"}:
@@ -1762,14 +1765,19 @@ def create_app(config=None):
             if isinstance(rating,bool) or not isinstance(rating,int) or rating<1 or rating>5:return jsonify(error="Family rating must be between 1 and 5"),400
         family_note=payload.get("family_note","")
         if not isinstance(family_note,str) or len(family_note)>1000:return jsonify(error="Family note must be 1,000 characters or fewer"),400
-        assessment={**source_fields,"family_rating":rating or None,"family_note":family_note.strip()}
         stamp=now();actor=session.get("display_name") or "Household"
         with db() as c:
             c.execute("BEGIN IMMEDIATE")
-            existing=c.execute("SELECT updated_at FROM lot_context_assessments WHERE lot_feature_id=?",(lot_feature_id,)).fetchone()
+            existing=c.execute("SELECT assessment_json,updated_at FROM lot_context_assessments WHERE lot_feature_id=?",(lot_feature_id,)).fetchone()
             expected=payload.get("expected_updated_at","")
             if existing and expected!=existing["updated_at"]:return jsonify(error="This lot setting changed since you opened it. Refresh the map and review the latest assessment."),409
             if not existing and expected:return jsonify(error="This lot setting was added by someone else. Refresh the map and review it."),409
+            # Merge omitted fields so a cached older client cannot erase newer
+            # assessment categories. Each lot remains the single source of truth.
+            prior=json.loads(existing["assessment_json"]) if existing else {}
+            assessment={**prior,**source_fields,
+                "family_rating":rating or None if "family_rating" in payload else prior.get("family_rating"),
+                "family_note":family_note.strip() if "family_note" in payload else prior.get("family_note","")}
             c.execute("INSERT INTO lot_context_assessments(lot_feature_id,assessment_json,updated_by_name,updated_at) VALUES(?,?,?,?) ON CONFLICT(lot_feature_id) DO UPDATE SET assessment_json=excluded.assessment_json,updated_by_name=excluded.updated_by_name,updated_at=excluded.updated_at",(lot_feature_id,dump(assessment),actor,stamp))
         return jsonify(context={"lot_feature_id":lot_feature_id,"assessments":assessment,"updated_by_name":actor,"updated_at":stamp})
 

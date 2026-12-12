@@ -212,7 +212,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 ]
                 for index,(key,value,note) in enumerate(outdoor_cases):
                     feature_id=fixtures[index]["lot_feature_id"]
-                    assessment={"permanent_greenspace":{"status":"unknown","note":"","source_url":""},"development_edge":{"status":"unknown","note":"","source_url":""},"west_mountain_view":{"status":"unknown","note":"","source_url":"","scenario":""},"lake_view":{"status":"unknown","note":"","source_url":"","scenario":""},"family_rating":None,"family_note":""}
+                    assessment={"permanent_greenspace":{"status":"unknown","note":"","source_url":""},"development_edge":{"status":"unknown","note":"","source_url":""},"west_mountain_view":{"status":"unknown","note":"","source_url":"","scenario":""},"lake_view":{"status":"unknown","note":"","source_url":"","scenario":""},"surrounding_homes":{"status":"unknown","note":"","source_url":""},"west_facing":{"status":"unknown","note":"","source_url":""},"family_rating":None,"family_note":""}
                     assessment[key].update({"status":value,"note":note})
                     if key in ("west_mountain_view","lake_view"):assessment[key]["scenario"]="loft"
                     seeded_context[feature_id]={"assessments":assessment,"updated_by_name":"UAT","updated_at":"2026-12-12T00:00:00+00:00"}
@@ -245,7 +245,9 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                         route.fulfill(status=200,content_type="application/json",body=json.dumps({"context":seeded_context}));return
                     lot_id=path.split("/")[-2]
                     payload=json.loads(route.request.post_data or "{}")
-                    saved={"lot_feature_id":lot_id,"assessments":payload,"updated_by_name":"Shaun","updated_at":"2026-12-12T12:00:00+00:00"}
+                    incoming={key:value for key,value in payload.items() if key!="expected_updated_at"}
+                    previous=seeded_context.get(lot_id,{}).get("assessments",{})
+                    saved={"lot_feature_id":lot_id,"assessments":{**previous,**incoming},"updated_by_name":"Shaun","updated_at":"2026-12-12T12:00:00+00:00"}
                     seeded_context[lot_id]=saved
                     route.fulfill(status=200,content_type="application/json",body=json.dumps({"context":saved}))
                 page.route("**/api/lot-context",lot_context_api)
@@ -306,6 +308,19 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 outdoor_summary=page.locator("#home-property-modal-content .property-outdoor-summary")
                 outdoor_detail=outdoor_summary.inner_text() if outdoor_summary.count() else "Outdoor context summary missing"
                 record("linked_property_surfaces_its_lot_context",outdoor_summary.count()==1 and "Outdoor setting" in outdoor_detail and "Family rating" in outdoor_detail and "updated by UAT" in outdoor_detail,outdoor_detail)
+                property_context_editor=page.locator("#home-property-modal-content .property-lot-context-editor")
+                property_context_editor.locator("summary").click()
+                property_context_form=property_context_editor.locator(".lot-context-form")
+                west_field=property_context_form.locator('select[name="west_facing"]')
+                west_field.select_option("yes");west_field.locator("xpath=..//input").fill("Rear orientation confirmed from the plan.")
+                homes_field=property_context_form.locator('select[name="surrounding_homes"]')
+                homes_field.select_option("open");homes_field.locator("xpath=..//input").fill("Open to the west; neighboring homes are not yet built.")
+                property_context_form.get_by_role("button",name="Save lot setting").click()
+                page.get_by_role("status").filter(has_text="Saved · Shaun").wait_for(timeout=10000)
+                property_context_text=outdoor_summary.inner_text()
+                property_lot_id=async_fixture[expected_modal_id]["map_location"]["lot_feature_id"]
+                saved_from_property=seeded_context[property_lot_id]["assessments"]
+                record("property_lot_context_is_editable_and_shared",saved_from_property.get("west_facing",{}).get("status")=="yes" and saved_from_property.get("surrounding_homes",{}).get("status")=="open" and "Yes · west-facing observed" in property_context_text and "Open surroundings observed" in property_context_text,property_context_text)
                 page.screenshot(path=str(OUT / "properties-modal-desktop.png"),full_page=False)
                 opener=first_card
                 page.locator("#home-property-modal-close").click()

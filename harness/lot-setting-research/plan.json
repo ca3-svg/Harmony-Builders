@@ -1,0 +1,59 @@
+{
+  "plan_id": "munzil-lot-setting-evidence-coverage",
+  "version": 2,
+  "status": "research_and_source_acquisition",
+  "goal": "Produce a source-backed, time-aware assessment record for every Harmony lot covering permanent greenspace, current development edge, west/mountain outlook potential, and lake view without overwriting any existing household or property data.",
+  "coverage_contract": {
+    "inventory_size_expected": 1572,
+    "required_attributes": ["permanent_greenspace", "development_edge", "west_mountain_view", "lake_view"],
+    "every_lot_has_record": true,
+    "unknown_requires_reason_and_next_source_action": true,
+    "positive_and_negative_claims_require_provenance": true,
+    "candidate_is_not_verified": true,
+    "source_coverage_is_not_the_same_as_processing_coverage": true
+  },
+  "acceptance": [
+    "All canonical lot IDs appear exactly once in the output, with no additions or removals to the source inventory.",
+    "Every lot has a state and reason code for all four attributes; no missing field is interpreted as a negative.",
+    "Greenspace positives are supported by adopted/registered geometry or a dated, attributed observation; conceptual areas are visibly distinguished.",
+    "Current field-edge results cite a dated approved/developed boundary and cannot be described as permanent greenspace.",
+    "A lake distance is never presented as a lake view.",
+    "A west/mountain candidate states direction, target, assumed floor height, model resolution, obstructions included/excluded, and uncertainty.",
+    "Per-lot plan-context screens distinguish planned-lot density from completed-home enclosure, nearest-road side from house facade direction, water proximity from lake view, and conceptual-scheme perimeter from current development edge.",
+    "Listing-derived evidence uses exact unique address matching, a source link, capture date, and reported/historical wording.",
+    "Repeated runs are idempotent and versioned; raw source artifacts and prior assessment history are retained.",
+    "Database path, schema, rows, and existing household assessments are unchanged by research, spatial processing, scoring, and UAT.",
+    "Desktop and 390px browser UAT demonstrate search, filters, evidence inspection, explicit unknown states, and no accidental data edits.",
+    "A weighted score and independent red-team gate report source/data gaps separately from UX and code quality."
+  ],
+  "hard_gates": [
+    "0 lot inventory loss or duplicate IDs",
+    "0 application database write or mutation during harness execution",
+    "0 unsupported permanent greenspace or verified view claims",
+    "100% of lots have an explicit state/reason record for all four attributes",
+    "Each reported positive has source and observation date",
+    "UAT and data-integrity checks pass"
+  ],
+  "stages": [
+    "freeze_baseline_and_fingerprint",
+    "acquire_public_authoritative_sources_read_only",
+    "normalize_validate_and_spatially_join",
+    "assess_each_lot_and_preserve_unknown_reasons",
+    "run_independent_red_team_and_holdout_checks",
+    "run_desktop_mobile_uat",
+    "score_loop_or_report_external_blocker"
+  ],
+  "database_policy": {
+    "current_mode": "read-only research; output artifacts isolated under ignored .harness directory",
+    "app_database_connect": false,
+    "application_database_writes": false,
+    "source_lot_geojson_writes": false,
+    "existing_household_assessments_writes": false,
+    "future_import": "separate reviewed additive migration only; back up first, preserve old rows, use versioned source evidence, validate exact lot IDs and counts, and retain rollback"
+  },
+  "external_blockers": [
+    "The County's December 2026 geospatial Harmony map supports reserve proximity, but full private Owners' Association/golf-course open-space geometry and current phase/development boundaries still need better vector data or carefully validated plan digitization.",
+    "A suitable recent DTM plus DSM/building-height/vegetation surface for Harmony must be located or licensed to compute meaningful scenario-specific viewsheds.",
+    "Plan figures can only fill gaps if georeferencing error is measured and sufficiently low for parcel adjacency decisions."
+  ]
+}
