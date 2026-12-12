@@ -203,6 +203,22 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.on("requestfailed", lambda request: failed_requests.append(request.url) if "tile.openstreetmap.org" not in request.url and "bptilescdn" not in request.url else None)
 
                 async_fixture = {item["id"]: item for item in fixtures}
+                seeded_context={}
+                outdoor_cases=[
+                    ("permanent_greenspace","adjacent","Adopted plan greenway adjacent to this parcel."),
+                    ("development_edge","current_field_edge","Field visible beyond the current approved boundary."),
+                    ("west_mountain_view","candidate","Potential west outlook; verify on site."),
+                    ("lake_view","candidate","Lake view candidate from the loft scenario.")
+                ]
+                for index,(key,value,note) in enumerate(outdoor_cases):
+                    feature_id=fixtures[index]["lot_feature_id"]
+                    assessment={"permanent_greenspace":{"status":"unknown","note":"","source_url":""},"development_edge":{"status":"unknown","note":"","source_url":""},"west_mountain_view":{"status":"unknown","note":"","source_url":"","scenario":""},"lake_view":{"status":"unknown","note":"","source_url":"","scenario":""},"family_rating":None,"family_note":""}
+                    assessment[key].update({"status":value,"note":note})
+                    if key in ("west_mountain_view","lake_view"):assessment[key]["scenario"]="loft"
+                    seeded_context[feature_id]={"assessments":assessment,"updated_by_name":"UAT","updated_at":"2026-12-12T00:00:00+00:00"}
+                for fixture in fixtures:
+                    feature_id=fixture.get("lot_feature_id")
+                    if feature_id in seeded_context:fixture["lot_context"]={"lot_feature_id":feature_id,**seeded_context[feature_id]}
                 def property_api(route):
                     url = urlparse(route.request.url)
                     path = url.path.rstrip("/")
@@ -223,6 +239,18 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"properties": fixtures, "source_mode": "uat_fixture", "count": len(fixtures)}))
 
                 page.route("**/api/home-properties**", property_api)
+                def lot_context_api(route):
+                    path=urlparse(route.request.url).path
+                    if path=="/api/lot-context":
+                        route.fulfill(status=200,content_type="application/json",body=json.dumps({"context":seeded_context}));return
+                    lot_id=path.split("/")[-2]
+                    payload=json.loads(route.request.post_data or "{}")
+                    saved={"lot_feature_id":lot_id,"assessments":payload,"updated_by_name":"Shaun","updated_at":"2026-12-12T12:00:00+00:00"}
+                    seeded_context[lot_id]=saved
+                    route.fulfill(status=200,content_type="application/json",body=json.dumps({"context":saved}))
+                page.route("**/api/lot-context",lot_context_api)
+                page.route("**/api/lots/*/context",lot_context_api)
+                page.route("**/api/comments**",lambda route:route.fulfill(status=200,content_type="application/json",body=json.dumps({"comments":[],"current_user":"Shaun"})))
                 # Injected basemap failures must leave property data usable.
                 page.route("https://tile.openstreetmap.org/**", lambda route: route.fulfill(status=503, body="tile fixture unavailable"))
                 page.route("https://bptilescdn.global.ssl.fastly.net/**", lambda route: route.fulfill(status=503, body="plan tile fixture unavailable"))
@@ -265,6 +293,8 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 record("property_cards_grid_layout",card_columns==8 and card_grid.locator(".property-card").count()==len(fixtures),f"Compact desktop columns={card_columns}; cards={card_grid.locator('.property-card').count()}")
                 page.evaluate("window.scrollTo(0,0)");page.screenshot(path=str(OUT / "properties-cards-desktop.png"),full_page=False)
                 first_card=card_grid.locator(".property-card-open").first
+                expected_modal_id=first_card.evaluate("e=>e.closest('.property-card')?.dataset.propertyId")
+                expected_modal_title=async_fixture[expected_modal_id]["address_line"]
                 first_card.focus();first_card.click()
                 modal=page.locator("#home-property-modal")
                 modal.wait_for(state="visible",timeout=10000)
@@ -272,7 +302,10 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 modal_heading.wait_for(state="visible",timeout=15000)
                 modal_box=modal.bounding_box()
                 modal_layout=bool(modal_box and modal_box["width"]>=page.viewport_size["width"]-2 and modal_box["height"]>=page.viewport_size["height"]-2)
-                record("card_opens_fullscreen_modal",modal_layout and modal_heading.inner_text()==fixtures[0]["address_line"],json.dumps({"box":modal_box,"viewport":page.viewport_size,"title":modal_heading.inner_text()}))
+                record("card_opens_fullscreen_modal",modal_layout and modal_heading.inner_text()==expected_modal_title,json.dumps({"box":modal_box,"viewport":page.viewport_size,"title":modal_heading.inner_text(),"expected":expected_modal_title}))
+                outdoor_summary=page.locator("#home-property-modal-content .property-outdoor-summary")
+                outdoor_detail=outdoor_summary.inner_text() if outdoor_summary.count() else "Outdoor context summary missing"
+                record("linked_property_surfaces_its_lot_context",outdoor_summary.count()==1 and "Outdoor setting" in outdoor_detail and "Family rating" in outdoor_detail and "updated by UAT" in outdoor_detail,outdoor_detail)
                 page.screenshot(path=str(OUT / "properties-modal-desktop.png"),full_page=False)
                 opener=first_card
                 page.locator("#home-property-modal-close").click()
@@ -316,6 +349,72 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 metrics["duplicate_markers"] = len(marker_ids) - len(set(marker_ids))
                 expected_located = sum(1 for item in fixtures if item.get("location_state") == "located")
                 record("workspace_initial_state", visible("#property-map") and visible("#property-map-result-count") and visible(".property-map-status-legend"), "Properties map workspace and status legend rendered")
+                def generated_tag_journey(viewport):
+                    canvas = page.locator("#property-map-canvas")
+                    search = canvas.get_by_role("searchbox")
+                    for key, value, count in [
+                        ("permanent_greenspace", "reported", 8),
+                        ("development_edge", "reported", 3),
+                        ("lake_view", "reported", 0),
+                        ("mapped_water", "near_water", 97),
+                        ("mapped_water", "farther", 1475),
+                        ("west_mountain_view", "reported", 6),
+                    ]:
+                        control = canvas.locator(f'[data-context-filter="{key}"]')
+                        control.select_option(value)
+                        assert canvas.locator("path.context-highlight").count() == count, key
+                        control.select_option("")
+                    control.select_option("reported")
+                    search.fill("142 Brome Bend")
+                    assert canvas.locator("path.context-highlight").count() == 1
+                    search.press("Enter")
+                    evidence = canvas.locator("[data-generated-evidence]")
+                    assert evidence.is_visible() and "LOFT" in evidence.inner_text().upper()
+                    assert evidence.get_by_role("link", name="Listing evidence").get_attribute("href").startswith("https://housesigma.com/")
+                    county_link = evidence.get_by_role("link", name="County water layer")
+                    assert "/MapServer/15" in county_link.get_attribute("href") and county_link.get_attribute("target") == "_blank"
+                    if viewport == "mobile":
+                        canvas.locator(".property-map-sheet-toggle").click()
+                    search.fill("10 Harbour Way")
+                    assert canvas.locator("path.context-highlight").count() == 0
+                    search.fill("")
+                    canvas.get_by_role("button", name="Clear outdoor setting filters").click()
+                    assert canvas.locator("[data-result-count]").get_attribute("data-result-count") == "1572"
+                    record("generated_evidence_" + viewport, True, "Outdoor-setting and water-distance filters, exact parcel evidence, negative control and reset passed.")
+                outdoor_filters=page.locator("#property-map-canvas .lot-context-filters");outdoor_filters.locator("summary").click()
+                desktop_context_geometry=outdoor_filters.evaluate("e=>{const r=e.getBoundingClientRect(),labels=[...e.querySelectorAll('.lot-context-filter-grid label')].map(x=>{const b=x.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:b.width}}),controls=[...e.querySelectorAll('[data-context-filter]')].map(x=>x.getAttribute('aria-label'));return {left:r.left,right:r.right,width:r.width,labels,controls,columns:getComputedStyle(e.querySelector('.lot-context-filter-grid')).gridTemplateColumns}}")
+                desktop_labels=desktop_context_geometry["labels"]
+                desktop_context_ok=len(desktop_labels)==5 and len(set(round(item["left"]) for item in desktop_labels[:4]))==4 and desktop_context_geometry["right"]<=1280 and all(item["left"]>=0 and item["right"]<=1280 and item["width"]>=120 for item in desktop_labels) and len(desktop_context_geometry["controls"])==5
+                record("desktop_outdoor_context_controls_have_readable_width",desktop_context_ok,json.dumps(desktop_context_geometry))
+                page.screenshot(path=str(OUT / "properties-map-outdoor-filter-desktop.png"),full_page=True)
+                generated_tag_journey("desktop")
+                outdoor_filter_results={}
+                outdoor_marker_glyph=True
+                for key,_,_ in outdoor_cases:
+                    control=outdoor_filters.locator(f'[data-context-filter="{key}"]')
+                    value="adjacent" if key=="permanent_greenspace" else "current_field_edge" if key=="development_edge" else "candidate"
+                    control.select_option(value)
+                    shown=int(page.locator("#property-map-canvas [data-result-count]").get_attribute("data-result-count") or "0")
+                    highlight_count=page.locator(f'#property-map-canvas path.context-highlight[data-context-highlight="{key}"]').count()
+                    outdoor_filter_results[key]={"shown":shown,"highlighted":highlight_count}
+                    if key=="west_mountain_view":
+                        matching_lot=fixtures[2]["lot_feature_id"]
+                        glyph=page.locator(f'#property-map [data-property-marker][data-lot-id="{matching_lot}"] [data-marker-symbol] path')
+                        outdoor_marker_glyph=glyph.count()==1 and glyph.evaluate("e=>getComputedStyle(e).display!=='none'")
+                    control.select_option("")
+                filters_useful=all(item["shown"]==1 and item["highlighted"]==1 for item in outdoor_filter_results.values()) and outdoor_marker_glyph
+                record("outdoor_context_filters_highlight_only_matching_lots",filters_useful,json.dumps({"filters":outdoor_filter_results,"property_glyph_remains_visible":outdoor_marker_glyph}))
+                first_context_id=fixtures[0]["lot_feature_id"]
+                page.locator(f'#property-map-canvas path[data-lot-id="{first_context_id}"]').dispatch_event("click")
+                context_panel=page.locator(f'#property-map-canvas [data-lot-context="{first_context_id}"]')
+                context_panel.locator("details > summary").click()
+                context_form=context_panel.locator(".lot-context-form")
+                context_form.locator('select[name="family_rating"]').select_option("5")
+                context_form.locator('textarea[name="family_note"]').fill("Open, quiet setting for family visits.")
+                context_form.get_by_role("button",name="Save setting").click()
+                page.get_by_role("status").filter(has_text="Saved · Shaun").wait_for(timeout=10000)
+                persisted_context=seeded_context[first_context_id]["assessments"].get("family_rating")==5 and seeded_context[first_context_id]["assessments"].get("family_note")=="Open, quiet setting for family visits."
+                record("outdoor_context_rating_and_evidence_save",persisted_context,"Household rating and note save through the shared context API.")
                 represented=page.locator('#property-map-canvas').get_attribute('data-property-marker-count')
                 coverage_ok = int(represented or -1) == expected_located and metrics["unlocated_rows"] == 1
                 record("located_and_unlocated_coverage", coverage_ok, json.dumps(metrics))
@@ -376,7 +475,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                         record("cluster_marker_hit_test", bool(hit_test.get("inside")),
                                json.dumps(hit_test))
                         page.screenshot(path=str(OUT / "properties-map-cluster-hit-test.png"), full_page=False)
-                        matching.click(force=True)
+                        matching.click()
                         chooser=page.locator('#property-map-inspector [data-cluster-members]')
                         if chooser.count():
                             chooser.locator(f'[data-property-id="{property_id}"]').click();return "cluster-chooser"
@@ -423,6 +522,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 filters_ok = filtered_ids == ["map-property-3"]
                 record("market_status_and_review_stage_filters", filters_ok, f"Expected only sold property 3, got {filtered_ids}")
                 page.locator("#properties-cards-view").click()
+                page.locator("#property-card-result-count").filter(has_text="1 of").wait_for(timeout=10000)
                 filtered_list_ids=page.locator("#home-property-list [data-property-list-item]:not([hidden])").evaluate_all("els => els.map(e => e.dataset.propertyId)")
                 record("filters_follow_cards_map_switch",filtered_list_ids==["map-property-3"],f"Same active filters show {filtered_list_ids} in Cards mode")
                 page.locator("#properties-map-view").click()
@@ -474,7 +574,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 record("mobile_modal_stacks_property_media_and_summary",mobile_modal_layout,json.dumps({"photo":mobile_photo,"summary":mobile_summary,"scroll":mobile_detail_scroll}))
                 page.screenshot(path=str(OUT / "properties-modal-mobile-390.png"),full_page=False)
                 page.keyboard.press("Escape")
-                page.wait_for_function("!document.querySelector('#home-property-modal').open")
+                page.locator("#home-property-modal").wait_for(state="hidden",timeout=5000)
                 mobile_focus_restored=mobile_opener.evaluate("e=>document.activeElement===e")
                 record("mobile_modal_escape_and_focus",mobile_modal_full and mobile_focus_restored,json.dumps({"box":mobile_dialog_box,"focus_restored":mobile_focus_restored}))
                 page.locator("#properties-map-view").click()
@@ -494,6 +594,14 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.screenshot(path=str(OUT / "properties-map-mobile-390.png"), full_page=False)
                 mobile_symbol_scale=map_symbol_scale("map-property-1")
                 record("map_symbols_remain_readable_after_mobile_resize",abs(mobile_symbol_scale-1)<.02,f"390px screen-space symbol scale={mobile_symbol_scale:.3f}; expected 1 CSS px per SVG unit")
+                mobile_context=page.locator("#property-map-canvas .lot-context-filters");mobile_context.locator("summary").evaluate("e=>e.parentElement.open=true");mobile_context.scroll_into_view_if_needed()
+                context_geometry=mobile_context.evaluate("e=>{const r=e.getBoundingClientRect(),labels=[...e.querySelectorAll('.lot-context-filter-grid label')].map(x=>{const b=x.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:b.width}}),controls=[...e.querySelectorAll('[data-context-filter]')].map(x=>x.getAttribute('aria-label'));return {left:r.left,right:r.right,width:r.width,labels,controls,columns:getComputedStyle(e.querySelector('.lot-context-filter-grid')).gridTemplateColumns}}")
+                page.screenshot(path=str(OUT / "properties-map-outdoor-filter-mobile-390.png"),full_page=False)
+                mobile_labels=context_geometry["labels"]
+                label_rows=1+sum(1 for previous,current in zip(sorted(item["top"] for item in mobile_labels),sorted(item["top"] for item in mobile_labels)[1:]) if current-previous>30)
+                mobile_context_ok=len(mobile_labels)==5 and len(set(round(item["left"]) for item in mobile_labels))==2 and label_rows==3 and context_geometry["right"]<=390 and all(item["left"]>=0 and item["right"]<=390 and item["width"]>=100 for item in mobile_labels) and len(context_geometry["controls"])==5
+                record("mobile_outdoor_context_controls_fit_and_are_keyboard_accessible",mobile_context_ok,json.dumps(context_geometry))
+                generated_tag_journey("mobile")
                 activate_map_property(first["id"])
                 mobile_sheet = page.locator("#property-map #property-map-mobile-sheet")
                 sheet_ok = mobile_sheet.is_visible() and page.locator("#properties-cards-view").is_visible()
@@ -579,10 +687,13 @@ application.run(host='127.0.0.1', port={port}, debug=False)
 
     passed = {item["id"] for item in cases if item["passed"]}
     required = {
+        "generated_evidence_desktop", "generated_evidence_mobile",
         "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "dense_properties_cluster_without_overlap", "lot_property_type_and_market_status_have_separate_encodings", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
         "properties_cards_default", "property_cards_grid_layout", "compact_card_density_and_key_facts", "comfortable_card_density_four_columns", "card_density_preference_persists", "mobile_compact_card_row_layout", "mobile_comfortable_cards_stack_photo_and_details", "card_opens_fullscreen_modal", "modal_close_restores_focus", "property_table_view_sorting", "mobile_cards_grid_and_modal", "mobile_modal_escape_and_focus",
+        "linked_property_surfaces_its_lot_context",
         "marker_selection_and_detail_panel", "list_selection_and_marker_sync", "market_status_and_review_stage_filters", "filters_follow_cards_map_switch",
         "list_view_preserves_all_properties", "mobile_bottom_sheet_and_list_return", "mobile_layout_has_no_horizontal_overflow", "200_percent_zoom_no_horizontal_overflow",
+        "mobile_outdoor_context_controls_fit_and_are_keyboard_accessible", "desktop_outdoor_context_controls_have_readable_width",
         "keyboard_selection_and_visible_focus", "reduced_motion_and_failed_tiles_recover", "existing_property_detail_route_remains_openable",
     }
     screenshot_paths = {
@@ -591,10 +702,12 @@ application.run(host='127.0.0.1', port={port}, debug=False)
         "desktop_table": OUT / "properties-table-desktop.png",
         "desktop_modal": OUT / "properties-modal-desktop.png",
         "desktop_map": OUT / "properties-map-desktop.png",
+        "desktop_map_outdoor_filter": OUT / "properties-map-outdoor-filter-desktop.png",
         "mobile_cards": OUT / "properties-cards-mobile-390.png",
         "mobile_cards_comfortable": OUT / "properties-cards-comfortable-mobile-390.png",
         "mobile_modal": OUT / "properties-modal-mobile-390.png",
         "mobile_map": OUT / "properties-map-mobile-390.png",
+        "mobile_map_outdoor_filter": OUT / "properties-map-outdoor-filter-mobile-390.png",
     }
     screenshots = {}
     for key, path in screenshot_paths.items():
@@ -609,7 +722,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
         "started_at": started,
         "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "viewports": [{"width": 1280, "height": 800}, {"width": 390, "height": 844}],
-        "passed": not errors and not console_errors and not failed_requests and required.issubset(passed),
+        "passed": all(case["passed"] for case in cases) and not errors and not console_errors and not failed_requests and required.issubset(passed),
         "passed_scenarios": sorted(passed),
         "missing_scenarios": sorted(required - passed),
         "scenarios": cases,

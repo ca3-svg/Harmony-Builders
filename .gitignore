@@ -1,14 +1,9 @@
 data/
 __pycache__/
 *.py[cod]
-.harness/runs/
-.harness/design-evidence/
-.harness/design-review.json
-.harness/production-sync/
-.harness/product-plan/
-.harness/property-map/
-.harness/lotworks/
+.harness/
 harness/housesigma/profile/
 harness/housesigma/runtime/
+harness/housesigma/harness/
 harness/housesigma/__pycache__/
 harness/housesigma/*.sqlite*

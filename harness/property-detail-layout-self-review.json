@@ -1,0 +1,92 @@
+{
+  "review_type": "iterative_visual_self_review",
+  "scope": "design_and_layout_only",
+  "target": "Approved Munzil property detail mockup",
+  "reviewer_role": "implementer_self_review",
+  "independent_review": false,
+  "reviewed_at": "2026-12-08",
+  "base_commit": "86712f9d1134762c401fde243e930ecf25345470",
+  "source_fingerprints": {
+    "static/home_purchase.js": "639c4f28bebf79cff9cbf79f7962d0172c841944909735adcc919c9c81d60f92",
+    "static/homepage.css": "5e2006cc9f723483b35a82e95c727f92f1118aeff2e3e52376fb89d73817f534",
+    "harness/uat_home_purchase.py": "96983a2c87292873a85ab527a86c61702bf6586b0ca71b482ae3df02b202ac6b",
+    "harness/PROPERTY-DETAIL-DESIGN-PLAN.md": "0422624c4bfd48953744ebc4c8778510f8e4d8ca6594a6d9d8a2d4ad16ffdc03"
+  },
+  "captures": {
+    "desktop_viewport": {
+      "path": ".harness/design-evidence/property-detail-desktop.png",
+      "size": "1280x800",
+      "sha256": "e39d52d74d67e3835a11cf141ff19df7e1a57936a28f343c92aae2b3a9a2d960"
+    },
+    "mobile_viewport": {
+      "path": ".harness/design-evidence/property-detail-mobile.png",
+      "size": "390x844",
+      "sha256": "73b3f16b0364fbc1b4473bbd59b8c79e789ddf7eaa6f79c87fea39cd5611fdcb"
+    },
+    "desktop_full_content": {
+      "path": ".harness/design-evidence/property-detail-desktop-full.png",
+      "size": "1232x3117",
+      "sha256": "0688addd51f2fe8d0dea298ebd9c316e88d8a9a78ff3d28bfc8396c56ec75c37"
+    },
+    "mobile_full_content": {
+      "path": ".harness/design-evidence/property-detail-mobile-full.png",
+      "size": "358x4900",
+      "sha256": "6c53c5463ab04084d7a70782febba40b6b91e051dcf1d4e947d032565465a071"
+    }
+  },
+  "iterations": [
+    {
+      "pass": 1,
+      "observations": [
+        "The existing property page read as a long single-column record rather than the approved overview and decision workspace.",
+        "The interactive map took too much vertical space and pushed the review sections down.",
+        "Long listing descriptions and purchase-cost entry competed with the first-read summary."
+      ],
+      "changes": [
+        "Grouped the page into overview, location, facts, research, activity, and household notes regions.",
+        "Added a desktop main-and-side-column layout and a mobile single-column sequence.",
+        "Added section links and disclosures for full descriptions, secondary facts, evidence, history, offers, and cost entry."
+      ]
+    },
+    {
+      "pass": 2,
+      "observations": [
+        "The first reflow left the rating form overflowing its narrow desktop sidebar.",
+        "Purchase-cost entry occupied too much visual weight while always open.",
+        "The map SVG retained its intrinsic height despite a compact minimum-height rule."
+      ],
+      "changes": [
+        "Made rating controls a single-column, full-width form in the sidebar.",
+        "Converted purchase costs to a native disclosure control.",
+        "Set a fixed compact map viewport height while keeping the map interactive and visible.",
+        "Added the property-review eyebrow and source status chip to the heading hierarchy."
+      ]
+    }
+  ],
+  "self_review_scores": {
+    "composition": 92,
+    "brand_and_navigation": 91,
+    "photo_and_gallery_layout": 88,
+    "facts_and_pricing_hierarchy": 92,
+    "progressive_disclosure": 93,
+    "responsive_layout": 90,
+    "keyboard_and_focus": 88
+  },
+  "remaining_differences_or_limits": [
+    "The UAT photo fixture uses a schematic house illustration, so it validates gallery composition and controls but not real listing-photo aesthetics.",
+    "The mockup shows a decorative map preview; the implementation uses the real interactive Harmony lot map, including filters and a lot-status legend, so that region is naturally denser.",
+    "This is an implementer visual self-review, not the independent reviewer required to pass the separate design gate."
+  ],
+  "automated_review": {
+    "command": "python harness/uat_home_purchase.py",
+    "status": "pass",
+    "checks_passed": 19,
+    "page_errors": 0,
+    "responsive_width": 390,
+    "map_viewport_max_height_px": 260,
+    "desktop_mobile_full_content_captures": true,
+    "isolated_database": true
+  },
+  "data_changes": false,
+  "blockers": []
+}

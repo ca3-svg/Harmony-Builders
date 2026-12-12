@@ -1,4 +1,5 @@
 import os,tempfile,unittest,io,json,sqlite3
+from pathlib import Path
 os.environ["HARMONY_TEST"]="1"
 from app import create_app
 from seed import catalogue
@@ -11,11 +12,53 @@ class AppTests(unittest.TestCase):
     def login(self):
         self.assertEqual(self.client.post("/login",data={"password":"test-long-password","display_name":"Shaun"}).status_code,302)
         with self.client.session_transaction() as s:return s["csrf"]
+    def test_lot_outdoor_context_is_shared_auditable_and_source_safe(self):
+        token=self.login()
+        geo=json.loads(Path(__file__).parent.joinpath("static","harmony-lots.geojson").read_text(encoding="utf-8"))
+        feature=next(item for item in geo["features"] if item.get("id"))
+        lot_id=str(feature["id"])
+        before=self.client.get("/api/lot-context")
+        self.assertEqual(before.status_code,200)
+        self.assertNotIn(lot_id,before.json["context"])
+        payload={
+            "permanent_greenspace":{"status":"adjacent","note":"Shown as protected open space in the adopted plan."},
+            "development_edge":{"status":"current_field_edge","note":"Open fields visible beyond the current plan boundary."},
+            "west_mountain_view":{"status":"candidate","scenario":"loft","note":"Potential only; verify from the lot."},
+            "lake_view":{"status":"unknown","scenario":"","note":""},
+            "family_rating":5,"family_note":"Good open outlook for the household."
+        }
+        rejected=self.client.put(f"/api/lots/{lot_id}/context",json=payload)
+        self.assertEqual(rejected.status_code,403)
+        saved=self.client.put(f"/api/lots/{lot_id}/context",json=payload,headers={"X-CSRF-Token":token})
+        self.assertEqual(saved.status_code,200,saved.data)
+        self.assertEqual(saved.json["context"]["assessments"]["lake_view"]["status"],"unknown")
+        shared=self.client.get("/api/lot-context").json["context"][lot_id]
+        self.assertEqual(shared["assessments"]["permanent_greenspace"]["status"],"adjacent")
+        self.assertEqual(shared["updated_by_name"],"Shaun")
+        stale=dict(payload);stale["expected_updated_at"]=""
+        conflict=self.client.put(f"/api/lots/{lot_id}/context",json=stale,headers={"X-CSRF-Token":token})
+        self.assertEqual(conflict.status_code,409)
+        unsafe=dict(payload);unsafe["lake_view"]={"status":"verified","scenario":"loft","note":""}
+        invalid=self.client.put(f"/api/lots/{lot_id}/context",json=unsafe,headers={"X-CSRF-Token":token})
+        self.assertEqual(invalid.status_code,400)
+        unsafe=dict(payload);unsafe["west_mountain_view"]={"status":"confirmed","scenario":"loft","note":"test"}
+        invalid=self.client.put(f"/api/lots/{lot_id}/context",json=unsafe,headers={"X-CSRF-Token":token})
+        self.assertEqual(invalid.status_code,400)
+    def test_property_payload_exposes_only_assessed_context_for_confirmed_parcel(self):
+        token=self.login();geo=json.loads(Path(__file__).parent.joinpath("static","harmony-lots.geojson").read_text(encoding="utf-8"));feature=next(item for item in geo["features"] if item.get("id"));lot_id=str(feature["id"]);stamp="2026-12-12T00:00:00+00:00"
+        with sqlite3.connect(os.path.join(self.tmp.name,"harmony.sqlite")) as conn:
+            conn.execute("INSERT INTO home_properties(id,address_line,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",("ctx-property","Lot context test address","Shaun",stamp,"Shaun",stamp))
+            conn.execute("INSERT INTO home_property_locations(property_id,state,method,lot_feature_id,precision,source,confidence,updated_at) VALUES(?,?,?,?,?,?,?,?)",("ctx-property","confirmed","family_confirmed",lot_id,"parcel","UAT","family_confirmed",stamp))
+            conn.execute("INSERT INTO lot_context_assessments(lot_feature_id,assessment_json,updated_by_name,updated_at) VALUES(?,?,?,?)",(lot_id,json.dumps({"lake_view":{"status":"candidate","scenario":"loft","note":"Observed from nearby model home","source_url":""}}),"Amy",stamp))
+        result=self.client.get("/api/home-properties/ctx-property")
+        self.assertEqual(result.status_code,200,result.data)
+        self.assertEqual(result.json["property"]["lot_context"]["assessments"]["lake_view"]["status"],"candidate")
     def test_private(self):
         self.assertEqual(self.client.get("/health").status_code,200)
         self.assertEqual(self.client.get("/api/catalogue").status_code,401)
         self.assertEqual(self.client.get("/export/catalogue").status_code,302)
         self.assertEqual(self.client.get("/api/notifications").status_code,401)
+        self.assertEqual(self.client.get("/api/dashboard/summary").status_code,401)
     def test_notifications_show_shared_comment_and_read_per_user(self):
         amy=self.app.test_client();self.assertEqual(amy.post("/login",data={"password":"test-long-password","display_name":"Amy"}).status_code,302)
         with amy.session_transaction() as s:amy_csrf=s["csrf"]
@@ -36,6 +79,24 @@ class AppTests(unittest.TestCase):
         self.assertTrue(next(n for n in reread["notifications"] if n["id"]==note["id"])["read"])
         amy_inbox=amy.get("/api/notifications").json
         self.assertFalse(next(n for n in amy_inbox["notifications"] if n["id"]==note["id"])["read"])
+    def test_dashboard_summary_separates_current_listings_from_history(self):
+        self.login();db_path=os.path.join(self.tmp.name,"harmony.sqlite")
+        with sqlite3.connect(db_path) as conn:
+            for pid,address in (("dash-listed","10 Current Lane"),("dash-sold","20 History Lane"),("dash-unlisted","30 Research Lane")):
+                conn.execute("INSERT INTO home_properties(id,address_line,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(pid,address,"Shaun","2026-12-01","Shaun","2026-12-01"))
+                conn.execute("INSERT INTO property_reviews(id,property_id,stage,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?)",("review-"+pid,pid,"inbox","Shaun","2026-12-01","Shaun","2026-12-01"))
+            for cid,pid,status in (("campaign-listed","dash-listed","listed"),("campaign-sold","dash-sold","sold")):
+                conn.execute("INSERT INTO listing_campaigns(id,property_id,market_status,asking_price_cents,source_snapshot_json,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",(cid,pid,status,50000000,"{}","Shaun","2026-12-01","Shaun","2026-12-01"))
+            conn.execute("INSERT INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,?,?,?)",("event-listed","campaign-listed","dashboard-test-event","listing_changed","2026-12-09T10:00:00+00:00",json.dumps({"previous_status":"pending","market_status":"listed","changed_by_name":"Amy"})))
+        response=self.client.get("/api/dashboard/summary")
+        self.assertEqual(response.status_code,200,response.data)
+        result=response.json;props=result["properties"]
+        self.assertEqual(props["total"],3);self.assertEqual(props["listed"],1);self.assertEqual(props["historical"],1)
+        self.assertEqual(props["status_counts"]["unknown"],1)
+        self.assertEqual(props["inbox_actionable"],2);self.assertEqual(props["historical_inbox"],1)
+        self.assertEqual(props["pipeline"]["inbox"],2)
+        self.assertEqual(result["activity"][0]["title"],"Listing price or status changed")
+        self.assertEqual(result["activity"][0]["actor"],"Amy")
     def test_data_and_compare_inputs(self):
         self.login();d=self.client.get("/api/catalogue").json
         self.assertEqual(d["counts"]["builders"],9)

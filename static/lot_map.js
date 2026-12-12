@@ -8,7 +8,15 @@
     const tools=document.createElement("div");tools.className="lot-map-tools";
     const search=document.createElement("input");search.type="search";search.placeholder="Search lot address or ID";search.setAttribute("aria-label","Search lot address or ID");
     const status=select("Status"), phase=select("Phase"), type=select("Lot type");
-    const zoomIn=button("Zoom in","+");const zoomOut=button("Zoom out","−");const rotateLeft=button("Rotate counter-clockwise","↶");const rotateRight=button("Rotate clockwise","↷");const reset=button("Reset map","Reset");tools.append(search,status,phase,type,zoomIn,zoomOut,rotateLeft,rotateRight,reset);
+    const contextFilters=document.createElement("details");contextFilters.className="lot-context-filters";const contextSummary=document.createElement("summary");contextSummary.textContent="Outdoor setting";contextFilters.append(contextSummary);
+    const contextFields=document.createElement("div");contextFields.className="lot-context-filter-grid";const contextFilterSpecs=[
+      ["permanent_greenspace","Permanent greenspace",[["adjacent","Adjacent"],["nearby","Nearby"],["not_nearby","Not nearby"],["unknown","Unknown"]]],
+      ["development_edge","Development edge",[["current_field_edge","Field edge now"],["not_edge","Not an edge"],["unknown","Unknown"]]],
+      ["west_mountain_view","West / mountain view",[["candidate","Candidate"],["verified","Verified"],["blocked","Blocked"],["unknown","Unknown"]]],
+      ["lake_view","Lake view",[["candidate","Candidate"],["verified","Verified"],["blocked","Blocked"],["unknown","Unknown"]]],
+      ["mapped_water","Mapped water",[["near_water","Within 100 m"],["farther","More than 100 m"]]]
+    ];const contextSelects={};for(const [key,label,options] of contextFilterSpecs){const wrap=document.createElement("label");wrap.textContent=label;const control=select(label);for(const [value,text] of options)control.append(new Option(text,value));control.dataset.contextFilter=key;contextSelects[key]=control;wrap.append(control);contextFields.append(wrap)}contextFilters.append(contextFields);const clearContextFilters=button("Clear outdoor setting filters","Clear filters");clearContextFilters.className="lot-context-clear";contextFilters.append(clearContextFilters);
+    const zoomIn=button("Zoom in","+");const zoomOut=button("Zoom out","−");const rotateLeft=button("Rotate counter-clockwise","↶");const rotateRight=button("Rotate clockwise","↷");const reset=button("Reset map","Reset");tools.append(search,status,phase,type,contextFilters,zoomIn,zoomOut,rotateLeft,rotateRight,reset);
     const count=document.createElement("span");count.dataset.resultCount="";count.className="lot-map-count";count.setAttribute("role","status");
     const orientation=document.createElement("span");orientation.dataset.mapOrientation="";orientation.className="lot-map-orientation";orientation.setAttribute("aria-live","polite");orientation.textContent="North up";
     const backgroundStatus=document.createElement("span");backgroundStatus.dataset.basemapMessage="";backgroundStatus.className="lot-map-background-status";backgroundStatus.setAttribute("role","status");backgroundStatus.textContent="Road and water background loads when visible.";
@@ -21,6 +29,36 @@
     root.append(tools,count,orientation,backgroundStatus,layout,legend);
     load().then(async data=>{
       try{const response=await fetch("/api/home-properties");if(response.ok)window.__munzilProperties=(await response.json()).properties||[]}catch(_){if(!window.__munzilProperties)window.__munzilProperties=[]}
+      let generated = {};
+      const reported = {
+        permanent_greenspace: "Reported greenspace backing",
+        development_edge: "Reported field backing",
+        west_mountain_view: "Reported mountain outlook",
+        lake_view: "Reported lake outlook"
+      };
+      try {
+        const response = await fetch("/api/lot-outdoor-evidence");
+        if (!response.ok) throw Error("unavailable");
+        generated = await response.json();
+        for (const [key, tag] of Object.entries(reported)) {
+          contextSelects[key].append(new Option(tag, "reported"));
+        }
+      } catch {
+        contextSummary.textContent = "Outdoor setting · automatic tags unavailable";
+      }
+      clearContextFilters.addEventListener("click", () => {
+        Object.values(contextSelects).forEach(control => control.value = "");
+        apply();
+      });
+      function matchesContext(feature, key) {
+        const value = contextSelects[key].value;
+        const evidence = generated[feature.id];
+        if (value === "near_water") return Boolean(evidence?.near_mapped_water);
+        if (value === "farther") return Boolean(evidence && !evidence.near_mapped_water);
+        if (value === "reported") return evidence?.listing_evidence.some(item => item.tag === reported[key]);
+        return contextStatus(feature, key) === value;
+      }
+      let contextByLot={};try{const response=await fetch("/api/lot-context");if(response.ok)contextByLot=(await response.json()).context||{}}catch(_){contextByLot={}}
       const features=data.features||[],tileZoom=15,tilePixels=256,tileCount=2**tileZoom,worldPixels=tilePixels*tileCount;
       const mercator=([lon,lat])=>{const clamped=Math.max(-85.05112878,Math.min(85.05112878,lat)),rad=clamped*Math.PI/180;return [(lon+180)/360*worldPixels,-(0.5-Math.asinh(Math.tan(rad))/(2*Math.PI))*worldPixels]};
       const featureBounds=features.reduce((b,f)=>{const walk=c=>{if(typeof c[0]==="number"){const [x,y]=mercator(c);b.minX=Math.min(b.minX,x);b.maxX=Math.max(b.maxX,x);b.minY=Math.min(b.minY,y);b.maxY=Math.max(b.maxY,y)}else c.forEach(walk)};walk(f.geometry.coordinates);return b},{minX:Infinity,maxX:-Infinity,minY:Infinity,maxY:-Infinity});
@@ -114,7 +152,57 @@
       const phases=[...new Set(features.map(f=>String(f.properties.phase||"")).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),types=[...new Set(features.map(f=>String(f.properties.lottype||"")).filter(Boolean))].sort();populate(phase,phases);populate(type,types);
       populate(status,Object.keys(colors));
       for(const [label,color] of Object.entries(colors)){const item=document.createElement("span");item.innerHTML=`<i style="background:${color}"></i>${label}`;legend.append(item)}
-      function apply(){filtered=features.filter(f=>(!status.value||f.properties.status===status.value)&&(!phase.value||String(f.properties.phase)===phase.value)&&(!type.value||String(f.properties.lottype)===type.value)&&(!search.value||norm(f.properties.address).includes(norm(search.value))||String(f.id)===search.value.trim()));const visibleIds=new Set(filtered.map(f=>String(f.id)));svg.querySelectorAll("path").forEach(path=>{path.parentElement.style.display=visibleIds.has(path.dataset.lotId)?"":"none"});count.dataset.resultCount=String(filtered.length);count.textContent=`${filtered.length.toLocaleString()} of ${features.length.toLocaleString()} lots`}
+      function contextStatus(feature,key){return contextByLot[String(feature.id)]?.assessments?.[key]?.status||"unknown"}
+      const featureById=new Map(features.map(feature=>[String(feature.id),feature]));
+      function apply(){filtered=features.filter(f=>(!status.value||f.properties.status===status.value)&&(!phase.value||String(f.properties.phase)===phase.value)&&(!type.value||String(f.properties.lottype)===type.value)&&contextFilterSpecs.every(([key])=>!contextSelects[key].value||matchesContext(f,key))&&(!search.value||norm(f.properties.address).includes(norm(search.value))||String(f.id)===search.value.trim()));const visibleIds=new Set(filtered.map(f=>String(f.id)));svg.querySelectorAll("path[data-lot-id]").forEach(path=>{const feature=featureById.get(path.dataset.lotId);path.parentElement.style.display=visibleIds.has(path.dataset.lotId)?"":"none";path.classList.remove("context-highlight");if(feature&&visibleIds.has(path.dataset.lotId)){const selectedContext=contextFilterSpecs.find(([key])=>contextSelects[key].value&&matchesContext(feature,key));if(selectedContext){path.classList.add("context-highlight");path.dataset.contextHighlight=selectedContext[0]}else delete path.dataset.contextHighlight}});markerRecords.forEach(item=>{item.group.dataset.filtered=String(!visibleIds.has(String(item.feature.id)))});count.dataset.resultCount=String(filtered.length);count.textContent=`${filtered.length.toLocaleString()} of ${features.length.toLocaleString()} lots`;updatePropertyMarkers()}
+      function contextPanel(feature){
+        const id=String(feature.id),saved=contextByLot[id]||{};let a=saved.assessments||{};const panel=document.createElement("section");panel.className="lot-outdoor-context";panel.dataset.lotContext=id;
+        const heading=document.createElement("h4");heading.textContent="Outdoor setting";panel.append(heading);
+        const evidence = generated[id];
+        if (evidence) {
+          const section = document.createElement("section");
+          section.dataset.generatedEvidence = id;
+          const water = document.createElement("p");
+          water.textContent = evidence.mapped_water_distance_m + " m to mapped water · ";
+          const county = document.createElement("a");
+          county.href = "https://atlasmap.rockyview.ca/arcgis/rest/services/BaseMaps/BaseMapPublic/MapServer/15";
+          county.target = "_blank";
+          county.rel = "noopener noreferrer";
+          county.textContent = "County water layer";
+          water.append(county);
+          section.append(water);
+          for (const item of evidence.listing_evidence) {
+            const row = document.createElement("p");
+            row.textContent = item.tag + " · “" + item.excerpt + "” · ";
+            const link = document.createElement("a");
+            link.href = item.url;
+            link.textContent = "Listing evidence · " + String(item.observed).slice(0,10);
+            row.append(link);
+            section.append(row);
+          }
+          panel.append(section);
+        }
+        const labels={permanent_greenspace:"Permanent greenspace",development_edge:"Development edge",west_mountain_view:"West / mountain view",lake_view:"Lake view"};
+        const display={unknown:"Not assessed",adjacent:"Adjacent to planned greenspace",nearby:"Near planned greenspace",not_nearby:"Not nearby",current_field_edge:"Field edge today · may change",not_edge:"Not a development edge",candidate:"Potential; verify in person",verified:"Observed and confirmed",blocked:"View is obstructed"};
+        for(const key of Object.keys(labels)){const row=a[key]||{},line=document.createElement("p");line.className="lot-context-summary";line.textContent=`${labels[key]}: ${display[row.status||"unknown"]||"Not assessed"}${row.scenario?` · ${row.scenario.replaceAll("_"," ")}`:""}`;panel.append(line);if(row.note){const note=document.createElement("small");note.textContent=row.note;line.append(" · ",note)}if(row.source_url){const link=document.createElement("a");link.href=row.source_url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Source";line.append(" · ",link)}}
+        const rating=document.createElement("p");rating.className="lot-context-rating";rating.textContent=`Munzil family rating: ${a.family_rating?`${a.family_rating} / 5`:"Not rated"}${saved.updated_by_name?` · Updated by ${saved.updated_by_name}`:""}`;panel.append(rating);
+        const disclosure=document.createElement("details"),summary=document.createElement("summary");summary.textContent="Assess setting and rate this lot";disclosure.append(summary);
+        const form=document.createElement("form");form.className="lot-context-form";form.dataset.contextUpdatedAt=saved.updated_at||"";
+        const configs=[
+          ["permanent_greenspace","Permanent greenspace","unknown|adjacent|nearby|not_nearby",{"unknown":"Unknown","adjacent":"Beside adopted greenspace","nearby":"Near adopted greenspace","not_nearby":"No nearby greenspace"}],
+          ["development_edge","Harmony development edge","unknown|current_field_edge|not_edge",{"unknown":"Unknown","current_field_edge":"Field edge today","not_edge":"Not on the edge"}],
+          ["west_mountain_view","West / mountain view","unknown|candidate|verified|blocked",{"unknown":"Unknown","candidate":"Potential","verified":"Verified","blocked":"Obstructed"}],
+          ["lake_view","Lake view","unknown|candidate|verified|blocked",{"unknown":"Unknown","candidate":"Potential","verified":"Verified","blocked":"Obstructed"}]
+        ];
+        const fields={};for(const [key,label,values,options] of configs){const field=document.createElement("fieldset"),legend=document.createElement("legend");legend.textContent=label;field.append(legend);const selectNode=document.createElement("select");selectNode.className="form-select";selectNode.name=key;for(const value of values.split("|"))selectNode.append(new Option(options[value],value));const row=a[key]||{};selectNode.value=row.status||"unknown";fields[key]={select:selectNode,note:document.createElement("input"),scenario:null};const observation=fields[key].note;observation.type="text";observation.maxLength=1000;observation.className="form-control";observation.placeholder="Evidence note or source URL";observation.value=row.source_url||row.note||"";observation.setAttribute("aria-label",`${label}: evidence note or source URL`);field.append(selectNode,observation);
+          if(key==="west_mountain_view"||key==="lake_view"){const scenario=document.createElement("select");scenario.className="form-select";scenario.setAttribute("aria-label",`${label} viewing height`);for(const [value,text] of [["","Height not assessed"],["two_storey","2 storey"],["three_storey","3 storey"],["loft","Loft"]])scenario.append(new Option(text,value));scenario.value=row.scenario||"";field.append(scenario);fields[key].scenario=scenario}
+          form.append(field)}
+        const ratingLabel=document.createElement("label");ratingLabel.textContent="Family rating";const ratingSelect=document.createElement("select");ratingSelect.className="form-select";ratingSelect.name="family_rating";ratingSelect.append(new Option("Not rated",""));for(let score=1;score<=5;score++)ratingSelect.append(new Option(`${score} / 5`,String(score)));ratingSelect.value=a.family_rating?String(a.family_rating):"";ratingLabel.append(ratingSelect);form.append(ratingLabel);
+        const familyNote=document.createElement("textarea");familyNote.name="family_note";familyNote.maxLength=1000;familyNote.className="form-control";familyNote.placeholder="What matters about this setting?";familyNote.value=a.family_note||"";familyNote.setAttribute("aria-label","Family note about this lot's outdoor setting");form.append(familyNote);
+        const actions=document.createElement("div"),save=document.createElement("button"),message=document.createElement("span");actions.className="lot-context-actions";save.type="submit";save.className="btn btn-primary";save.textContent="Save setting";message.setAttribute("role","status");message.setAttribute("aria-live","polite");actions.append(save,message);form.append(actions);form.addEventListener("submit",async event=>{event.preventDefault();save.disabled=true;message.textContent="Saving…";const payload={expected_updated_at:form.dataset.contextUpdatedAt||""};for(const [key,field] of Object.entries(fields)){const raw=field.note.value.trim(),isUrl=/^https?:\/\//i.test(raw);payload[key]={status:field.select.value,source_url:isUrl?raw:"",note:isUrl?"":raw,...(field.scenario?{scenario:field.scenario.value}:{})}}payload.family_rating=ratingSelect.value?Number(ratingSelect.value):null;payload.family_note=familyNote.value.trim();try{const response=await fetch(`/api/lots/${encodeURIComponent(id)}/context`,{method:"PUT",headers:{"Content-Type":"application/json","X-CSRF-Token":document.querySelector('meta[name="csrf"]')?.content||""},body:JSON.stringify(payload)}),result=await response.json();if(!response.ok)throw Error(result.error||"Could not save lot setting");contextByLot[id]=result.context;form.dataset.contextUpdatedAt=result.context.updated_at;message.textContent=`Saved · ${result.context.updated_by_name}`;renderContext();apply()}catch(error){message.textContent=error.message}finally{save.disabled=false}});
+        disclosure.append(form);panel.append(disclosure);function renderContext(){a=contextByLot[id]?.assessments||{};panel.querySelectorAll(".lot-context-summary,.lot-context-rating").forEach(node=>node.remove());const context=a;for(const key of Object.keys(labels)){const row=context[key]||{},line=document.createElement("p");line.className="lot-context-summary";line.textContent=`${labels[key]}: ${display[row.status||"unknown"]||"Not assessed"}${row.scenario?` · ${row.scenario.replaceAll("_"," ")}`:""}`;if(row.note)line.append(" · ",document.createTextNode(row.note));if(row.source_url){const link=document.createElement("a");link.href=row.source_url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Source";line.append(" · ",link)}panel.insertBefore(line,disclosure)}const freshRating=document.createElement("p");freshRating.className="lot-context-rating";freshRating.textContent=`Munzil family rating: ${context.family_rating?`${context.family_rating} / 5`:"Not rated"} · Updated by ${contextByLot[id]?.updated_by_name||"you"}`;panel.insertBefore(freshRating,disclosure)}
+        return panel
+      }
       function choose(f,{initial=false,propertyId="",preserveExtent=false,collapseOnMobile=false}={}){
         const hadSelection=Boolean(selected);selected=String(f.id);root.dataset.selectedLot=selected;root.dataset.matchState="matched";
         svg.querySelectorAll("path").forEach(path=>path.classList.toggle("selected",path.dataset.lotId===selected));
@@ -137,6 +225,7 @@
         const record=document.createElement("details"),summary=document.createElement("summary");summary.textContent=`Lot details and availability (${Object.keys(q).length} fields)`;record.append(summary);
         const lines=[`Lot ${q.lotnumber||q.lot_key}`,q.status||q.lotstatus,q.builder||"Builder unassigned",q.phase?`Phase ${q.phase}`:"Phase unavailable",q.lottype||"Lot type unavailable",q.frontage?`${q.frontage} ft frontage`:"",q.lotprice?`$${Number(q.lotprice).toLocaleString("en-CA")}`:"Price unavailable"].filter(Boolean);
         for(const line of lines){const paragraph=document.createElement("p");paragraph.textContent=line;record.append(paragraph)}
+        aside.append(contextPanel(f));
         const grid=document.createElement("dl");grid.className="lot-map-record-grid";
         for(const [key,value] of Object.entries(q)){const dt=document.createElement("dt");dt.textContent=key.replaceAll("_"," ");const dd=document.createElement("dd");if(value===null||value===undefined||value==="")dd.textContent="Not provided";else if(Array.isArray(value)&&key==="image_refs"){for(const url of value){const link=document.createElement("a");link.href=String(url);link.textContent=String(url);link.target="_blank";link.rel="noopener noreferrer";dd.append(link)}}else dd.textContent=typeof value==="object"?JSON.stringify(value):String(value);grid.append(dt,dd)}record.append(grid);aside.append(record);
         const official=document.createElement("a");official.href="https://qcmaps.lotworks.ca/maps/harmony/";official.textContent="Open lot in official map";official.target="_blank";official.rel="noopener noreferrer";aside.append(official);
@@ -147,7 +236,7 @@
       }
       function matchAddress(value,{initial=false}={}){const matches=features.filter(f=>norm(f.properties.address)===norm(value));if(matches.length===1){choose(matches[0],{initial});root.dataset.matchState="matched";search.value=matches[0].properties.address}else{selected="";root.dataset.selectedLot="";root.dataset.matchState=matches.length?"ambiguous":"unmatched";aside.textContent=matches.length?"Several lots match this address. Choose a lot on the map.":"No lot matches this address exactly."}}
       function clearSelection(){selected="";root.dataset.selectedLot="";svg.querySelectorAll("path").forEach(p=>p.classList.remove("selected"))}
-      status.onchange=phase.onchange=type.onchange=search.oninput=apply;search.onkeydown=e=>{if(e.key==="Enter"){const exact=features.filter(f=>norm(f.properties.address)===norm(search.value)||String(f.id)===search.value.trim());if(exact.length===1)choose(exact[0]);else{clearSelection();root.dataset.matchState=exact.length?"ambiguous":"unmatched";aside.textContent=exact.length?"Several lots match. Choose a lot on the map.":"No exact lot match."}}};
+      status.onchange=phase.onchange=type.onchange=search.oninput=apply;Object.values(contextSelects).forEach(control=>control.addEventListener("change",apply));search.onkeydown=e=>{if(e.key==="Enter"){const exact=filtered.filter(f=>norm(f.properties.address)===norm(search.value)||String(f.id)===search.value.trim());if(exact.length===1)choose(exact[0]);else{clearSelection();root.dataset.matchState=exact.length?"ambiguous":"unmatched";aside.textContent=exact.length?"Several lots match. Choose a lot on the map.":"No exact lot match."}}};
       const rotateBy=delta=>{rotation=((rotation+delta)%360+360)%360;if(rotation>180)rotation-=360;if(selected){const target=svg.querySelector(`path[data-lot-id="${CSS.escape(selected)}"]`);if(target)centerOnTarget(target)}else{transform();scheduleDetailTileRefresh()}};
       zoomIn.onclick=()=>{z=Math.min(z*1.25,8);transform();scheduleDetailTileRefresh()};zoomOut.onclick=()=>{z=Math.max(z/1.25,1);transform();scheduleDetailTileRefresh()};rotateLeft.onclick=()=>rotateBy(-15);rotateRight.onclick=()=>rotateBy(15);reset.onclick=()=>{z=1;panX=panY=rotation=0;discardDetailTiles();transform()};viewport.onkeydown=e=>{const step=30;if(e.key==="ArrowLeft")panX+=step;else if(e.key==="ArrowRight")panX-=step;else if(e.key==="ArrowUp")panY+=step;else if(e.key==="ArrowDown")panY-=step;else if(e.key==="]"){e.preventDefault();rotateBy(15);return}else if(e.key==="["){e.preventDefault();rotateBy(-15);return}else return;e.preventDefault();transform();scheduleDetailTileRefresh()};
       let drag=null,wheelTimer;viewport.onpointerdown=e=>{if(e.target.closest("path,a,button,[data-property-marker],[data-property-cluster]"))return;drag=[e.clientX,e.clientY,panX,panY];viewport.classList.add("is-panning");viewport.setPointerCapture(e.pointerId)};viewport.onpointermove=e=>{if(!drag)return;panX=drag[2]+e.clientX-drag[0];panY=drag[3]+e.clientY-drag[1];transform()};viewport.onpointerup=()=>{drag=null;viewport.classList.remove("is-panning");refreshDetailTiles()};viewport.onpointercancel=()=>{drag=null;viewport.classList.remove("is-panning");refreshDetailTiles()};viewport.onwheel=e=>{e.preventDefault();viewport.classList.add("is-wheel-zoom");clearTimeout(wheelTimer);z=Math.max(1,Math.min(8,z*(e.deltaY<0?1.1:.9)));transform();wheelTimer=setTimeout(()=>{viewport.classList.remove("is-wheel-zoom");refreshDetailTiles()},120)};

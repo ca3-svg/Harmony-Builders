@@ -3,3 +3,8 @@ data
 .env
 .venv
 __pycache__
+.harness
+*.sqlite
+*.sqlite-*
+**/runtime
+**/uat*.png

@@ -1,6 +1,6 @@
 import os, json, sqlite3, hashlib, hmac, secrets, io, zipfile, re, math
 import ipaddress
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from contextlib import contextmanager
 from urllib.parse import urlsplit
@@ -292,6 +292,12 @@ def create_app(config=None):
             method TEXT NOT NULL DEFAULT 'none', lot_feature_id TEXT,
             precision TEXT NOT NULL DEFAULT 'unknown', source TEXT NOT NULL DEFAULT '', confidence TEXT NOT NULL DEFAULT 'none',
             latitude REAL, longitude REAL, confirmed_by TEXT, confirmed_at TEXT, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS lot_context_assessments(
+            lot_feature_id TEXT PRIMARY KEY,
+            assessment_json TEXT NOT NULL,
+            updated_by_name TEXT NOT NULL,
+            updated_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS home_properties_address ON home_properties(city,region,address_line);
         CREATE TABLE IF NOT EXISTS home_property_model_links(
@@ -964,6 +970,8 @@ def create_app(config=None):
         map_location=c.execute("SELECT state,method,lot_feature_id,precision,source,confidence,latitude,longitude,confirmed_by,confirmed_at,updated_at FROM home_property_locations WHERE property_id=?",(property_id,)).fetchone()
         result["map_location"]=dict(map_location) if map_location else {"state":"unresolved","method":"none","precision":"unknown","confidence":"none"}
         result["location_state"]=result["map_location"]["state"]
+        context_row=(c.execute("SELECT assessment_json,updated_by_name,updated_at FROM lot_context_assessments WHERE lot_feature_id=?",(str(result["map_location"].get("lot_feature_id") or ""),)).fetchone() if result["map_location"].get("lot_feature_id") else None)
+        result["lot_context"]={"lot_feature_id":result["map_location"].get("lot_feature_id"),"assessments":json.loads(context_row["assessment_json"]),"updated_by_name":context_row["updated_by_name"],"updated_at":context_row["updated_at"]} if context_row else None
         review=c.execute("SELECT * FROM property_reviews WHERE property_id=?",(property_id,)).fetchone()
         result["review"]=dict(review) if review else None
         result["listings"]=[]
@@ -1348,6 +1356,147 @@ def create_app(config=None):
             models=c.execute("SELECT COUNT(DISTINCT model_id) FROM model_preferences WHERE favourite=1").fetchone()[0]
         return jsonify(count=int(properties or 0)+int(models or 0))
 
+    @app.get("/api/dashboard/summary")
+    def dashboard_summary_api():
+        """Return small dashboard aggregates and a recent, source-backed activity feed."""
+        today=datetime.now(timezone.utc).date().isoformat()
+        with db() as c:
+            properties=[]
+            for row in c.execute("""SELECT p.id,p.address_line,p.city,p.is_favorite,p.is_showhome,p.created_by_name,p.created_at,p.updated_by_name,p.updated_at,
+                COALESCE(r.stage,'inbox') AS review_stage,r.priority,
+                l.id AS campaign_id,l.market_status,l.asking_price_cents,l.mls_number,l.source_snapshot_json
+                FROM home_properties p LEFT JOIN property_reviews r ON r.property_id=p.id
+                LEFT JOIN listing_campaigns l ON l.id=(SELECT l2.id FROM listing_campaigns l2 WHERE l2.property_id=p.id ORDER BY COALESCE(l2.last_seen_at,l2.created_at) DESC,l2.id DESC LIMIT 1)
+                ORDER BY p.updated_at DESC,p.id"""):
+                properties.append(dict(row))
+            stage_counts={}
+            status_counts={}
+            inbox_actionable=historical_inbox=0
+            active=[]
+            favorite_properties=showhomes=0
+            for prop in properties:
+                stage=prop["review_stage"] or "inbox";status=prop["market_status"] or "unknown"
+                stage_counts[stage]=stage_counts.get(stage,0)+1
+                status_counts[status]=status_counts.get(status,0)+1
+                favorite_properties+=int(bool(prop["is_favorite"]));showhomes+=int(bool(prop["is_showhome"]))
+                if status in ("listed","pending"):active.append(prop)
+                if stage=="inbox":
+                    if status in ("sold","withdrawn","expired"):historical_inbox+=1
+                    else:inbox_actionable+=1
+            photo_properties={row[0] for row in c.execute("SELECT DISTINCT cm.entity_id FROM comments cm JOIN comment_attachments ca ON ca.comment_id=cm.id WHERE cm.entity_type='home_property' AND ca.mime LIKE 'image/%'")}
+            located_properties={row[0] for row in c.execute("SELECT property_id FROM home_property_locations WHERE state IN ('located','confirmed')")}
+            confirmed_models={row[0] for row in c.execute("SELECT DISTINCT property_id FROM home_property_model_links WHERE status='confirmed'")}
+            quality={"missing_price":0,"missing_floor_area":0,"missing_bedrooms":0,"missing_bathrooms":0,"missing_bedrooms_or_bathrooms":0,"missing_photo_source":0,"unlocated":0,"no_confirmed_model":0}
+            for prop in active:
+                try:snapshot=json.loads(prop.get("source_snapshot_json") or "{}")
+                except (ValueError,TypeError):snapshot={}
+                if not isinstance(snapshot,dict):snapshot={}
+                imported=snapshot.get("exa_import") if isinstance(snapshot.get("exa_import"),dict) else {}
+                imported_fields=imported.get("fields") if isinstance(imported.get("fields"),dict) else {}
+                fields={**imported_fields,**(snapshot.get("manual_overrides") if isinstance(snapshot.get("manual_overrides"),dict) else {})}
+                photos=imported.get("photos") if isinstance(imported.get("photos"),list) else []
+                if prop.get("asking_price_cents") is None:quality["missing_price"]+=1
+                if not (isinstance(fields.get("floor_area_sqft"),(int,float)) and not isinstance(fields.get("floor_area_sqft"),bool) and fields.get("floor_area_sqft",0)>0):quality["missing_floor_area"]+=1
+                if fields.get("bedrooms") in (None,""):quality["missing_bedrooms"]+=1
+                if fields.get("bathrooms") in (None,""):quality["missing_bathrooms"]+=1
+                if fields.get("bedrooms") in (None,"") or fields.get("bathrooms") in (None,""):quality["missing_bedrooms_or_bathrooms"]+=1
+                has_photo=any(isinstance(photo,dict) and isinstance(photo.get("url"),str) and photo["url"].startswith(("https://","data:image/","/purchase-media/","/media/")) for photo in photos)
+                if not has_photo and prop["id"] not in photo_properties:quality["missing_photo_source"]+=1
+                if prop["id"] not in located_properties:quality["unlocated"]+=1
+                if prop["id"] not in confirmed_models:quality["no_confirmed_model"]+=1
+            stages_order=("inbox","researching","shortlisted","viewing","due_diligence","offer","purchased","declined","archived")
+            pipeline={stage:0 for stage in stages_order}
+            for prop in properties:
+                stage=prop["review_stage"] or "inbox";status=prop["market_status"] or "unknown"
+                # Legacy/history imports left in Inbox remain visible as history, not as fresh leads.
+                if stage=="inbox" and status in ("sold","withdrawn","expired"):continue
+                pipeline[stage]=pipeline.get(stage,0)+1
+            projects_by_stage={row["stage"]:row["count"] for row in c.execute("SELECT stage,COUNT(*) AS count FROM build_projects GROUP BY stage")}
+            open_project_count=sum(count for stage,count in projects_by_stage.items() if stage not in ("complete","paused","declined"))
+            offer_rows=[dict(row) for row in c.execute("SELECT o.id,o.status,o.response_due_at,o.amount_cents,p.id AS property_id,p.address_line FROM purchase_offers o JOIN home_properties p ON p.id=o.property_id WHERE o.status IN ('draft','submitted','countered') ORDER BY CASE WHEN o.response_due_at IS NULL THEN 1 ELSE 0 END,o.response_due_at,o.updated_at DESC")]
+            due_offers=[offer for offer in offer_rows if offer.get("response_due_at") and offer["response_due_at"]<=today]
+            upcoming_offers=[offer for offer in offer_rows if offer.get("response_due_at") and today<offer["response_due_at"]<=(datetime.now(timezone.utc).date()+timedelta(days=7)).isoformat()]
+            candidate_run=c.execute("SELECT run_id,status,started_at,completed_at,result_count,new_count,error_message FROM listing_discovery_runs ORDER BY started_at DESC LIMIT 1").fetchone()
+            candidate_count=c.execute("SELECT COUNT(*) FROM listing_candidates WHERE review_state='unverified'").fetchone()[0]
+            discovery=discovery_status(c)
+            campaign_count=c.execute("SELECT COUNT(*) FROM listing_campaigns").fetchone()[0]
+            activity=[]
+            def add_activity(kind,source_id,title,detail,href,occurred_at,actor=""):
+                if occurred_at:activity.append({"id":str(source_id),"kind":kind,"title":str(title or "Research update"),"detail":str(detail or ""),"href":href or "/","occurred_at":occurred_at,"actor":str(actor or "")})
+            for row in c.execute("""SELECT e.id,e.event_kind,e.occurred_at,e.payload_json,p.id AS property_id,p.address_line,l.mls_number
+                FROM listing_events e JOIN listing_campaigns l ON l.id=e.campaign_id JOIN home_properties p ON p.id=l.property_id
+                ORDER BY e.occurred_at DESC LIMIT 12"""):
+                item=dict(row)
+                try:payload=json.loads(item.get("payload_json") or "{}")
+                except (ValueError,TypeError):payload={}
+                event_kind=item["event_kind"]
+                title={"listing_added":"Listing added","listing_changed":"Listing price or status changed","sold":"Listing marked sold","delisted":"Listing delisted","listing_history":"Listing history recorded"}.get(event_kind,"Listing research updated")
+                detail=item.get("address_line") or item.get("mls_number") or "Saved property"
+                old_status=payload.get("previous_status");new_status=payload.get("market_status")
+                if new_status and new_status!=old_status:detail+=f" · {str(old_status or 'unknown').replace('_',' ').title()} → {str(new_status).replace('_',' ').title()}"
+                old_price=payload.get("previous_price_cents");new_price=payload.get("asking_price_cents")
+                if new_price is not None and new_price!=old_price:detail+=f" · ${new_price/100:,.0f}"+(f" (was ${old_price/100:,.0f})" if old_price is not None else "")
+                actor=payload.get("changed_by_name") or ("Research import" if "import" in str(payload.get("source","")) else "Listing source")
+                add_activity("listing",item["id"],title,detail,"/homes/"+item["property_id"],item["occurred_at"],actor)
+            for row in c.execute("""SELECT h.id,h.from_stage,h.to_stage,h.changed_by_name,h.changed_at,h.note,p.id property_id,p.address_line
+                FROM property_review_stage_history h JOIN property_reviews r ON r.id=h.review_id JOIN home_properties p ON p.id=r.property_id ORDER BY h.changed_at DESC LIMIT 10"""):
+                item=dict(row);detail=item.get("address_line") or "Property"
+                detail+=f" · {str(item.get('from_stage') or 'new').replace('_',' ').title()} → {str(item['to_stage']).replace('_',' ').title()}"
+                if item.get("note"):detail+=" · "+item["note"][:90]
+                add_activity("property_stage",item["id"],"Property review stage changed",detail,"/homes/"+item["property_id"],item["changed_at"],item["changed_by_name"])
+            for row in c.execute("""SELECT h.id,h.from_stage,h.to_stage,h.changed_by_name,h.changed_at,h.note,b.id project_id,b.name
+                FROM build_project_stage_history h JOIN build_projects b ON b.id=h.project_id ORDER BY h.changed_at DESC LIMIT 10"""):
+                item=dict(row);detail=item["name"]+f" · {str(item.get('from_stage') or 'new').replace('_',' ').title()} → {str(item['to_stage']).replace('_',' ').title()}"
+                add_activity("build_stage",item["id"],"Build project stage changed",detail,"/builds/"+item["project_id"],item["changed_at"],item["changed_by_name"])
+            for row in c.execute("""SELECT h.id,h.to_status,h.changed_by_name,h.changed_at,h.note,o.id offer_id,o.property_id,p.address_line
+                FROM purchase_offer_history h JOIN purchase_offers o ON o.id=h.offer_id JOIN home_properties p ON p.id=o.property_id ORDER BY h.changed_at DESC LIMIT 10"""):
+                item=dict(row);detail=(item.get("address_line") or "Property")+" · Offer "+str(item["to_status"]).replace("_"," ")
+                if item.get("note"):detail+=" · "+item["note"][:90]
+                add_activity("offer",item["id"],"Offer status changed",detail,"/homes/"+item["property_id"],item["changed_at"],item["changed_by_name"])
+            for row in c.execute("""SELECT cm.id,cm.entity_type,cm.entity_id,cm.author_name,cm.body,cm.created_at,cm.updated_at,
+                (SELECT COUNT(*) FROM comment_attachments ca WHERE ca.comment_id=cm.id) attachment_count
+                FROM comments cm ORDER BY cm.updated_at DESC LIMIT 12"""):
+                item=dict(row);kind=item["entity_type"];eid=item["entity_id"]
+                if kind in ("home_property","property"):
+                    target=c.execute("SELECT address_line FROM home_properties WHERE id=?",(eid,)).fetchone();label=target[0] if target else "Property";href="/homes/"+eid+"#property-comments"
+                elif kind=="model":
+                    target=c.execute("SELECT payload FROM records WHERE collection='models' AND rid=? ORDER BY rowid DESC LIMIT 1",(eid,)).fetchone()
+                    try:label=json.loads(target[0]).get("name","Home model") if target else "Home model"
+                    except Exception:label="Home model"
+                    href="/models/"+eid+"#comments-model-"+re.sub(r"[^A-Za-z0-9_-]","-",eid)
+                elif kind=="builder":
+                    target=c.execute("SELECT payload FROM records WHERE collection='builders' AND rid=? ORDER BY rowid DESC LIMIT 1",(eid,)).fetchone()
+                    try:label=json.loads(target[0]).get("builder","Builder") if target else "Builder"
+                    except Exception:label="Builder"
+                    href="/builders/"+eid+"#comments-builder-"+re.sub(r"[^A-Za-z0-9_-]","-",eid)
+                elif kind=="build_project":
+                    target=c.execute("SELECT name FROM build_projects WHERE id=?",(eid,)).fetchone();label=target[0] if target else "Build project";href="/builds/"+eid+"#comments-build_project-"+re.sub(r"[^A-Za-z0-9_-]","-",eid)
+                else:continue
+                edit=item.get("updated_at") and item["updated_at"]!=item["created_at"]
+                snippet=" ".join(str(item.get("body") or "").split())[:120]
+                detail=(item.get("author_name") or "Munzil member")+" · "+label+(" · "+snippet if snippet else "")+(f" · {item['attachment_count']} attachment(s)" if item["attachment_count"] else "")
+                add_activity("comment",item["id"],"Comment updated" if edit else "Comment added",detail,href,item.get("updated_at") if edit else item["created_at"],item.get("author_name"))
+            for row in c.execute("SELECT id,name,model_id,stage,created_by_name,created_at FROM build_projects ORDER BY created_at DESC LIMIT 8"):
+                item=dict(row);add_activity("build_project",item["id"],"Build project created",item["name"]+" · "+item["stage"].replace("_"," "),"/builds/"+item["id"],item["created_at"],item["created_by_name"])
+            for row in c.execute("SELECT id,source_domain,source_url,first_found_at FROM listing_candidates WHERE review_state='unverified' ORDER BY first_found_at DESC LIMIT 8"):
+                item=dict(row);add_activity("discovery",item["id"],"New listing link found",item.get("source_domain") or item.get("source_url"),"/homes-for-sale#listing-alerts",item["first_found_at"],"Exa web search")
+            model_names={}
+            for row in c.execute("SELECT rid,payload FROM records WHERE sha=(SELECT value FROM settings WHERE key='active') AND collection='models'"):
+                try:model_names[row["rid"]]=json.loads(row["payload"]).get("name",row["rid"])
+                except Exception:model_names[row["rid"]]=row["rid"]
+            for row in c.execute("SELECT model_id,reviewer,favourite,priority,updated_at FROM model_preferences ORDER BY updated_at DESC LIMIT 10"):
+                item=dict(row);state="saved to favorites" if item["favourite"] else f"set {item['priority']}/5 priority"
+                add_activity("model_preference",item["model_id"]+":"+item["reviewer"],"Model decision updated",model_names.get(item["model_id"],item["model_id"])+" · "+state,"/models/"+item["model_id"],item["updated_at"],item["reviewer"])
+            activity.sort(key=lambda item:item["occurred_at"] or "",reverse=True)
+            source_check={"configured":discovery["configured"],"mode":discovery["mode"],"last_attempt_at":discovery["last_attempt_at"],"last_success_at":discovery["last_success_at"],"last_error":discovery["last_error"],"last_run":dict(candidate_run) if candidate_run else None}
+            return jsonify(properties={"total":len(properties),"campaigns":campaign_count,"status_counts":status_counts,"review_stage_counts":stage_counts,
+                "active_listings":status_counts.get("listed",0)+status_counts.get("pending",0),"listed":status_counts.get("listed",0),"pending":status_counts.get("pending",0),
+                "historical":sum(status_counts.get(status,0) for status in ("sold","withdrawn","expired")),"inbox_actionable":inbox_actionable,"historical_inbox":historical_inbox,
+                "favorites":favorite_properties,"showhomes":showhomes,"pipeline":pipeline},
+                builds={"active":open_project_count,"by_stage":projects_by_stage},
+                offers={"open":len(offer_rows),"due":len(due_offers),"due_soon":len(upcoming_offers),"next_due":due_offers[0] if due_offers else (upcoming_offers[0] if upcoming_offers else None)},
+                discovery={"unreviewed":candidate_count,"source":source_check},quality={"active_count":len(active),**quality},activity=activity[:12])
+
     @app.get("/api/home-properties")
     def list_home_properties():
         query=request.args.get("q","").strip().casefold()
@@ -1570,6 +1719,59 @@ def create_app(config=None):
             (property_id,feature_id,actor,stamp,stamp))
             result=purchase_property_payload(c,property_id)
         return jsonify(property=result)
+
+    @app.get("/api/lot-outdoor-evidence")
+    def lot_outdoor_evidence():
+        return send_file(ROOT / "resources" / "lot-outdoor-evidence.json", mimetype="application/json")
+
+    @app.get("/api/lot-context")
+    def list_lot_context():
+        with db() as c:
+            rows=c.execute("SELECT lot_feature_id,assessment_json,updated_by_name,updated_at FROM lot_context_assessments ORDER BY lot_feature_id").fetchall()
+        return jsonify(context={row["lot_feature_id"]:{"assessments":json.loads(row["assessment_json"]),"updated_by_name":row["updated_by_name"],"updated_at":row["updated_at"]} for row in rows})
+
+    @app.put("/api/lots/<lot_feature_id>/context")
+    def save_lot_context(lot_feature_id):
+        if lot_feature_id not in lot_features_by_id:return jsonify(error="Choose a lot from the Harmony map"),404
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict):return jsonify(error="Enter lot setting details"),400
+        groups={
+            "permanent_greenspace":{"unknown","adjacent","nearby","not_nearby"},
+            "development_edge":{"unknown","current_field_edge","not_edge"},
+            "west_mountain_view":{"unknown","candidate","verified","blocked"},
+            "lake_view":{"unknown","candidate","verified","blocked"},
+        }
+        source_fields={}
+        for key,allowed in groups.items():
+            value=payload.get(key,{})
+            if not isinstance(value,dict) or value.get("status","unknown") not in allowed:
+                return jsonify(error="Choose a valid value for "+key.replace("_"," ")),400
+            source_url=value.get("source_url","");note=value.get("note","")
+            if not isinstance(source_url,str) or len(source_url)>1000 or (source_url and not source_url.startswith(("https://","http://"))):
+                return jsonify(error="Source links must begin with http:// or https://"),400
+            if not isinstance(note,str) or len(note)>1000:return jsonify(error="Notes must be 1,000 characters or fewer"),400
+            status=value.get("status","unknown")
+            if status in {"adjacent","nearby","current_field_edge","candidate","verified","blocked"} and not (source_url.strip() or note.strip()):
+                return jsonify(error="Add a short observation or source for a positive or evaluated setting"),400
+            scenario=value.get("scenario","")
+            if key in {"west_mountain_view","lake_view"} and scenario not in {"","two_storey","three_storey","loft"}:
+                return jsonify(error="Choose a valid viewing-height scenario"),400
+            source_fields[key]={"status":status,"source_url":source_url.strip(),"note":note.strip(),**({"scenario":scenario} if key in {"west_mountain_view","lake_view"} else {})}
+        rating=payload.get("family_rating")
+        if rating not in (None,""):
+            if isinstance(rating,bool) or not isinstance(rating,int) or rating<1 or rating>5:return jsonify(error="Family rating must be between 1 and 5"),400
+        family_note=payload.get("family_note","")
+        if not isinstance(family_note,str) or len(family_note)>1000:return jsonify(error="Family note must be 1,000 characters or fewer"),400
+        assessment={**source_fields,"family_rating":rating or None,"family_note":family_note.strip()}
+        stamp=now();actor=session.get("display_name") or "Household"
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            existing=c.execute("SELECT updated_at FROM lot_context_assessments WHERE lot_feature_id=?",(lot_feature_id,)).fetchone()
+            expected=payload.get("expected_updated_at","")
+            if existing and expected!=existing["updated_at"]:return jsonify(error="This lot setting changed since you opened it. Refresh the map and review the latest assessment."),409
+            if not existing and expected:return jsonify(error="This lot setting was added by someone else. Refresh the map and review it."),409
+            c.execute("INSERT INTO lot_context_assessments(lot_feature_id,assessment_json,updated_by_name,updated_at) VALUES(?,?,?,?) ON CONFLICT(lot_feature_id) DO UPDATE SET assessment_json=excluded.assessment_json,updated_by_name=excluded.updated_by_name,updated_at=excluded.updated_at",(lot_feature_id,dump(assessment),actor,stamp))
+        return jsonify(context={"lot_feature_id":lot_feature_id,"assessments":assessment,"updated_by_name":actor,"updated_at":stamp})
 
     @app.put("/api/home-properties/<property_id>")
     def update_home_property(property_id):

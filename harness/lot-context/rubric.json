@@ -1,0 +1,20 @@
+{
+  "threshold": 85,
+  "minimum_dimension": 70,
+  "dimensions": [
+    {"id":"source_accuracy","weight":30,"score_from":"evidence correctness, unknown handling, no unsupported inference"},
+    {"id":"workflow_usefulness","weight":25,"score_from":"filter/highlight, assessment, view-height scenarios, household rating"},
+    {"id":"traceability","weight":15,"score_from":"source/observation, editor, timestamp, shared visibility"},
+    {"id":"accessibility_responsiveness","weight":15,"score_from":"keyboard operation, labels, text beyond color, 390px usability"},
+    {"id":"data_integrity","weight":15,"score_from":"additive storage, exact parcel linkage, unchanged source lot and property records"}
+  ],
+  "hard_gates": [
+    "No unverified greenspace/view classifications are generated from vacant status, proximity, or product name.",
+    "All 1572 source lot records are retained and unique IDs reconcile.",
+    "All positive assessed statuses have a note or source and all saved records have editor and timestamp.",
+    "All four outdoor concepts pass desktop and mobile filter/highlight UAT.",
+    "Unknown/unmapped properties do not inherit nearby lot context.",
+    "Python tests, JS syntax, browser UAT, and diff checks pass."
+  ],
+  "data_release_note": "A passing UI score does not imply that automatic enrichment is complete. Automatic enrichment stays blocked until authoritative open-space, approved-boundary, elevation, and obstruction sources are present and audited."
+}

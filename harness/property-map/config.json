@@ -13,6 +13,7 @@
     {"name": "full-python-suite", "command": ["@PYTHON@", "-m", "unittest", "discover", "-q"], "hard": true, "timeout_seconds": 600},
     {"name": "property-map-js-syntax", "command": ["node", "--check", "static/lot_map.js"], "hard": true, "timeout_seconds": 60},
     {"name": "property-purchase-js-syntax", "command": ["node", "--check", "static/home_purchase.js"], "hard": true, "timeout_seconds": 60},
+    {"name": "lot-context-source-and-provenance-audit", "command": ["@PYTHON@", "harness/lot-context/audit.py"], "hard": true, "timeout_seconds": 60},
     {"name": "app-js-syntax", "command": ["node", "--check", "static/app.js"], "hard": true, "timeout_seconds": 60},
     {"name": "automated-property-map-uat", "command": ["@PYTHON@", "harness/property-map/uat.py"], "hard": true, "timeout_seconds": 240},
     {"name": "working-tree-diff-check", "command": ["git", "diff", "--check"], "hard": true, "timeout_seconds": 60}

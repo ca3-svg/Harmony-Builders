@@ -19,5 +19,8 @@
   async function refresh(){if(busy)return;busy=true;try{render(await request("/api/notifications"))}catch(_){showEmpty("Updates are temporarily unavailable. Try again shortly.")}finally{busy=false}}
   readAll.addEventListener("click",async()=>{readAll.disabled=true;try{await request("/api/notifications/read-all",{method:"POST"});await refresh()}catch(_){readAll.disabled=false}});
   menu.addEventListener("toggle",()=>{if(menu.open)refresh()});
+  function openFromHash(){if(location.hash==="#workspace-notifications"){menu.open=true;menu.querySelector("summary")?.focus()}}
+  window.addEventListener("hashchange",openFromHash);
+  openFromHash();
   refresh();window.setInterval(()=>{if(!document.hidden)refresh()},45000);
 })();

@@ -1,0 +1,114 @@
+{
+  "plan_id": "munzil-lot-outdoor-context",
+  "version": 1,
+  "status": "implementation_in_progress",
+  "goal": "Help the Munzil household identify lots and linked properties with meaningful permanent greenspace, a current development edge, western mountain outlook potential, or lake views, without presenting guesses as facts.",
+  "concepts": {
+    "permanent_greenspace": "Adopted or otherwise authoritative protected greenspace only. A vacant residential lot is never greenspace by inference.",
+    "development_edge": "Current field edge outside the presently mapped development boundary. It is time-sensitive and must not imply permanent open space.",
+    "west_mountain_view": "A west-facing mountain outlook, assessed separately for two-storey, three-storey, and loft-height scenarios. Candidate is not confirmed.",
+    "lake_view": "A view of a named lake or lake feature, not merely a lake-area product type, proximity, or GIS water background.",
+    "family_rating": "A shared household 1–5 preference rating, separate from source-backed geographic assessments and property rank."
+  },
+  "scope": {
+    "includes": [
+      "Additive per-lot shared assessments with author and timestamp",
+      "Compact filter controls and map outlines for the four outdoor-setting concepts",
+      "Lot inspector view and edit controls with an evidence note or source link",
+      "Optional family rating and note",
+      "Propagate context to a saved property only through its existing exact or family-confirmed lot link",
+      "Unknown by default; no geographic claim generated from an empty lot or product-name string",
+      "Automated API, data-integrity, browser UAT, accessibility, and mobile checks"
+    ],
+    "deferred": [
+      "Automatic greenspace classification until adopted plan/parcel polygons with provenance and effective dates are loaded",
+      "Automatic field-edge classification until the current approved development boundary is available",
+      "Automatic view-shed calculation until licensed terrain, building-height, and obstruction data are validated",
+      "Bulk automatic keywords for all lots until those source layers pass coverage and accuracy gates"
+    ],
+    "does_not_change": [
+      "Existing lot status, address, geometry, phases, or LotWorks source values",
+      "Existing property identity, listing history, map match, household comments, or ranking",
+      "Production data while the harness runs"
+    ]
+  },
+  "design": {
+    "placement": "One collapsed Outdoor setting filter group in the existing map controls; selected lot details show concise status rows and an expandable assessment form.",
+    "status_vocabulary": {
+      "permanent_greenspace": ["unknown", "adjacent", "nearby", "not_nearby"],
+      "development_edge": ["unknown", "current_field_edge", "not_edge"],
+      "west_mountain_view": ["unknown", "candidate", "verified", "blocked"],
+      "lake_view": ["unknown", "candidate", "verified", "blocked"]
+    },
+    "visual_encoding": "Keep LotWorks fill for lot inventory status and saved-home marker for property listing status. Use category-colored, dashed/solid outlines only to highlight outdoor-setting filters; textual labels remain available.",
+    "rating": "One shared 1–5 family rating with optional note; never substitute it for verified source status."
+  },
+  "source_layer_requirements": [
+    {
+      "concept": "permanent_greenspace",
+      "required_source": "Adopted/approved Harmony area structure plan or Rocky View County land-use polygons with explicit permanent open-space/protection designation and plan effective date.",
+      "known_research_target": "https://atlasmap.rockyview.ca/arcgis/rest/services/LandUse/LandUse/MapServer",
+      "limit": "Parcel land-use categories need field-by-field verification; do not treat every vacant parcel or recreation-adjacent parcel as permanent greenspace."
+    },
+    {
+      "concept": "development_edge",
+      "required_source": "A dated, current approved Harmony development boundary, compared with the approved phase boundary; adjacent exterior land is tagged as field edge today, never permanent open space.",
+      "known_research_target": "https://www.rockyview.ca/media/2415",
+      "limit": "Harmony Stage 2 documentation describes its approved-stage open-space structure; areas outside approved stages may be conceptual and subject to approval. A dated boundary is required for current edge tags."
+    },
+    {
+      "concept": "lake_view",
+      "required_source": "Verified lake geometry plus terrain and building obstruction inputs or direct family observation. Water proximity alone is not a view.",
+      "known_research_target": "https://atlasmap.rockyview.ca/arcgis/rest/services/BaseMaps/BaseMapPublic/MapServer/15",
+      "limit": "Hydro polygons identify water bodies, not visual access from a lot."
+    },
+    {
+      "concept": "west_mountain_view",
+      "required_source": "Terrain/elevation, lot/building orientation, existing and planned structure heights, and a stated 2-storey/3-storey/loft observer height or direct family observation.",
+      "known_research_target": "Rocky View County map services and approved plan/building sources; obtain a suitable elevation and structure-height source before automated viewshed classification.",
+      "limit": "Lot polygon direction or a west-edge position alone cannot confirm an unobstructed mountain view."
+    }
+  ],
+  "automatic_enrichment_pipeline": [
+    "Acquire authorized source layers and their licensing/update terms.",
+    "Normalize coordinate reference systems and geometry; retain original attributes, source URL, version/date, and stable source feature IDs.",
+    "Spatially relate each lot polygon to each source layer, preserving adjacency/distance and method as provenance.",
+    "Use rules to produce candidate tags; require approved-plan evidence for permanent greenspace and a viewshed or direct observation for verified view.",
+    "Compare sample outputs against source maps and household-confirmed parcels, measure false positives, then import only after data-readiness gate passes.",
+    "Refresh source-backed candidates when source versions change, while preserving household-confirmed assessments and full change history."
+  ],
+  "invariants": [
+    "Every non-unknown positive status needs an evidence note or URL.",
+    "No empty lot is tagged as protected greenspace without authoritative plan evidence.",
+    "Field-edge means current conditions only and is explicitly temporary.",
+    "Candidate, verified, and blocked view statuses remain distinct; store viewing-height scenario separately.",
+    "Unknown source coverage remains unknown and can be filtered as unknown.",
+    "Property inherits a lot assessment only when the existing location record links it to that lot.",
+    "Outdoor setting does not alter listing status, lot availability, property rank, or family vote average.",
+    "No external network, production database, or deployment is required for UAT."
+  ],
+  "success_measures": {
+    "data_integrity": "0 unsupported auto-claims; 0 changes to canonical lot GeoJSON or listing/property identity data; all positive assessments record author/time and supporting note/source.",
+    "coverage": "The inventory census reports assessments and unknown coverage across all unique source lots; release notes do not call the outdoor dataset complete while authoritative source layers are missing.",
+    "usefulness": "Fixture UAT can filter for each value, visibly highlight matching parcels, inspect evidence, rate a lot, save, reload, and see the same context on a linked property.",
+    "accessibility": "Controls have labels, keyboard operation, visible focus, and text status beyond color; mobile 390px has no horizontal overflow.",
+    "quality": "Python suite, harness data audit, JavaScript syntax, browser UAT, and diff check pass."
+  },
+  "red_team": [
+    "Is a lake-view claim confused with proximity to a lake or a blue basemap tile?",
+    "Could a future-residential vacant parcel be mislabeled greenspace?",
+    "Could a current field edge be treated as permanent after development expands?",
+    "Could a two-storey obstruction invalidate a loft-only west view?",
+    "Does a parcel centroid imply the location of a building or exact window sightline?",
+    "Are unknowns searchable and visible rather than silently excluded?",
+    "Can GIS source changes or stale observations silently overwrite a family-confirmed assessment?"
+  ],
+  "acceptance": [
+    "The filter group exposes permanent greenspace, current field edge, west/mountain view, and lake view with explicit unknown values.",
+    "Changing a filter narrows matching lots and linked property markers without changing source status fills.",
+    "Lot inspector supports evidence/source, scenario-specific view state, family rating, and an optional household note.",
+    "Saved assessment is shared, attributed, timestamped, validated, and survives reload.",
+    "A linked property payload surfaces the matching lot context; unresolved properties do not inherit another parcel's data.",
+    "Responsive browser UAT passes at 1280px and 390px, and no unverified automatic classifications are introduced."
+  ]
+}
