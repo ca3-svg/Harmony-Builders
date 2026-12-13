@@ -1,12 +1,13 @@
 import os, json, sqlite3, hashlib, hmac, secrets, io, zipfile, re, math
 import ipaddress
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from contextlib import contextmanager
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlencode
 from flask import Flask, request, session, redirect, url_for, render_template, jsonify, abort, send_file, make_response
 import relational, research_v5, configurator
-from listing_identity import normalize_address, normalize_lot_address, normalize_mls, normalize_system
+from listing_identity import address_from_housesigma_url, normalize_address, normalize_lot_address, normalize_mls, normalize_system
 from media_cache import file_type
 import listing_discovery
 import exa_listing_import
@@ -95,6 +96,7 @@ def create_app(config=None):
         finally: conn.close()
     lot_address_index={}
     lot_features_by_id={}
+    county_parcel_cache={}
     try:
         lot_data=json.loads((ROOT/"static"/"harmony-lots.geojson").read_text(encoding="utf-8"))
         for feature in lot_data.get("features",[]):
@@ -106,21 +108,82 @@ def create_app(config=None):
                 if key and feature_id not in lot_address_index.setdefault(key,[]):lot_address_index[key].append(feature_id)
     except (OSError,ValueError,TypeError):
         lot_address_index={};lot_features_by_id={}
-    def save_property_map_location(c,property_id,address_line,parcel_identifier=""):
+    def county_parcel_location(address_line):
+        """Resolve an exact Harmony municipal address to its official County parcel point."""
+        key=normalize_lot_address(address_line)
+        if not key or app.config.get("TESTING") or os.environ.get("HARMONY_TEST")=="1":return None
+        if key in county_parcel_cache:return county_parcel_cache[key]
+        escaped=str(address_line or "").strip().upper().replace("'","''")
+        if not escaped:return None
+        endpoint="https://atlasmap.rockyview.ca/arcgis/rest/services/Land/Parcels/MapServer/0/query"
+        where=f"Neighbor = 'HARMONY' AND UPPER(MunicipalAddress) = '{escaped}'"
+        params={"where":where,"outFields":"ID,EntityUID,MunicipalAddress,LotBlockPlan,Linc,Neighbor","returnGeometry":"true","outSR":"4326","f":"geojson"}
+        try:
+            req=urllib.request.Request(endpoint,data=urlencode(params).encode("utf-8"),headers={"User-Agent":"Munzil-Property-Research/1.0"},method="POST")
+            with urllib.request.urlopen(req,timeout=4) as response:payload=json.loads(response.read().decode("utf-8"))
+            matches=[feature for feature in payload.get("features",[]) if str((feature.get("properties") or {}).get("Neighbor") or "").upper()=="HARMONY" and normalize_lot_address((feature.get("properties") or {}).get("MunicipalAddress"))==key and feature.get("geometry",{}).get("type")=="Polygon"]
+            if len(matches)!=1:return None
+            feature=matches[0];ring=(feature.get("geometry",{}).get("coordinates") or [[]])[0]
+            ring=[point for point in ring if isinstance(point,list) and len(point)>=2 and all(type(v) in (int,float) and math.isfinite(v) for v in point[:2])]
+            if len(ring)<4:return None
+            def inside(point):
+                px,py=point;hit=False
+                for i in range(len(ring)):
+                    ax,ay=ring[i-1][:2];bx,by=ring[i][:2]
+                    if (ay>py)!=(by>py) and px<(bx-ax)*(py-ay)/(by-ay)+ax:hit=not hit
+                return hit
+            cross_sum=cx=cy=0.0
+            for i in range(len(ring)):
+                ax,ay=ring[i][:2];bx,by=ring[(i+1)%len(ring)][:2];cross=ax*by-bx*ay;cross_sum+=cross;cx+=(ax+bx)*cross;cy+=(ay+by)*cross
+            point=(cx/(3*cross_sum),cy/(3*cross_sum)) if abs(cross_sum)>1e-18 else (sum(p[0] for p in ring[:-1])/max(1,len(ring)-1),sum(p[1] for p in ring[:-1])/max(1,len(ring)-1))
+            if not inside(point):
+                point=(sum(p[0] for p in ring[:-1])/max(1,len(ring)-1),sum(p[1] for p in ring[:-1])/max(1,len(ring)-1))
+            if not inside(point):
+                min_x,max_x=min(p[0] for p in ring),max(p[0] for p in ring);min_y,max_y=min(p[1] for p in ring),max(p[1] for p in ring)
+                point=next(((min_x+(max_x-min_x)*i/20,min_y+(max_y-min_y)*j/20) for i in range(1,20) for j in range(1,20) if inside((min_x+(max_x-min_x)*i/20,min_y+(max_y-min_y)*j/20))),None)
+            if point is None:return None
+            properties=feature.get("properties") or {}
+            result={"county_parcel_id":str(properties.get("ID") or feature.get("id") or ""),"latitude":float(point[1]),"longitude":float(point[0]),"parcel_description":str(properties.get("LotBlockPlan") or "")}
+            if not result["county_parcel_id"]:return None
+            county_parcel_cache[key]=result
+            return result
+        except (OSError,ValueError,TypeError,KeyError,ZeroDivisionError):
+            return None
+    def save_property_map_location(c,property_id,address_line,parcel_identifier="",listing_url=""):
         previous=c.execute("SELECT state,method FROM home_property_locations WHERE property_id=?",(property_id,)).fetchone()
         if previous and previous["state"]=="confirmed":return
         explicit=str(parcel_identifier or "").strip()
         candidates=[explicit] if explicit in lot_features_by_id else lot_address_index.get(normalize_lot_address(address_line),[])
+        method_override=""
+        if not candidates:
+            urls=[listing_url] if listing_url else [row[0] for row in c.execute("SELECT listing_url FROM listing_campaigns WHERE property_id=? AND listing_url<>''",(property_id,))]
+            for source in urls:
+                source_address=address_from_housesigma_url(source)
+                source_candidates=lot_address_index.get(normalize_lot_address(source_address),[]) if source_address else []
+                if source_candidates:
+                    candidates=source_candidates;method_override="housesigma_url_address";break
         candidates=list(dict.fromkeys(candidates))
+        county_location=None
+        if not candidates:
+            lookup_address=address_line
+            county_location=county_parcel_location(lookup_address)
+            if not county_location:
+                for source in ([listing_url] if listing_url else [row[0] for row in c.execute("SELECT listing_url FROM listing_campaigns WHERE property_id=? AND listing_url<>''",(property_id,))]):
+                    source_address=address_from_housesigma_url(source)
+                    if source_address and normalize_lot_address(source_address)!=normalize_lot_address(address_line):
+                        county_location=county_parcel_location(source_address)
+                        if county_location:break
         if len(candidates)==1:
-            feature_id=candidates[0]; state="located"; method="lot_feature_id" if explicit==feature_id else "exact_address"; precision="parcel"; confidence="high"; source="Harmony LotWorks public lot map"
+            feature_id=candidates[0]; state="located"; method="lot_feature_id" if explicit==feature_id else method_override or "exact_address"; precision="parcel"; confidence="high"; source="HouseSigma URL address + Harmony LotWorks public lot map" if method_override else "Harmony LotWorks public lot map"
+        elif county_location:
+            feature_id=None;state="located";method="county_parcel_address";precision="parcel";confidence="high";source="Rocky View County Parcel GIS"
         elif len(candidates)>1:
             feature_id=None;state="ambiguous";method="address_match";precision="unknown";confidence="ambiguous";source="Harmony LotWorks public lot map"
         else:
             feature_id=None;state="unresolved";method="none";precision="unknown";confidence="none";source=""
-        c.execute("""INSERT INTO home_property_locations(property_id,state,method,lot_feature_id,precision,source,confidence,latitude,longitude,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(property_id) DO UPDATE SET state=excluded.state,method=excluded.method,lot_feature_id=excluded.lot_feature_id,precision=excluded.precision,source=excluded.source,confidence=excluded.confidence,latitude=NULL,longitude=NULL,updated_at=excluded.updated_at""",
-        (property_id,state,method,feature_id,precision,source,confidence,None,None,now()))
+        c.execute("""INSERT INTO home_property_locations(property_id,state,method,lot_feature_id,precision,source,confidence,latitude,longitude,county_parcel_id,parcel_description,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(property_id) DO UPDATE SET state=excluded.state,method=excluded.method,lot_feature_id=excluded.lot_feature_id,precision=excluded.precision,source=excluded.source,confidence=excluded.confidence,latitude=excluded.latitude,longitude=excluded.longitude,county_parcel_id=excluded.county_parcel_id,parcel_description=excluded.parcel_description,updated_at=excluded.updated_at""",
+        (property_id,state,method,feature_id,precision,source,confidence,county_location["latitude"] if county_location else None,county_location["longitude"] if county_location else None,county_location["county_parcel_id"] if county_location else None,county_location["parcel_description"] if county_location else None,now()))
     def asset_bytes(sha,row):
         if row is not None and row["data"] is not None:return row["data"]
         try:return media_storage.get(sha,app.config)
@@ -291,7 +354,7 @@ def create_app(config=None):
             state TEXT NOT NULL CHECK(state IN ('located','ambiguous','unresolved','confirmed')),
             method TEXT NOT NULL DEFAULT 'none', lot_feature_id TEXT,
             precision TEXT NOT NULL DEFAULT 'unknown', source TEXT NOT NULL DEFAULT '', confidence TEXT NOT NULL DEFAULT 'none',
-            latitude REAL, longitude REAL, confirmed_by TEXT, confirmed_at TEXT, updated_at TEXT NOT NULL
+            latitude REAL, longitude REAL, county_parcel_id TEXT, parcel_description TEXT, confirmed_by TEXT, confirmed_at TEXT, updated_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS lot_context_assessments(
             lot_feature_id TEXT PRIMARY KEY,
@@ -446,6 +509,9 @@ def create_app(config=None):
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(4,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(5,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         """)
+        location_columns={row["name"] for row in c.execute("PRAGMA table_info(home_property_locations)")}
+        if "county_parcel_id" not in location_columns:c.execute("ALTER TABLE home_property_locations ADD COLUMN county_parcel_id TEXT")
+        if "parcel_description" not in location_columns:c.execute("ALTER TABLE home_property_locations ADD COLUMN parcel_description TEXT")
         c.execute("""CREATE TRIGGER IF NOT EXISTS protect_listing_photo_assets
             BEFORE DELETE ON assets
             WHEN EXISTS (
@@ -455,7 +521,8 @@ def create_app(config=None):
             )
             BEGIN SELECT RAISE(ABORT,'Asset is still referenced by a listing photo'); END""")
         for existing_property in list(c.execute("SELECT id,address_line,parcel_identifier FROM home_properties")):
-            if not c.execute("SELECT 1 FROM home_property_locations WHERE property_id=?",(existing_property["id"],)).fetchone():
+            location=c.execute("SELECT state FROM home_property_locations WHERE property_id=?",(existing_property["id"],)).fetchone()
+            if not location or location["state"] in ("unresolved","ambiguous"):
                 save_property_map_location(c,existing_property["id"],existing_property["address_line"],existing_property["parcel_identifier"])
         c.execute("INSERT OR IGNORE INTO comment_contacts(comment_id,contact_id) SELECT comments.id,comments.entity_id FROM comments JOIN contacts ON contacts.id=comments.entity_id WHERE comments.entity_type='contact'")
         contact_entity_schema=c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='contact_entities'").fetchone()[0]
@@ -967,7 +1034,7 @@ def create_app(config=None):
         if not prop:return None
         result=dict(prop)
         result["is_showhome"]=bool(result.get("is_showhome"))
-        map_location=c.execute("SELECT state,method,lot_feature_id,precision,source,confidence,latitude,longitude,confirmed_by,confirmed_at,updated_at FROM home_property_locations WHERE property_id=?",(property_id,)).fetchone()
+        map_location=c.execute("SELECT state,method,lot_feature_id,precision,source,confidence,latitude,longitude,county_parcel_id,parcel_description,confirmed_by,confirmed_at,updated_at FROM home_property_locations WHERE property_id=?",(property_id,)).fetchone()
         result["map_location"]=dict(map_location) if map_location else {"state":"unresolved","method":"none","precision":"unknown","confidence":"none"}
         result["location_state"]=result["map_location"]["state"]
         context_row=(c.execute("SELECT assessment_json,updated_by_name,updated_at FROM lot_context_assessments WHERE lot_feature_id=?",(str(result["map_location"].get("lot_feature_id") or ""),)).fetchone() if result["map_location"].get("lot_feature_id") else None)
@@ -1295,7 +1362,7 @@ def create_app(config=None):
                 if not attach_id:
                     review_id=secrets.token_urlsafe(15)
                     c.execute("INSERT INTO home_properties(id,address_line,unit,city,region,postal_code,country,parcel_identifier,address_status,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(property_id,address["address_line"],address["unit"],address["city"],address["region"],address["postal_code"],address["country"],address["parcel_identifier"],"reported" if address["address_line"] else "unknown",note,actor,stamp,actor,stamp))
-                    save_property_map_location(c,property_id,address["address_line"],address["parcel_identifier"])
+                    save_property_map_location(c,property_id,address["address_line"],address["parcel_identifier"],candidate["source_url"])
                     c.execute("INSERT INTO property_reviews(id,property_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(review_id,property_id,actor,stamp,actor,stamp))
                     for key,label in (("title","Title / ownership"),("inspection","Home inspection"),("financing","Financing"),("insurance","Insurance"),("utilities","Utilities and operating costs"),("documents","Property documents")):
                         c.execute("INSERT INTO property_review_checklist(id,review_id,checklist_key,label,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(secrets.token_urlsafe(12),review_id,key,label,actor,stamp))
@@ -1515,7 +1582,7 @@ def create_app(config=None):
                 item=dict(row)
                 item["is_showhome"]=bool(item.get("is_showhome"))
                 if favorites_only and not item.get("is_favorite"):continue
-                saved_location=c.execute("SELECT state,method,lot_feature_id,precision,source,confidence,latitude,longitude,confirmed_by,confirmed_at,updated_at FROM home_property_locations WHERE property_id=?",(item["id"],)).fetchone()
+                saved_location=c.execute("SELECT state,method,lot_feature_id,precision,source,confidence,latitude,longitude,county_parcel_id,parcel_description,confirmed_by,confirmed_at,updated_at FROM home_property_locations WHERE property_id=?",(item["id"],)).fetchone()
                 item["map_location"]=dict(saved_location) if saved_location else {"state":"unresolved","method":"none","precision":"unknown","confidence":"none"}
                 item["location_state"]=item["map_location"]["state"]
                 item["listings"]=[dict(x) for x in c.execute("SELECT id,mls_system,mls_number,listing_url,market_status,asking_price_cents,currency,last_seen_at,source_snapshot_json FROM listing_campaigns WHERE property_id=? ORDER BY COALESCE(last_seen_at,created_at) DESC",(item["id"],))]
@@ -1677,7 +1744,7 @@ def create_app(config=None):
             with db() as c:
                 c.execute("BEGIN IMMEDIATE")
                 c.execute("INSERT INTO home_properties(id,address_line,unit,city,region,postal_code,country,parcel_identifier,address_status,notes,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(prop_id,values["address_line"],values["unit"],values["city"],values["region"],values["postal_code"],values["country"],values["parcel_identifier"],"reported" if values["address_line"] else "unknown",values["notes"],actor,stamp,actor,stamp))
-                save_property_map_location(c,prop_id,values["address_line"],values["parcel_identifier"])
+                save_property_map_location(c,prop_id,values["address_line"],values["parcel_identifier"],values["listing_url"])
                 c.execute("INSERT INTO property_reviews(id,property_id,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(review_id,prop_id,actor,stamp,actor,stamp))
                 for key,label in (("title","Title / ownership"),("inspection","Home inspection"),("financing","Financing"),("insurance","Insurance"),("utilities","Utilities and operating costs"),("documents","Property documents")):
                     c.execute("INSERT INTO property_review_checklist(id,review_id,checklist_key,label,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(secrets.token_urlsafe(12),review_id,key,label,actor,stamp))
@@ -1713,9 +1780,9 @@ def create_app(config=None):
         with db() as c:
             c.execute("BEGIN IMMEDIATE")
             if not c.execute("SELECT 1 FROM home_properties WHERE id=?",(property_id,)).fetchone():return jsonify(error="Property not found"),404
-            c.execute("""INSERT INTO home_property_locations(property_id,state,method,lot_feature_id,precision,source,confidence,latitude,longitude,confirmed_by,confirmed_at,updated_at)
-            VALUES(?,'confirmed','family_confirmed',?,'parcel','Manually selected on Munzil map','family_confirmed',NULL,NULL,?,?,?)
-            ON CONFLICT(property_id) DO UPDATE SET state='confirmed',method='family_confirmed',lot_feature_id=excluded.lot_feature_id,precision='parcel',source=excluded.source,confidence='family_confirmed',latitude=NULL,longitude=NULL,confirmed_by=excluded.confirmed_by,confirmed_at=excluded.confirmed_at,updated_at=excluded.updated_at""",
+            c.execute("""INSERT INTO home_property_locations(property_id,state,method,lot_feature_id,precision,source,confidence,latitude,longitude,county_parcel_id,parcel_description,confirmed_by,confirmed_at,updated_at)
+            VALUES(?,'confirmed','family_confirmed',?,'parcel','Manually selected on Munzil map','family_confirmed',NULL,NULL,NULL,NULL,?,?,?)
+            ON CONFLICT(property_id) DO UPDATE SET state='confirmed',method='family_confirmed',lot_feature_id=excluded.lot_feature_id,precision='parcel',source=excluded.source,confidence='family_confirmed',latitude=NULL,longitude=NULL,county_parcel_id=NULL,parcel_description=NULL,confirmed_by=excluded.confirmed_by,confirmed_at=excluded.confirmed_at,updated_at=excluded.updated_at""",
             (property_id,feature_id,actor,stamp,stamp))
             result=purchase_property_payload(c,property_id)
         return jsonify(property=result)

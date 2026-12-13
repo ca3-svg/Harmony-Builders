@@ -35,12 +35,30 @@ def normalize_lot_address(value: str | None) -> str:
     alias can never merge two property/listing identities elsewhere in the app.
     """
     tokens = normalize_address(value).split()
-    aliases = {"ri": "rise", "vw": "view", "ld": "landing", "tc": "ter"}
+    aliases = {"ri": "rise", "vw": "view", "ld": "landing", "tc": "ter", "pass": "passage"}
     tokens = [aliases.get(token, token) for token in tokens]
     text = " ".join(tokens)
     # The public lot map writes this street as two words; some MLS records do not.
     text = re.sub(r"\barrowleaf\b", "arrow leaf", text)
     return text
+
+
+def address_from_housesigma_url(value: str | None) -> str:
+    """Read the address slug from a canonical HouseSigma /.../<address>/home/... URL."""
+    try:
+        parts = urlsplit((value or "").strip())
+        if (parts.hostname or "").lower().removeprefix("www.") != "housesigma.com":
+            return ""
+        segments = [segment for segment in parts.path.split("/") if segment]
+        home_index = next((i for i, segment in enumerate(segments) if segment.casefold() == "home"), -1)
+        if home_index < 1:
+            return ""
+        slug = segments[home_index - 1]
+        if not re.fullmatch(r"[\w-]+", slug, flags=re.UNICODE) or not re.search(r"\d", slug):
+            return ""
+        return re.sub(r"-+", " ", slug).strip()
+    except (TypeError, ValueError):
+        return ""
 
 
 def normalize_url(value: str | None) -> str:

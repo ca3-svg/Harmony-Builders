@@ -1,9 +1,10 @@
 import os,tempfile,unittest,io,json,sqlite3
+from unittest.mock import patch
 from pathlib import Path
 os.environ["HARMONY_TEST"]="1"
 from app import create_app
 from seed import catalogue
-from listing_identity import normalize_lot_address
+from listing_identity import address_from_housesigma_url, normalize_lot_address
 class AppTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
@@ -17,6 +18,29 @@ class AppTests(unittest.TestCase):
         self.assertEqual(normalize_lot_address("4 Junegrass TC"),normalize_lot_address("4 Junegrass Terrace"))
         self.assertEqual(normalize_lot_address("11 Prairie Smoke RI"),normalize_lot_address("11 Prairie Smoke Rise"))
         self.assertEqual(normalize_lot_address("34 Arrowleaf LD"),normalize_lot_address("34 Arrow Leaf Landing"))
+        self.assertEqual(normalize_lot_address("12 Harmony Pass"),normalize_lot_address("12 Harmony Passage"))
+        self.assertEqual(address_from_housesigma_url("https://housesigma.com/ab/rural-rocky-view-county-real-estate/629-sailfin-drive/home/Vwod7vrOzMp75mGN/"),"629 sailfin drive")
+        self.assertEqual(address_from_housesigma_url("https://example.com/629-sailfin-drive/home/id"),"")
+    def test_county_gis_exact_address_fallback_saves_parcel_point(self):
+        token=self.login();self.app.config["TESTING"]=False
+        ring=[[-114.400,51.115],[-114.399,51.115],[-114.399,51.116],[-114.400,51.116],[-114.400,51.115]]
+        response_payload={"type":"FeatureCollection","features":[{"type":"Feature","id":17242,"geometry":{"type":"Polygon","coordinates":[ring]},"properties":{"ID":17242,"MunicipalAddress":"107 SWEET CLOVER LINK","LotBlockPlan":"Lot:UNIT 2 Plan:2011220","Neighbor":"HARMONY"}}]}
+        class FakeResponse:
+            def __enter__(self):return self
+            def __exit__(self,*_):return False
+            def read(self):return json.dumps(response_payload).encode()
+        with patch.dict(os.environ,{"HARMONY_TEST":"0"}),patch("app.urllib.request.urlopen",return_value=FakeResponse()) as fetch:
+            created=self.client.post("/api/home-properties",json={"address_line":"107 Sweet Clover Link","city":"Rural Rocky View County","region":"AB","country":"Canada"},headers={"X-CSRF-Token":token})
+        self.assertEqual(created.status_code,201,created.data)
+        prop=self.client.get(f"/api/home-properties/{created.json['property']['id']}").json["property"]
+        location=prop["map_location"]
+        self.assertEqual(location["method"],"county_parcel_address")
+        self.assertEqual(location["county_parcel_id"],"17242")
+        self.assertEqual(location["parcel_description"],"Lot:UNIT 2 Plan:2011220")
+        self.assertEqual(location["source"],"Rocky View County Parcel GIS")
+        self.assertAlmostEqual(location["latitude"],51.1155,places=4)
+        self.assertAlmostEqual(location["longitude"],-114.3995,places=4)
+        self.assertEqual(fetch.call_count,1)
     def test_lot_outdoor_context_is_shared_auditable_and_source_safe(self):
         token=self.login()
         geo=json.loads(Path(__file__).parent.joinpath("static","harmony-lots.geojson").read_text(encoding="utf-8"))

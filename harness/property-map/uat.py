@@ -105,6 +105,16 @@ def make_fixtures() -> list[dict]:
             }] if index == 1 else []),
         })
 
+    # County GIS fallback fixture: an exact parcel location outside the loaded
+    # LotWorks address inventory must still produce a property marker.
+    fixtures.append({
+        "id":"map-property-county-parcel","address_line":"225 Alpine Rush View","city":"Rural Rocky View County","region":"AB",
+        "is_favorite":False,"stage":"inbox","review_stage":"inbox","market_status":"listed","location_state":"located",
+        "map_location":{"state":"located","method":"county_parcel_address","county_parcel_id":"17256","parcel_description":"Lot:UNIT 15 Plan:2011220","precision":"parcel","confidence":"high","source":"Rocky View County Parcel GIS","latitude":51.11464050256873,"longitude":-114.39903584964783},
+        "property_type":"Detached single-family","listings":[{"id":"map-campaign-county-parcel","mls_number":"UT-MAP-COUNTY","listing_url":"https://source.example/fixture/county-parcel","market_status":"listed","asking_price_cents":71000000,"display_fields":{"floor_area_sqft":2100,"bedrooms":3,"bathrooms":3},"observations":[]}],
+        "photo_url":None,"photo_alt":None,"price_per_sqft_cad":338.1
+    })
+
     # Two independently saved records on the same parcel exercise dense
     # marker handling without inventing a building coordinate.
     secondary = copy.deepcopy(fixtures[0])
@@ -116,6 +126,17 @@ def make_fixtures() -> list[dict]:
     secondary["listings"][0]["market_status"] = "pending"
     secondary["listings"][0]["display_fields"]["property_type"] = "Duplex"
     fixtures.append(secondary)
+
+    # Stress a dense record group beyond the previous 12-marker threshold.
+    # All records share one true parcel point; spiderfy must make every one
+    # independently selectable while its tether still identifies that lot.
+    for record_number in range(3, 14):
+        dense = copy.deepcopy(fixtures[0])
+        dense["id"] = f"map-property-same-parcel-{record_number:02d}"
+        dense["address_line"] = f'{dense["address_line"]} · Record {record_number}'
+        dense["listings"][0]["id"] = f"map-campaign-same-parcel-{record_number:02d}"
+        dense["listings"][0]["mls_number"] = f"UT-MAP-DENSE-{record_number:02d}"
+        fixtures.append(dense)
 
     fixtures.append({
         "id": "map-property-unlocated",
@@ -468,10 +489,18 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 for _ in range(7):zoom_button.click()
                 zoomed_scale=map_symbol_scale("map-property-1")
                 spiderfy_count=page.locator('#property-map-canvas').get_attribute('data-spiderfied-property-count')
-                spiderfy_visible=all(page.locator(f'#property-map [data-property-marker][data-property-id="{pid}"]').evaluate("e=>getComputedStyle(e).display!=='none' && e.dataset.spiderfied==='true'") for pid in ("map-property-1","map-property-same-parcel"))
+                dense_ids=[item["id"] for item in fixtures if item.get("map_location",{}).get("lot_feature_id")==fixtures[0]["map_location"]["lot_feature_id"]]
+                spiderfy_visible=all(page.locator(f'#property-map [data-property-marker][data-property-id="{pid}"]').evaluate("e=>getComputedStyle(e).display!=='none' && e.dataset.spiderfied==='true'") for pid in dense_ids)
                 spiderfy_connectors=page.locator('#property-map [data-property-connector]').count()
-                record("zoomed_same_lot_records_spiderfy_with_connectors",spiderfy_visible and int(spiderfy_count or 0)>=2 and spiderfy_connectors>=2,
-                       json.dumps({"spiderfied_count":spiderfy_count,"connector_count":spiderfy_connectors,"both_records_individually_visible":spiderfy_visible}))
+                dense_clusters=page.locator('#property-map [data-property-cluster]').evaluate_all("els=>els.map(e=>(e.dataset.propertyIds||'').split(','))")
+                no_dense_cluster=not any(set(group).intersection(dense_ids) for group in dense_clusters)
+                record("zoomed_dense_same_lot_records_all_individually_selectable",spiderfy_visible and no_dense_cluster and int(spiderfy_count or 0)>=len(dense_ids) and spiderfy_connectors>=len(dense_ids),
+                       json.dumps({"expected_dense_records":len(dense_ids),"spiderfied_count":spiderfy_count,"connector_count":spiderfy_connectors,"all_individually_visible":spiderfy_visible,"none_remain_clustered":no_dense_cluster}))
+                county_anchor=page.locator('#property-map [data-property-marker][data-property-id="map-property-county-parcel"]')
+                county_anchor_ok=county_anchor.count()==1 and county_anchor.get_attribute("data-anchor-source")=="rocky_view_county_parcel_point" and county_anchor.get_attribute("data-lot-id")=="county-parcel-17256" and abs(float(county_anchor.get_attribute("data-anchor-lat"))-51.11464050256873)<1e-9 and abs(float(county_anchor.get_attribute("data-anchor-lon") or 0)-(-114.39903584964783))<1e-9
+                county_anchor.click();county_detail=page.locator("#property-map-inspector").inner_text()
+                county_opened=county_anchor_ok and "225 Alpine Rush View" in county_detail and "Rocky View County parcel 17256" in county_detail and "Lot:UNIT 15 Plan:2011220" in county_detail
+                record("county_gis_exact_parcel_marker_opens_property",county_opened,json.dumps({"anchor_verified":county_anchor_ok,"property_detail_opened":"225 Alpine Rush View" in county_detail,"county_source_shown":"Rocky View County parcel 17256" in county_detail,"legal_lot_reference_shown":"Lot:UNIT 15 Plan:2011220" in county_detail}))
                 page.locator('#property-map-canvas').get_by_role("button",name="Rotate clockwise",exact=True).click()
                 rotated_scale=map_symbol_scale("map-property-1")
                 rotated_boxes=page.locator('#property-map-canvas [data-property-marker],#property-map-canvas [data-property-cluster]').evaluate_all("els=>els.filter(e=>getComputedStyle(e).display!=='none').map(e=>{const b=e.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom}})")
@@ -712,7 +741,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
     passed = {item["id"] for item in cases if item["passed"]}
     required = {
         "generated_evidence_desktop", "generated_evidence_mobile",
-        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "property_marker_uses_official_point_inside_numbered_lot", "dense_properties_cluster_without_overlap", "zoomed_same_lot_records_spiderfy_with_connectors", "lot_property_type_and_market_status_have_separate_encodings", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
+        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "property_marker_uses_official_point_inside_numbered_lot", "county_gis_exact_parcel_marker_opens_property", "dense_properties_cluster_without_overlap", "zoomed_dense_same_lot_records_all_individually_selectable", "lot_property_type_and_market_status_have_separate_encodings", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
         "properties_cards_default", "property_cards_grid_layout", "compact_card_density_and_key_facts", "comfortable_card_density_four_columns", "card_density_preference_persists", "mobile_compact_card_row_layout", "mobile_comfortable_cards_stack_photo_and_details", "card_opens_fullscreen_modal", "modal_close_restores_focus", "property_table_view_sorting", "mobile_cards_grid_and_modal", "mobile_modal_escape_and_focus",
         "linked_property_surfaces_its_lot_context",
         "marker_selection_and_detail_panel", "list_selection_and_marker_sync", "market_status_and_review_stage_filters", "filters_follow_cards_map_switch",
