@@ -437,6 +437,10 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 record("one_marker_per_property_identity", metrics["duplicate_markers"] == 0 and int(represented or -1) == expected_located,
                        f"located properties={expected_located}; represented properties={represented}; visible symbols={page.locator('#property-map-canvas').get_attribute('data-visible-property-symbols')}; clusters={clusters}; duplicate IDs={metrics['duplicate_markers']}")
 
+                anchor_check=page.evaluate("""async () => {const marker=document.querySelector('#property-map [data-property-marker][data-property-id=\"map-property-1\"]');const data=await fetch('/static/harmony-lots.geojson').then(r=>r.json());const feature=data.features.find(f=>String(f.id)===marker?.dataset.lotId);const point=feature?.properties?.map_point?.coordinates;return {source:marker?.dataset.anchorSource,lon:Number(marker?.dataset.anchorLon),lat:Number(marker?.dataset.anchorLat),expectedLon:point?.[0],expectedLat:point?.[1],lotNumber:feature?.properties?.lotnumber}}""")
+                anchor_ok=anchor_check["source"]=="official_lot_map_point" and anchor_check["lon"]==anchor_check["expectedLon"] and anchor_check["lat"]==anchor_check["expectedLat"]
+                record("property_marker_uses_official_point_inside_numbered_lot",anchor_ok,json.dumps(anchor_check))
+
                 cluster=page.locator('#property-map [data-property-cluster]').first
                 cluster_ids=(cluster.get_attribute("data-property-ids") or "") if cluster.count() else ""
                 cluster_exists="map-property-1" in cluster_ids and "map-property-same-parcel" in cluster_ids
@@ -461,8 +465,13 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 baseline_scale=map_symbol_scale("map-property-1")
                 symbol_diameter=20*baseline_scale
                 zoom_button=page.locator('#property-map-canvas').get_by_role("button",name="Zoom in",exact=True)
-                for _ in range(5):zoom_button.click()
+                for _ in range(7):zoom_button.click()
                 zoomed_scale=map_symbol_scale("map-property-1")
+                spiderfy_count=page.locator('#property-map-canvas').get_attribute('data-spiderfied-property-count')
+                spiderfy_visible=all(page.locator(f'#property-map [data-property-marker][data-property-id="{pid}"]').evaluate("e=>getComputedStyle(e).display!=='none' && e.dataset.spiderfied==='true'") for pid in ("map-property-1","map-property-same-parcel"))
+                spiderfy_connectors=page.locator('#property-map [data-property-connector]').count()
+                record("zoomed_same_lot_records_spiderfy_with_connectors",spiderfy_visible and int(spiderfy_count or 0)>=2 and spiderfy_connectors>=2,
+                       json.dumps({"spiderfied_count":spiderfy_count,"connector_count":spiderfy_connectors,"both_records_individually_visible":spiderfy_visible}))
                 page.locator('#property-map-canvas').get_by_role("button",name="Rotate clockwise",exact=True).click()
                 rotated_scale=map_symbol_scale("map-property-1")
                 rotated_boxes=page.locator('#property-map-canvas [data-property-marker],#property-map-canvas [data-property-cluster]').evaluate_all("els=>els.filter(e=>getComputedStyle(e).display!=='none').map(e=>{const b=e.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom}})")
@@ -703,7 +712,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
     passed = {item["id"] for item in cases if item["passed"]}
     required = {
         "generated_evidence_desktop", "generated_evidence_mobile",
-        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "dense_properties_cluster_without_overlap", "lot_property_type_and_market_status_have_separate_encodings", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
+        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "property_marker_uses_official_point_inside_numbered_lot", "dense_properties_cluster_without_overlap", "zoomed_same_lot_records_spiderfy_with_connectors", "lot_property_type_and_market_status_have_separate_encodings", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
         "properties_cards_default", "property_cards_grid_layout", "compact_card_density_and_key_facts", "comfortable_card_density_four_columns", "card_density_preference_persists", "mobile_compact_card_row_layout", "mobile_comfortable_cards_stack_photo_and_details", "card_opens_fullscreen_modal", "modal_close_restores_focus", "property_table_view_sorting", "mobile_cards_grid_and_modal", "mobile_modal_escape_and_focus",
         "linked_property_surfaces_its_lot_context",
         "marker_selection_and_detail_panel", "list_selection_and_marker_sync", "market_status_and_review_stage_filters", "filters_follow_cards_map_switch",

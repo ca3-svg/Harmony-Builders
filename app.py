@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit
 from flask import Flask, request, session, redirect, url_for, render_template, jsonify, abort, send_file, make_response
 import relational, research_v5, configurator
-from listing_identity import normalize_address, normalize_mls, normalize_system
+from listing_identity import normalize_address, normalize_lot_address, normalize_mls, normalize_system
 from media_cache import file_type
 import listing_discovery
 import exa_listing_import
@@ -102,7 +102,7 @@ def create_app(config=None):
             if not feature_id:continue
             lot_features_by_id[feature_id]=feature
             for value in (props.get("address"),props.get("lotaddress")):
-                key=normalize_address(value)
+                key=normalize_lot_address(value)
                 if key and feature_id not in lot_address_index.setdefault(key,[]):lot_address_index[key].append(feature_id)
     except (OSError,ValueError,TypeError):
         lot_address_index={};lot_features_by_id={}
@@ -110,7 +110,7 @@ def create_app(config=None):
         previous=c.execute("SELECT state,method FROM home_property_locations WHERE property_id=?",(property_id,)).fetchone()
         if previous and previous["state"]=="confirmed":return
         explicit=str(parcel_identifier or "").strip()
-        candidates=[explicit] if explicit in lot_features_by_id else lot_address_index.get(normalize_address(address_line),[])
+        candidates=[explicit] if explicit in lot_features_by_id else lot_address_index.get(normalize_lot_address(address_line),[])
         candidates=list(dict.fromkeys(candidates))
         if len(candidates)==1:
             feature_id=candidates[0]; state="located"; method="lot_feature_id" if explicit==feature_id else "exact_address"; precision="parcel"; confidence="high"; source="Harmony LotWorks public lot map"

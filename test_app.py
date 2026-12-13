@@ -3,6 +3,7 @@ from pathlib import Path
 os.environ["HARMONY_TEST"]="1"
 from app import create_app
 from seed import catalogue
+from listing_identity import normalize_lot_address
 class AppTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
@@ -12,6 +13,10 @@ class AppTests(unittest.TestCase):
     def login(self):
         self.assertEqual(self.client.post("/login",data={"password":"test-long-password","display_name":"Shaun"}).status_code,302)
         with self.client.session_transaction() as s:return s["csrf"]
+    def test_lot_address_normalization_handles_map_abbreviations_without_changing_listing_identity(self):
+        self.assertEqual(normalize_lot_address("4 Junegrass TC"),normalize_lot_address("4 Junegrass Terrace"))
+        self.assertEqual(normalize_lot_address("11 Prairie Smoke RI"),normalize_lot_address("11 Prairie Smoke Rise"))
+        self.assertEqual(normalize_lot_address("34 Arrowleaf LD"),normalize_lot_address("34 Arrow Leaf Landing"))
     def test_lot_outdoor_context_is_shared_auditable_and_source_safe(self):
         token=self.login()
         geo=json.loads(Path(__file__).parent.joinpath("static","harmony-lots.geojson").read_text(encoding="utf-8"))

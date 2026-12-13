@@ -28,6 +28,21 @@ def normalize_address(value: str | None) -> str:
     return result
 
 
+def normalize_lot_address(value: str | None) -> str:
+    """Normalize common Harmony map abbreviations for conservative parcel matching.
+
+    Kept separate from listing identity normalization so a map-specific spelling
+    alias can never merge two property/listing identities elsewhere in the app.
+    """
+    tokens = normalize_address(value).split()
+    aliases = {"ri": "rise", "vw": "view", "ld": "landing", "tc": "ter"}
+    tokens = [aliases.get(token, token) for token in tokens]
+    text = " ".join(tokens)
+    # The public lot map writes this street as two words; some MLS records do not.
+    text = re.sub(r"\barrowleaf\b", "arrow leaf", text)
+    return text
+
+
 def normalize_url(value: str | None) -> str:
     try:
         parts = urlsplit((value or "").strip())
