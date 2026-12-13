@@ -52,7 +52,10 @@
         "Property markers are visually distinct from LotWorks availability polygons.",
         "The status legend is visible; status does not rely on color alone.",
         "Overlapping markers are selectable or deliberately grouped without losing identities.",
-        "Markers and clusters provide at least 44px touch hit targets; dense close markers remain distinct and tethered to their lot anchors."
+        "Markers and clusters provide at least 44px touch hit targets; dense close markers remain distinct and tethered to their lot anchors.",
+        "At close zoom, parcel boundaries remain thin and translucent so property markers and imagery remain visible.",
+        "Property markers use familiar teardrop pins with status color; the selected pin is 50% larger and sits above all other pins and cluster symbols.",
+        "Deep zoom uses available high-resolution map and Harmony plan tiles with a bounded request count."
       ]
     },
     {

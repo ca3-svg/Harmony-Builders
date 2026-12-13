@@ -38,7 +38,11 @@
       "No property disappears when its location is unknown, ambiguous, or unavailable.",
       "Lot polygon fill communicates LotWorks lot availability/status; a separate house symbol communicates that a saved property record is associated with that parcel.",
       "Property marker fill communicates latest listing market status while the glyph communicates property type; lot status, property type, market status, and family review stage remain distinct.",
-      "Property symbols keep a stable screen-space size while zooming; nearby records cluster to avoid visual collisions and remain individually reachable through cluster expansion/list choices."
+      "Property symbols keep a stable screen-space size while zooming; nearby records cluster to avoid visual collisions and remain individually reachable through cluster expansion/list choices.",
+      "At close zoom, property pins use a familiar map teardrop with a clear status color; the selected pin grows slightly and gains a gold selection edge.",
+      "Lot parcel boundaries stay subordinate to imagery with thin, half-transparent strokes; selection and hover strengthen the outline only modestly.",
+      "When zoomed close, request the verified level-19 street and Harmony-plan tiles to keep the background crisp.",
+      "The selected property is lifted above other pins and clusters, and is shown individually even when neighboring properties are clustered."
     ],
     "sources": [
       {
@@ -141,12 +145,14 @@
     ],
     "status_encoding": {
       "lot_polygon_fill": "LotWorks lot availability/status, using the existing lot legend",
-      "property_symbol": "A house glyph appears only when a saved property record is linked to the parcel; glyph variant represents property type when available.",
+      "property_symbol": "A familiar teardrop pin contains a small property-type glyph; fill communicates the latest listing status. The selected property pin is 50% larger with a gold edge.",
       "property_marker_fill": "Latest listing market status; this is separate from lot availability and review stage.",
       "review_stage": "Separate text badge in property detail/list panel",
-      "marker_size": "Readable screen-space symbol size remains bounded across zoom levels and responsive sizes.",
+      "marker_size": "Pins remain a bounded, readable screen-space size through the expanded 12x maximum zoom and responsive sizes; selection increases the symbol by 50%.",
       "collision_policy": "Cluster markers whose centers fall within the screen-space collision threshold; cluster click zooms in, and remaining overlaps at maximum zoom open an accessible property chooser.",
-      "legend": "Always available while property markers are displayed and explicitly explains lot fills versus property symbols and listing status."
+      "legend": "Always available while property markers are displayed and explicitly explains lot fills versus property symbols and listing status.",
+      "lot_outline": "Default parcel outlines use a 0.45px non-scaling stroke at 50% opacity; hover/selection remain thin and moderately more visible.",
+      "selection_order": "Selected property marker is the topmost map symbol; it is isolated from its cluster so selection never hides it behind a count bubble."
     }
   },
   "invariants": [
@@ -206,7 +212,11 @@
         "Existing lot polygons, selection, filters, road/water backdrop, rotation, and attribution remain usable.",
         "Lot availability is shown on lot polygons; saved homes use separate house symbols whose fill shows current listing status and whose glyph can show property type.",
         "Property symbols remain legible at map zoom extremes and do not overlap; dense points cluster and all cluster members remain individually selectable.",
-        "On touch screens, a tap selects a lot or property, a one-finger drag pans without changing selection, and a two-finger pinch/twist zooms and rotates without an accidental selection."
+        "On touch screens, a tap selects a lot or property, a one-finger drag pans without changing selection, and a two-finger pinch/twist zooms and rotates without an accidental selection.",
+        "The map can zoom to 12x; property symbols retain their familiar teardrop shape, status color, stable screen size, and a 50% selected-size increase.",
+        "Default lot boundaries are 0.45px at 50% opacity, with modest outline emphasis on hover and selection.",
+        "At the 12x maximum, the map requests verified zoom-19 basemap and Harmony plan tiles rather than enlarging lower-resolution tiles.",
+        "Close-zoom tile loading is capped at 96 visible tiles per source so the higher-resolution view remains bounded."
       ],
       "tests": [
         "The Properties route opens in Cards mode and the desktop card grid follows the supplied layout; Table is sortable and Map remains available.",
@@ -217,7 +227,11 @@
         "Lot status fills, property type glyphs, and listing status are distinct in the legend and marker accessibility names.",
         "Marker screen-space size remains bounded from minimum to maximum zoom and after viewport resize/rotation.",
         "A dense fixture clusters overlapping properties, exposes the count, zooms in, and provides individual selection at maximum zoom.",
-        "Tablet two-finger UAT changes zoom and rotation while preserving the current selection; mobile tap and drag UAT distinguish lot/property selection from map movement."
+        "Tablet two-finger UAT changes zoom and rotation while preserving the current selection; mobile tap and drag UAT distinguish lot/property selection from map movement.",
+        "Zoom controls, wheel, touch pinch, and cluster expansion stop at 12x; selected marker is 50% larger than unselected markers.",
+        "The listed status pin uses a Google Maps-like red teardrop; parcel outline default stroke measures 0.45px at 50% opacity.",
+        "The max zoom uses zoom-19 tiles for both map background layers where the tile source returns them.",
+        "At max zoom, both providers are queried at zoom 19 and the visible tile request stays within the 96-per-source cap."
       ],
       "red_team": [
         "Can lot fills and property markers be visually mistaken for one another?",

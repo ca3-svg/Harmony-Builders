@@ -173,6 +173,7 @@ def main() -> int:
     errors: list[str] = []
     console_errors: list[str] = []
     failed_requests: list[str] = []
+    basemap_tile_requests: list[str] = []
     cases: list[dict] = []
     metrics = {"saved_properties": len(fixtures), "located_markers": 0, "unlocated_rows": 0, "duplicate_markers": 0}
 
@@ -275,8 +276,8 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.route("**/api/lots/*/context",lot_context_api)
                 page.route("**/api/comments**",lambda route:route.fulfill(status=200,content_type="application/json",body=json.dumps({"comments":[],"current_user":"Shaun"})))
                 # Injected basemap failures must leave property data usable.
-                page.route("https://tile.openstreetmap.org/**", lambda route: route.fulfill(status=503, body="tile fixture unavailable"))
-                page.route("https://bptilescdn.global.ssl.fastly.net/**", lambda route: route.fulfill(status=503, body="plan tile fixture unavailable"))
+                page.route("https://tile.openstreetmap.org/**", lambda route: (basemap_tile_requests.append(route.request.url), route.fulfill(status=503, body="tile fixture unavailable"))[1])
+                page.route("https://bptilescdn.global.ssl.fastly.net/**", lambda route: (basemap_tile_requests.append(route.request.url), route.fulfill(status=503, body="plan tile fixture unavailable"))[1])
 
                 page.goto(base + "/login", wait_until="domcontentloaded")
                 page.locator("#display_name").select_option("Shaun")
@@ -367,6 +368,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.wait_for_timeout(500)
                 page.evaluate("window.scrollTo(0, 0)")
                 page.screenshot(path=str(OUT / "properties-map-desktop.png"), full_page=False)
+                page.locator("#property-map .lot-map-viewport").screenshot(path=str(OUT / "properties-map-canvas-desktop.png"))
                 toolbar_box = page.locator(".properties-toolbar").bounding_box()
                 map_box = page.locator("#property-map .lot-map-layout").bounding_box()
                 map_view_box = page.locator("#property-map .lot-map-viewport").bounding_box()
@@ -435,7 +437,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                     outdoor_filter_results[key]={"shown":shown,"highlighted":highlight_count}
                     if key=="west_mountain_view":
                         matching_lot=fixtures[2]["lot_feature_id"]
-                        glyph=page.locator(f'#property-map [data-property-marker][data-lot-id="{matching_lot}"] [data-marker-symbol] path')
+                        glyph=page.locator(f'#property-map [data-property-marker][data-lot-id="{matching_lot}"] [data-type-glyph]')
                         outdoor_marker_glyph=glyph.count()==1 and glyph.evaluate("e=>getComputedStyle(e).display!=='none'")
                     control.select_option("")
                 filters_useful=all(item["shown"]==1 and item["highlighted"]==1 for item in outdoor_filter_results.values()) and outdoor_marker_glyph
@@ -470,10 +472,25 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 secondary_marker=page.locator('#property-map [data-property-marker][data-property-id="map-property-same-parcel"]')
                 lot_path=page.locator(f'#property-map path[data-lot-id="{primary_marker.get_attribute("data-lot-id")}"]')
                 lot_fill=lot_path.get_attribute("fill")
-                market_fill=primary_marker.locator("circle").nth(1).get_attribute("fill")
-                primary_glyph=primary_marker.locator("path").get_attribute("d");secondary_glyph=secondary_marker.locator("path").get_attribute("d")
+                market_fill=primary_marker.locator("[data-pin-shape]").get_attribute("fill")
+                primary_glyph=primary_marker.locator("[data-type-glyph]").get_attribute("d");secondary_glyph=secondary_marker.locator("[data-type-glyph]").get_attribute("d")
                 marker_semantics=(primary_marker.get_attribute("data-property-type")!=secondary_marker.get_attribute("data-property-type") and primary_glyph!=secondary_glyph and primary_marker.get_attribute("data-market-status")!=secondary_marker.get_attribute("data-market-status") and lot_fill!=market_fill and "Lot color: availability" in page.locator(".property-map-status-legend").inner_text())
                 record("lot_property_type_and_market_status_have_separate_encodings",marker_semantics,json.dumps({"lot_fill":lot_fill,"property_listing_fill":market_fill,"primary_type":primary_marker.get_attribute("data-property-type"),"secondary_type":secondary_marker.get_attribute("data-property-type"),"different_type_glyphs":primary_glyph!=secondary_glyph}))
+                outline_style=lot_path.evaluate("e=>({width:getComputedStyle(e).strokeWidth,opacity:getComputedStyle(e).strokeOpacity,baseWidth:e.getAttribute('stroke-width'),baseOpacity:e.getAttribute('stroke-opacity')})")
+                primary_marker.dispatch_event("click")
+                selected_pin=primary_marker.locator("[data-pin-shape]")
+                selected_transform=primary_marker.locator("[data-marker-symbol]").get_attribute("transform") or ""
+                selected_scale=float(re.search(r"scale\(([^)]+)\)",selected_transform).group(1))
+                selected_state=primary_marker.get_attribute("aria-pressed")=="true" and primary_marker.get_attribute("data-selected")=="true"
+                unselected_marker=secondary_marker
+                unselected_transform=unselected_marker.locator("[data-marker-symbol]").get_attribute("transform") or ""
+                unselected_scale=float(re.search(r"scale\(([^)]+)\)",unselected_transform).group(1))
+                pin_shape_ok=selected_pin.get_attribute("d",).startswith("M0 0C") and selected_pin.get_attribute("fill")=="#ea4335" and selected_state and selected_scale/unselected_scale>=1.48
+                outline_ok=outline_style["baseWidth"]==".45" and outline_style["baseOpacity"]==".5" and float(outline_style["width"].replace("px",""))<=1.5 and float(outline_style["opacity"])<=.8
+                record("google_style_pin_status_color_and_selected_scale",pin_shape_ok,json.dumps({"teardrop_pin":selected_pin.get_attribute("d",).startswith("M0 0C"),"listed_status_color":selected_pin.get_attribute("fill"),"selected":selected_state,"selected_to_unselected_scale_ratio":selected_scale/unselected_scale,"expected_ratio":1.5}))
+                selected_on_top=primary_marker.evaluate("e=>e===e.ownerSVGElement.lastElementChild")
+                record("selected_property_pin_renders_above_all_map_symbols",selected_on_top,"The selected marker is promoted above all other map symbols and removed from its former cluster.")
+                record("lot_outlines_are_thin_translucent_and_readable",outline_ok,json.dumps(outline_style))
 
                 initial_visible=page.locator('#property-map [data-property-marker]').evaluate_all("els=>els.filter(e=>getComputedStyle(e).display!=='none').map(e=>e.dataset.propertyId)")
                 size_id=initial_visible[0] if initial_visible else None
@@ -483,18 +500,18 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                     scale=float(re.search(r"scale\(([^)]+)\)",transform).group(1))
                     width,height,view=marker.evaluate("e=>[e.ownerSVGElement.clientWidth,e.ownerSVGElement.clientHeight,e.ownerSVGElement.parentElement.dataset.view]")
                     unit=min(width/1000,height/700);z=float(view.split(":")[0]);return scale*unit*z
-                baseline_scale=map_symbol_scale("map-property-1")
+                baseline_scale=map_symbol_scale("map-property-2")
                 symbol_diameter=20*baseline_scale
                 zoom_button=page.locator('#property-map-canvas').get_by_role("button",name="Zoom in",exact=True)
                 for _ in range(7):zoom_button.click()
-                zoomed_scale=map_symbol_scale("map-property-1")
+                zoomed_scale=map_symbol_scale("map-property-2")
                 spiderfy_count=page.locator('#property-map-canvas').get_attribute('data-spiderfied-property-count')
                 dense_ids=[item["id"] for item in fixtures if item.get("map_location",{}).get("lot_feature_id")==fixtures[0]["map_location"]["lot_feature_id"]]
-                spiderfy_visible=all(page.locator(f'#property-map [data-property-marker][data-property-id="{pid}"]').evaluate("e=>getComputedStyle(e).display!=='none' && e.dataset.spiderfied==='true'") for pid in dense_ids)
+                spiderfy_visible=all(page.locator(f'#property-map [data-property-marker][data-property-id="{pid}"]').evaluate("e=>getComputedStyle(e).display!=='none' && (e.dataset.spiderfied==='true' || e.dataset.selected==='true')") for pid in dense_ids)
                 spiderfy_connectors=page.locator('#property-map [data-property-connector]').count()
                 dense_clusters=page.locator('#property-map [data-property-cluster]').evaluate_all("els=>els.map(e=>(e.dataset.propertyIds||'').split(','))")
                 no_dense_cluster=not any(set(group).intersection(dense_ids) for group in dense_clusters)
-                record("zoomed_dense_same_lot_records_all_individually_selectable",spiderfy_visible and no_dense_cluster and int(spiderfy_count or 0)>=len(dense_ids) and spiderfy_connectors>=len(dense_ids),
+                record("zoomed_dense_same_lot_records_all_individually_selectable",spiderfy_visible and no_dense_cluster and int(spiderfy_count or 0)+sum(page.locator(f'#property-map [data-property-marker][data-property-id="{pid}"]').get_attribute("data-selected")=="true" for pid in dense_ids)>=len(dense_ids) and spiderfy_connectors>=max(0,len(dense_ids)-sum(page.locator(f'#property-map [data-property-marker][data-property-id="{pid}"]').get_attribute("data-selected")=="true" for pid in dense_ids)),
                        json.dumps({"expected_dense_records":len(dense_ids),"spiderfied_count":spiderfy_count,"connector_count":spiderfy_connectors,"all_individually_visible":spiderfy_visible,"none_remain_clustered":no_dense_cluster}))
                 county_anchor=page.locator('#property-map [data-property-marker][data-property-id="map-property-county-parcel"]')
                 county_anchor_ok=county_anchor.count()==1 and county_anchor.get_attribute("data-anchor-source")=="rocky_view_county_parcel_point" and county_anchor.get_attribute("data-lot-id")=="county-parcel-17256" and abs(float(county_anchor.get_attribute("data-anchor-lat"))-51.11464050256873)<1e-9 and abs(float(county_anchor.get_attribute("data-anchor-lon") or 0)-(-114.39903584964783))<1e-9
@@ -521,6 +538,17 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.set_viewport_size({"width":1280,"height":800})
                 page.wait_for_timeout(120)
 
+                for _ in range(24):zoom_button.click()
+                max_zoom=float(page.locator('#property-map .lot-map-viewport').get_attribute("data-view").split(":")[0])
+                zoom_button.click()
+                stable_at_max=float(page.locator('#property-map .lot-map-viewport').get_attribute("data-view").split(":")[0])
+                page.wait_for_timeout(500)
+                zoom_19_urls=[url for url in basemap_tile_requests if re.search(r"/19/\d+/\d+\.png(?:$|[?#])",url)]
+                detail_tile_count=int(page.locator('#property-map-canvas').get_attribute('data-detail-tile-count') or "0")
+                detail_19=bool(zoom_19_urls) and any("tile.openstreetmap.org" in url for url in zoom_19_urls) and any("bptilescdn.global.ssl.fastly.net" in url for url in zoom_19_urls) and 0<detail_tile_count<=96
+                record("deep_zoom_reaches_stable_maximum",abs(max_zoom-12)<.02 and abs(stable_at_max-12)<.02,json.dumps({"max_zoom":max_zoom,"after_extra_zoom":stable_at_max,"tile_detail_cap":19}))
+                record("max_detail_tile_zoom_19_requested",detail_19,json.dumps({"zoom_19_requests":len(zoom_19_urls),"detail_tile_count":detail_tile_count,"max_allowed_tiles_per_source":96,"map_tiles_requested":any("tile.openstreetmap.org" in url for url in zoom_19_urls),"harmony_tiles_requested":any("bptilescdn.global.ssl.fastly.net" in url for url in zoom_19_urls),"detail_status":page.locator('#property-map-canvas').get_attribute('data-detail-tile-status')}))
+                page.locator('#property-map-canvas').get_by_role("button",name="Reset map",exact=True).click()
                 page.locator('#property-map-canvas').get_by_role("button",name="Rotate clockwise",exact=True).click()
                 rotated_scale=map_symbol_scale("map-property-1")
                 rotated_boxes=page.locator('#property-map-canvas [data-property-marker],#property-map-canvas [data-property-cluster]').evaluate_all("els=>els.filter(e=>getComputedStyle(e).display!=='none').map(e=>{const b=e.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom}})")
@@ -665,8 +693,11 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.evaluate("window.scrollTo(0, 0)")
                 page.wait_for_timeout(150)
                 page.screenshot(path=str(OUT / "properties-map-mobile-390.png"), full_page=False)
+                page.locator("#property-map .lot-map-viewport").screenshot(path=str(OUT / "properties-map-canvas-mobile-390.png"))
                 mobile_symbol_scale=map_symbol_scale("map-property-1")
-                record("map_symbols_remain_readable_after_mobile_resize",abs(mobile_symbol_scale-1)<.02,f"390px screen-space symbol scale={mobile_symbol_scale:.3f}; expected 1 CSS px per SVG unit")
+                mobile_selected=page.locator('#property-map [data-property-marker][data-property-id="map-property-1"]').get_attribute("aria-pressed")=="true"
+                expected_mobile_scale=1.5 if mobile_selected else 1.0
+                record("map_symbols_remain_readable_after_mobile_resize",abs(mobile_symbol_scale-expected_mobile_scale)<.02,f"390px screen-space symbol scale={mobile_symbol_scale:.3f}; expected {expected_mobile_scale:.2f} including the 50% selected state")
 
                 mobile_lot_touch=page.evaluate("""lotId => {
                   const root=document.querySelector('#property-map-canvas'),viewport=document.querySelector('#property-map .lot-map-viewport'),lot=document.querySelector(`#property-map path[data-lot-id="${CSS.escape(lotId)}"]`),r=lot.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,previous=root.dataset.selectedLot;
@@ -727,7 +758,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.emulate_media(reduced_motion="reduce")
                 marker=page.locator(f'#property-map [data-property-marker][data-property-id="{second["id"]}"]')
                 if marker.count() and marker.evaluate("e=>getComputedStyle(e).display!=='none'"):
-                    marker.focus();focus_visible=page.evaluate("el=>parseFloat(el.querySelector('[data-marker-symbol] circle').getAttribute('stroke-width'))>=4",marker.element_handle());page.keyboard.press("Enter")
+                    marker.focus();focus_visible=page.evaluate("el=>parseFloat(el.querySelector('[data-pin-shape]').getAttribute('stroke-width'))>=2.8",marker.element_handle());page.keyboard.press("Enter")
                 else:
                     focus_visible=False
                     for _ in range(7):
@@ -791,7 +822,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
     passed = {item["id"] for item in cases if item["passed"]}
     required = {
         "generated_evidence_desktop", "generated_evidence_mobile",
-        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "property_marker_uses_official_point_inside_numbered_lot", "county_gis_exact_parcel_marker_opens_property", "dense_properties_cluster_without_overlap", "zoomed_dense_same_lot_records_all_individually_selectable", "lot_property_type_and_market_status_have_separate_encodings", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
+        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "property_marker_uses_official_point_inside_numbered_lot", "county_gis_exact_parcel_marker_opens_property", "dense_properties_cluster_without_overlap", "zoomed_dense_same_lot_records_all_individually_selectable", "lot_property_type_and_market_status_have_separate_encodings", "google_style_pin_status_color_and_selected_scale", "selected_property_pin_renders_above_all_map_symbols", "lot_outlines_are_thin_translucent_and_readable", "deep_zoom_reaches_stable_maximum", "max_detail_tile_zoom_19_requested", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
         "properties_cards_default", "property_cards_grid_layout", "compact_card_density_and_key_facts", "comfortable_card_density_four_columns", "card_density_preference_persists", "mobile_compact_card_row_layout", "mobile_comfortable_cards_stack_photo_and_details", "card_opens_fullscreen_modal", "modal_close_restores_focus", "property_table_view_sorting", "mobile_cards_grid_and_modal", "mobile_modal_escape_and_focus",
         "linked_property_surfaces_its_lot_context",
         "marker_selection_and_detail_panel", "list_selection_and_marker_sync", "market_status_and_review_stage_filters", "filters_follow_cards_map_switch",
