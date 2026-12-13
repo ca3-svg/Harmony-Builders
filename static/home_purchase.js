@@ -506,12 +506,13 @@
     } catch(error){root.replaceChildren(node("p",error.message,"error-message"));}
   }
 
+  let listingAlertsRenderVersion=0;
   async function renderListingAlerts(){
-    const root=$("listing-alert-content");if(!root)return;
+    const root=$("listing-alert-content");if(!root)return;const renderVersion=++listingAlertsRenderVersion;
     try{
-      const [ruleData,eventData,discovery,candidateData]=await Promise.all([api("/api/listing-watch-rules"),api("/api/listing-notifications"),api("/api/listing-discovery/status"),api("/api/listing-candidates")]);root.replaceChildren();
-      const candidateCount=candidateData.candidates.length,statusButton=$("property-import-status"),statusDetail=$("property-import-status-detail"),countBadge=$("property-import-count");
-      if(statusButton){statusButton.dataset.state=candidateCount?"available":"empty";statusButton.setAttribute("aria-label",candidateCount?`${candidateCount} new property result${candidateCount===1?"":"s"} available. Open import inbox.`:"No new property results. Open property import inbox.");if(statusDetail)statusDetail.textContent=candidateCount?`${candidateCount} result${candidateCount===1?"":"s"} ready to review`:discovery.configured?"No new results · check the latest search":"No new results · add a listing link to import";if(countBadge){countBadge.hidden=!candidateCount;countBadge.textContent=String(candidateCount)}}
+      const [ruleData,eventData,discovery,candidateData]=await Promise.all([api("/api/listing-watch-rules"),api("/api/listing-notifications"),api("/api/listing-discovery/status"),api("/api/listing-candidates")]);if(renderVersion!==listingAlertsRenderVersion)return;root.replaceChildren();
+      const candidateCount=candidateData.candidates.length,statusButton=$("property-import-status"),countBadge=$("property-import-count");
+      if(statusButton){statusButton.dataset.state=candidateCount?"available":"empty";const label=candidateCount?`New Properties, ${candidateCount} new result${candidateCount===1?"":"s"}. Open import inbox.`:"New Properties. No new results. Open inbox to search or manage imports.";statusButton.setAttribute("aria-label",label);statusButton.title=label;if(countBadge){countBadge.hidden=!candidateCount;countBadge.textContent=String(candidateCount)}}
       const discoveryPanel=node("section",undefined,"property-import-discovery");
       discoveryPanel.append(node("h3","Harmony listing discovery"));
       const mode=node("p",discovery.reason||"Exa searches the public web for Harmony listings and retrieves page details when a link is added.","muted");discoveryPanel.append(mode);

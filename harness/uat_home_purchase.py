@@ -202,15 +202,18 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 results.append("model to build project to saved model configuration")
 
                 page.goto(base + "/homes-for-sale", wait_until="networkidle")
-                page.locator("#property-import-status").wait_for()
+                import_status=page.locator("#property-import-status")
+                import_status.wait_for()
+                import_status.locator("strong").get_by_text("New Properties",exact=True).wait_for()
+                import_status.locator(":scope[data-state='empty']").wait_for(timeout=10000)
+                empty_geometry=page.evaluate("""()=>{const status=document.querySelector('#property-import-status'),add=document.querySelector('#add-home-property'),badge=document.querySelector('#property-import-count'),a=status.getBoundingClientRect(),b=add.getBoundingClientRect();return {state:status.dataset.state,bg:getComputedStyle(status).backgroundColor,badgeHidden:badge.hidden,count:badge.textContent.trim(),sameRow:Math.abs(a.top-b.top)<5,adjacent:a.right<=b.left+1,buttonLabel:status.innerText.trim(),disabled:status.disabled}}""")
+                assert empty_geometry["state"]=="empty" and empty_geometry["badgeHidden"] and empty_geometry["sameRow"] and empty_geometry["adjacent"] and "New Properties" in empty_geometry["buttonLabel"] and not empty_geometry["disabled"],f"Empty-state button mismatch: {empty_geometry}"
                 page.locator("#property-import-status").click()
                 page.locator("#property-import-dialog[open]").wait_for()
-                import_status=page.locator("#property-import-status")
                 import_modal=page.locator("#property-import-dialog")
-                status_geometry=import_status.evaluate("e=>{const b=e.getBoundingClientRect(),l=document.querySelector('#property-list-mode-panel').getBoundingClientRect();return {top:b.top,listTop:l.top,state:e.dataset.state,count:document.querySelector('#property-import-count').textContent.trim(),badgeHidden:document.querySelector('#property-import-count').hidden}}")
                 modal_geometry=import_modal.evaluate("e=>{const b=e.getBoundingClientRect();return {width:b.width,height:b.height,open:e.open}}")
-                assert status_geometry["top"] < status_geometry["listTop"] and modal_geometry["open"] and modal_geometry["width"]<=800, f"Import inbox layout mismatch: {status_geometry}, {modal_geometry}"
-                results.append("property results status appears above the listings and opens a compact import modal")
+                assert modal_geometry["open"] and modal_geometry["width"]<=800, f"Import inbox modal mismatch: {modal_geometry}"
+                results.append("New Properties button is gray without results, sits beside Add property, and opens the import inbox")
                 page.locator("#listing-alerts summary").click()
                 page.get_by_label("Alert name").fill("Calgary test homes")
                 page.get_by_label("City (optional)").fill("Calgary")
@@ -218,6 +221,16 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.get_by_text("Alert saved. It checks listings you add here; no outside service is monitored.").wait_for()
                 page.get_by_role("button", name="Find new listings").click()
                 page.get_by_text("New property results (2)").wait_for()
+                page.locator("#property-import-status[data-state='available']").wait_for(timeout=10000)
+                page.wait_for_timeout(250)
+                available_geometry=page.evaluate("""()=>{const status=document.querySelector('#property-import-status'),badge=document.querySelector('#property-import-count'),add=document.querySelector('#add-home-property'),a=status.getBoundingClientRect(),b=add.getBoundingClientRect();return {state:status.dataset.state,bg:getComputedStyle(status).backgroundColor,count:badge.textContent.trim(),badgeHidden:badge.hidden,sameRow:Math.abs(a.top-b.top)<5,adjacent:a.right<=b.left+1}}""")
+                assert available_geometry["state"]=="available" and available_geometry["count"]=="2" and not available_geometry["badgeHidden"] and available_geometry["sameRow"] and available_geometry["adjacent"] and "200, 62, 56" in available_geometry["bg"],f"New results button mismatch: {available_geometry}"
+                results.append("New Properties button turns red and shows the live candidate count")
+                page.set_viewport_size({"width":390,"height":844})
+                mobile_actions=page.evaluate("""()=>{const status=document.querySelector('#property-import-status').getBoundingClientRect(),add=document.querySelector('#add-home-property').getBoundingClientRect();return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,status:{left:status.left,right:status.right,top:status.top},add:{left:add.left,right:add.right,top:add.top}}}""")
+                assert mobile_actions["scroll"]<=mobile_actions["viewport"] and abs(mobile_actions["status"]["top"]-mobile_actions["add"]["top"])<5 and mobile_actions["status"]["right"]<=mobile_actions["add"]["left"]+1 and mobile_actions["add"]["right"]<=mobile_actions["viewport"],f"Mobile property action layout mismatch: {mobile_actions}"
+                results.append("New Properties and Add property remain adjacent without mobile overflow")
+                page.set_viewport_size({"width":1280,"height":800})
                 assert import_status.get_attribute("data-state")=="available" and page.locator("#property-import-count").inner_text()=="2", "Result badge did not update after discovery search"
                 failed_candidate=page.locator(".build-project-card").filter(has_text="failed.example")
                 failed_candidate.get_by_role("button",name="Retrieve details and review").click()
