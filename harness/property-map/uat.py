@@ -501,6 +501,26 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 county_anchor.click();county_detail=page.locator("#property-map-inspector").inner_text()
                 county_opened=county_anchor_ok and "225 Alpine Rush View" in county_detail and "Rocky View County parcel 17256" in county_detail and "Lot:UNIT 15 Plan:2011220" in county_detail
                 record("county_gis_exact_parcel_marker_opens_property",county_opened,json.dumps({"anchor_verified":county_anchor_ok,"property_detail_opened":"225 Alpine Rush View" in county_detail,"county_source_shown":"Rocky View County parcel 17256" in county_detail,"legal_lot_reference_shown":"Lot:UNIT 15 Plan:2011220" in county_detail}))
+
+                page.set_viewport_size({"width":768,"height":1024})
+                page.wait_for_timeout(120)
+                tablet_gesture=page.evaluate("""() => {
+                  const viewport=document.querySelector('#property-map .lot-map-viewport'),root=document.querySelector('#property-map-canvas');
+                  const before=viewport.dataset.view.split(':').map(Number),selectedBefore=root.dataset.selectedLot,r=viewport.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+                  const send=(type,id,x,y)=>viewport.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:'touch',isPrimary:id===81,bubbles:true,cancelable:true,clientX:x,clientY:y,button:0}));
+                  send('pointerdown',81,cx-32,cy);send('pointerdown',82,cx+32,cy);
+                  send('pointermove',81,cx-54,cy-36);send('pointermove',82,cx+54,cy+36);
+                  send('pointerup',81,cx-54,cy-36);send('pointerup',82,cx+54,cy+36);
+                  const during=viewport.dataset.view.split(':').map(Number),marker=document.querySelector('#property-map [data-property-marker][data-property-id="map-property-1"]');
+                  marker?.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+                  return {before,after:during,selectedBefore,selectedAfter:root.dataset.selectedLot,gestureClass:viewport.classList.contains('is-touch-gesturing'),zoomChanged:during[0]>before[0]+.25,rotationChanged:Math.abs(during[3]-before[3])>8};
+                }""")
+                tablet_gesture_ok=tablet_gesture["zoomChanged"] and tablet_gesture["rotationChanged"] and tablet_gesture["selectedAfter"]==tablet_gesture["selectedBefore"] and not tablet_gesture["gestureClass"]
+                record("tablet_two_finger_pinch_rotate_preserves_selection",tablet_gesture_ok,json.dumps(tablet_gesture))
+                page.locator('#property-map-canvas').get_by_role("button",name="Reset map",exact=True).click()
+                page.set_viewport_size({"width":1280,"height":800})
+                page.wait_for_timeout(120)
+
                 page.locator('#property-map-canvas').get_by_role("button",name="Rotate clockwise",exact=True).click()
                 rotated_scale=map_symbol_scale("map-property-1")
                 rotated_boxes=page.locator('#property-map-canvas [data-property-marker],#property-map-canvas [data-property-cluster]').evaluate_all("els=>els.filter(e=>getComputedStyle(e).display!=='none').map(e=>{const b=e.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom}})")
@@ -647,6 +667,36 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.screenshot(path=str(OUT / "properties-map-mobile-390.png"), full_page=False)
                 mobile_symbol_scale=map_symbol_scale("map-property-1")
                 record("map_symbols_remain_readable_after_mobile_resize",abs(mobile_symbol_scale-1)<.02,f"390px screen-space symbol scale={mobile_symbol_scale:.3f}; expected 1 CSS px per SVG unit")
+
+                mobile_lot_touch=page.evaluate("""lotId => {
+                  const root=document.querySelector('#property-map-canvas'),viewport=document.querySelector('#property-map .lot-map-viewport'),lot=document.querySelector(`#property-map path[data-lot-id="${CSS.escape(lotId)}"]`),r=lot.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,previous=root.dataset.selectedLot;
+                  const send=(target,type,id,px,py)=>target.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:'touch',isPrimary:true,bubbles:true,cancelable:true,clientX:px,clientY:py,button:0}));
+                  send(lot,'pointerdown',91,x,y);send(lot,'pointerup',91,x,y);lot.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+                  const selected=root.dataset.selectedLot,detail=document.querySelector('#property-map-inspector').innerText;
+                  return {selected,lotId,selectedLot:selected===String(lotId),detailContainsLot:detail.includes(lot.getAttribute('data-lot-id')),previous};
+                }""",fixtures[0]["lot_feature_id"])
+                record("mobile_touch_tap_selects_lot",mobile_lot_touch["selectedLot"],json.dumps(mobile_lot_touch))
+
+                touch_drag=page.evaluate("""lotId => {
+                  const root=document.querySelector('#property-map-canvas'),viewport=document.querySelector('#property-map .lot-map-viewport'),lot=document.querySelector(`#property-map path[data-lot-id="${CSS.escape(lotId)}"]`),r=lot.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,selectedBefore=root.dataset.selectedLot,viewBefore=viewport.dataset.view;
+                  const send=(type,id,px,py)=>lot.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:'touch',isPrimary:true,bubbles:true,cancelable:true,clientX:px,clientY:py,button:0}));
+                  send('pointerdown',92,x,y);send('pointermove',92,x+22,y+15);send('pointerup',92,x+22,y+15);lot.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+                  return {selectedBefore,selectedAfter:root.dataset.selectedLot,viewBefore,viewAfter:viewport.dataset.view,dragged:viewport.dataset.view!==viewBefore};
+                }""",fixtures[1]["lot_feature_id"])
+                record("mobile_touch_drag_does_not_select_lot",touch_drag["dragged"] and touch_drag["selectedBefore"]==touch_drag["selectedAfter"],json.dumps(touch_drag))
+
+                page.evaluate("""() => {const marker=document.querySelector('#property-map [data-property-marker][data-property-id="map-property-county-parcel"]');if(marker)marker.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}))}""")
+                mobile_property_touch=page.evaluate("""() => {
+                  const root=document.querySelector('#property-map-canvas'),marker=document.querySelector('#property-map [data-property-marker][data-property-id="map-property-county-parcel"]'),r=marker.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+                  const send=(type,id)=>marker.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:'touch',isPrimary:true,bubbles:true,cancelable:true,clientX:x,clientY:y,button:0}));send('pointerdown',93);send('pointerup',93);marker.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+                  return {propertyPressed:marker.getAttribute('aria-pressed')==='true',selectedLot:root.dataset.selectedLot,detail:document.querySelector('#property-map-inspector').innerText.slice(0,180)};
+                }""")
+                record("mobile_touch_tap_selects_property",mobile_property_touch["propertyPressed"] and "225 Alpine Rush View" in mobile_property_touch["detail"],json.dumps(mobile_property_touch))
+
+                hit_target_sizes=page.locator('#property-map [data-property-marker][data-property-id]:visible [data-marker-hit-target]').evaluate_all("els=>els.map(e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height}})")
+                hit_targets_ok=bool(hit_target_sizes) and all(abs(size["width"]-44)<1.5 and abs(size["height"]-44)<1.5 for size in hit_target_sizes)
+                record("map_property_touch_targets_at_least_44px",hit_targets_ok,json.dumps({"count":len(hit_target_sizes),"sizes":hit_target_sizes[:5],"minimum":44}))
+
                 mobile_context=page.locator("#property-map-canvas .lot-context-filters");mobile_context.locator("summary").evaluate("e=>e.parentElement.open=true");mobile_context.scroll_into_view_if_needed()
                 context_geometry=mobile_context.evaluate("e=>{const r=e.getBoundingClientRect(),labels=[...e.querySelectorAll('.lot-context-filter-grid label')].map(x=>{const b=x.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom,width:b.width}}),controls=[...e.querySelectorAll('[data-context-filter]')].map(x=>x.getAttribute('aria-label'));return {left:r.left,right:r.right,width:r.width,labels,controls,columns:getComputedStyle(e.querySelector('.lot-context-filter-grid')).gridTemplateColumns}}")
                 page.screenshot(path=str(OUT / "properties-map-outdoor-filter-mobile-390.png"),full_page=False)
@@ -677,7 +727,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.emulate_media(reduced_motion="reduce")
                 marker=page.locator(f'#property-map [data-property-marker][data-property-id="{second["id"]}"]')
                 if marker.count() and marker.evaluate("e=>getComputedStyle(e).display!=='none'"):
-                    marker.focus();focus_visible=page.evaluate("el=>parseFloat(el.querySelector('circle:first-child').getAttribute('stroke-width'))>=4",marker.element_handle());page.keyboard.press("Enter")
+                    marker.focus();focus_visible=page.evaluate("el=>parseFloat(el.querySelector('[data-marker-symbol] circle').getAttribute('stroke-width'))>=4",marker.element_handle());page.keyboard.press("Enter")
                 else:
                     focus_visible=False
                     for _ in range(7):
@@ -687,7 +737,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                             if second["id"] in (candidate.get_attribute("data-property-ids") or "").split(","):
                                 target=candidate;break
                         if target is None:break
-                        target.focus();focus_visible=page.evaluate("el=>parseFloat(el.querySelector('circle').getAttribute('stroke-width'))>=4",target.element_handle())
+                        target.focus();focus_visible=page.evaluate("el=>parseFloat(el.querySelector('circle:not([data-cluster-hit-target])').getAttribute('stroke-width'))>=4",target.element_handle())
                         page.keyboard.press("Enter")
                         member=page.locator(f'#property-map-inspector [data-cluster-members] [data-property-id="{second["id"]}"]')
                         if member.count():member.focus();page.keyboard.press("Enter");break
@@ -746,6 +796,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
         "linked_property_surfaces_its_lot_context",
         "marker_selection_and_detail_panel", "list_selection_and_marker_sync", "market_status_and_review_stage_filters", "filters_follow_cards_map_switch",
         "list_view_preserves_all_properties", "mobile_bottom_sheet_and_list_return", "mobile_layout_has_no_horizontal_overflow", "200_percent_zoom_no_horizontal_overflow",
+        "tablet_two_finger_pinch_rotate_preserves_selection", "mobile_touch_tap_selects_lot", "mobile_touch_drag_does_not_select_lot", "mobile_touch_tap_selects_property", "map_property_touch_targets_at_least_44px",
         "mobile_outdoor_context_controls_fit_and_are_keyboard_accessible", "desktop_outdoor_context_controls_have_readable_width",
         "keyboard_selection_and_visible_focus", "reduced_motion_and_failed_tiles_recover", "existing_property_detail_route_remains_openable",
     }

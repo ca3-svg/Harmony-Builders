@@ -41,7 +41,8 @@
       "checks": [
         "Map and list represent the same filtered property set and stay synchronized on selection.",
         "Filters, counts, empty states, selection, and back/forward/direct URL behavior are predictable.",
-        "Markers do not trigger unnecessary zoom/rotation jumps or hide under the detail panel."
+        "Markers do not trigger unnecessary zoom/rotation jumps or hide under the detail panel.",
+        "Touch pan/zoom/rotation preserve the selected lot/property and do not convert gesture endings into accidental selection."
       ]
     },
     {
@@ -50,7 +51,8 @@
       "checks": [
         "Property markers are visually distinct from LotWorks availability polygons.",
         "The status legend is visible; status does not rely on color alone.",
-        "Overlapping markers are selectable or deliberately grouped without losing identities."
+        "Overlapping markers are selectable or deliberately grouped without losing identities.",
+        "Markers and clusters provide at least 44px touch hit targets; dense close markers remain distinct and tethered to their lot anchors."
       ]
     },
     {
@@ -59,7 +61,8 @@
       "checks": [
         "Desktop map and side panel preserve a useful map canvas.",
         "Mobile map is usable at 390px with an expandable detail sheet and one-tap list access.",
-        "The map/list state retains filter and selection context across switches."
+        "The map/list state retains filter and selection context across switches.",
+        "Tablet and phone pointer tests verify one-finger pan, tap selection, two-finger pinch/twist, and stable focal-point movement."
       ]
     },
     {
@@ -68,6 +71,7 @@
       "checks": [
         "Keyboard users can reach markers, controls, list items, details, and core actions.",
         "Focus is visible, names are meaningful, targets are usable, and no keyboard trap occurs.",
+        "The map explains touch gestures to assistive technology; touch remains an additional input path, not the only selection path.",
         "The complete list remains a non-map alternative; WCAG 2.2 AA contrast and 200% zoom are checked.",
         "Reduced motion is honored."
       ]

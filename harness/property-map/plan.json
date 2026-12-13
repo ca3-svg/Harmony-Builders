@@ -205,7 +205,8 @@
         "Filters cover listing status and review stage, expose counts, and provide reset and empty states.",
         "Existing lot polygons, selection, filters, road/water backdrop, rotation, and attribution remain usable.",
         "Lot availability is shown on lot polygons; saved homes use separate house symbols whose fill shows current listing status and whose glyph can show property type.",
-        "Property symbols remain legible at map zoom extremes and do not overlap; dense points cluster and all cluster members remain individually selectable."
+        "Property symbols remain legible at map zoom extremes and do not overlap; dense points cluster and all cluster members remain individually selectable.",
+        "On touch screens, a tap selects a lot or property, a one-finger drag pans without changing selection, and a two-finger pinch/twist zooms and rotates without an accidental selection."
       ],
       "tests": [
         "The Properties route opens in Cards mode and the desktop card grid follows the supplied layout; Table is sortable and Map remains available.",
@@ -215,7 +216,8 @@
         "Status filters produce deterministic results and do not change saved records.",
         "Lot status fills, property type glyphs, and listing status are distinct in the legend and marker accessibility names.",
         "Marker screen-space size remains bounded from minimum to maximum zoom and after viewport resize/rotation.",
-        "A dense fixture clusters overlapping properties, exposes the count, zooms in, and provides individual selection at maximum zoom."
+        "A dense fixture clusters overlapping properties, exposes the count, zooms in, and provides individual selection at maximum zoom.",
+        "Tablet two-finger UAT changes zoom and rotation while preserving the current selection; mobile tap and drag UAT distinguish lot/property selection from map movement."
       ],
       "red_team": [
         "Can lot fills and property markers be visually mistaken for one another?",
@@ -233,6 +235,7 @@
       ],
       "acceptance": [
         "At 390px the map is a usable full-screen mode and selected-property details use an expandable bottom sheet.",
+        "Property and cluster touch targets are at least 44px; close-zoom property targets are spaced to remain individually tappable.",
         "A persistent control returns users to List mode; filter and selected-property context survive switching.",
         "Map actions have keyboard equivalents, visible focus, accessible names, and no keyboard traps.",
         "Status meaning is available without color; the list is a complete non-map alternative.",
@@ -241,6 +244,7 @@
       ],
       "tests": [
         "Desktop, tablet, and mobile viewport checks pass with no clipped controls or horizontal overflow.",
+        "Pointer-event UAT confirms pinch/rotation, tap-to-select, drag-to-pan, and no accidental selection after a gesture; visible map controls meet 44px touch sizing.",
         "Keyboard-only UAT can switch modes, reach markers/list items, inspect a property, filter, and open its full record.",
         "Reduced-motion and failed tile requests do not block property selection or list access.",
         "Automated accessibility checks and manual WCAG 2.2 AA contrast/focus checks pass."
@@ -248,6 +252,7 @@
       "red_team": [
         "Can the bottom sheet obscure map controls, attribution, or the selected marker?",
         "Can color-only status, hover-only behavior, tiny targets, or touch-only gestures block access?",
+        "Can a gesture ending over a lot or marker cause a false selection, or can a rapid tap after a drag be swallowed?",
         "Does the page remain useful when basemap requests fail or are slow?"
       ]
     },

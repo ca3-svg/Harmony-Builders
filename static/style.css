@@ -690,7 +690,7 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 .lot-context-filters select{min-height:36px!important;font-size:.82rem}
 .lot-map-tools input,.lot-map-tools select{min-height:42px;border:1px solid #aeb8ad;border-radius:10px;background:#fff;padding:8px 11px;color:#183b30}
 .lot-map-tools input{flex:1 1 230px}
-.lot-map-tools button{min-height:42px;padding:8px 12px;border:1px solid #587364;border-radius:10px;background:#f6f5ed;color:#14392d;font-weight:700}
+.lot-map-tools button{min-height:44px;padding:8px 12px;border:1px solid #587364;border-radius:10px;background:#f6f5ed;color:#14392d;font-weight:700;touch-action:manipulation}
 .lot-map-count{font-size:.9rem;color:#53635a}
 .lot-map-layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(220px,.7fr);gap:12px}
 .lot-map-viewport{position:relative;min-height:480px;overflow:hidden;border:1px solid #c9d1c7;border-radius:14px;background:#edf0e5;touch-action:none;cursor:grab}
@@ -991,7 +991,7 @@ header.properties-page-heading::after{display:none}
 .properties-result-count{padding:0}
 .property-map-status-legend{gap:6px 12px;padding:6px 10px}
 .property-map-canvas .lot-map-tools{gap:6px;padding:6px}
-.property-map-canvas .lot-map-tools input,.property-map-canvas .lot-map-tools select,.property-map-canvas .lot-map-tools button{min-height:40px}
+.property-map-canvas .lot-map-tools input,.property-map-canvas .lot-map-tools select,.property-map-canvas .lot-map-tools button{min-height:44px}
 .property-map-canvas .lot-map-tools button{padding-block:6px}
 .properties-toolbar .workspace-search input{flex:1 1 0;width:1%}
 .properties-toolbar .workspace-search button{flex:0 0 auto;min-width:96px;white-space:nowrap}
