@@ -346,6 +346,7 @@ def create_app(config=None):
             region TEXT NOT NULL DEFAULT '', postal_code TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT 'Canada',
             parcel_identifier TEXT NOT NULL DEFAULT '', address_status TEXT NOT NULL DEFAULT 'unknown' CHECK(address_status IN ('unknown','reported','confirmed')),
             notes TEXT NOT NULL DEFAULT '', is_favorite INTEGER NOT NULL DEFAULT 0 CHECK(is_favorite IN (0,1)),
+            default_photo_url TEXT NOT NULL DEFAULT '',
             created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
             updated_by_name TEXT NOT NULL, updated_at TEXT NOT NULL
         );
@@ -539,6 +540,8 @@ def create_app(config=None):
         if "preferred_method" not in contact_columns:
             c.execute("ALTER TABLE contacts ADD COLUMN preferred_method TEXT NOT NULL DEFAULT 'none' CHECK(preferred_method IN ('none','phone','email','url'))")
         property_columns={row["name"] for row in c.execute("PRAGMA table_info(home_properties)")}
+        if "default_photo_url" not in property_columns:
+            c.execute("ALTER TABLE home_properties ADD COLUMN default_photo_url TEXT NOT NULL DEFAULT ''")
         if "is_favorite" not in property_columns:
             c.execute("ALTER TABLE home_properties ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0 CHECK(is_favorite IN (0,1))")
         if "is_showhome" not in property_columns:
@@ -1025,8 +1028,10 @@ def create_app(config=None):
         for photo in candidates:
             if photo["url"] in seen:continue
             seen.add(photo["url"]);unique.append(photo)
+        preferred=str(c.execute("SELECT default_photo_url FROM home_properties WHERE id=?",(property_id,)).fetchone()[0] or "")
         exterior=re.compile(r"\b(exterior|outside|front elevation|facade|façade|front view)\b",re.I)
-        unique.sort(key=lambda photo:0 if exterior.search(photo.get("alt") or "") else 1)
+        unique.sort(key=lambda photo:(0 if preferred and photo["url"]==preferred else 1,0 if exterior.search(photo.get("alt") or "") else 1))
+        for photo in unique:photo["is_default"]=bool(preferred and photo["url"]==preferred)
         return unique
 
     def purchase_property_payload(c,property_id):
@@ -1770,6 +1775,24 @@ def create_app(config=None):
     def get_home_property(property_id):
         with db() as c:result=purchase_property_payload(c,property_id)
         return jsonify(property=result) if result else (jsonify(error="Property not found"),404)
+    @app.put("/api/home-properties/<property_id>/default-photo")
+    def set_home_property_default_photo(property_id):
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict) or (payload.get("url") is not None and (not isinstance(payload.get("url"),str) or len(payload["url"])>2048)):
+            return jsonify(error="Choose a valid saved property photo"),400
+        chosen=(payload.get("url") or "").strip()
+        stamp=now();actor=session.get("display_name") or "Signed-in user"
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            prop=c.execute("SELECT id FROM home_properties WHERE id=?",(property_id,)).fetchone()
+            if not prop:return jsonify(error="Property not found"),404
+            if chosen:
+                current=purchase_property_payload(c,property_id)
+                if chosen not in {photo.get("url") for photo in current.get("photos",[])}:
+                    return jsonify(error="That image is no longer in this property's saved photos. Refresh and choose another."),409
+            c.execute("UPDATE home_properties SET default_photo_url=?,updated_by_name=?,updated_at=? WHERE id=?",(chosen,actor,stamp,property_id))
+            result=purchase_property_payload(c,property_id)
+        return jsonify(property=result)
     @app.put("/api/home-properties/<property_id>/map-location")
     def confirm_home_property_map_location(property_id):
         payload=request.get_json(silent=True)

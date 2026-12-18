@@ -552,9 +552,12 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
 .property-photo-arrow[aria-label="Previous listing photo"]{left:12px}.property-photo-arrow[aria-label="Next listing photo"]{right:12px}
 .property-photo-source{display:inline-flex;margin:9px 4px;color:var(--home-evergreen);font-size:.86rem;font-weight: 600;text-underline-offset:3px}
 .property-photo-thumbnails{display:flex;gap:8px;overflow-x:auto;padding:2px 1px 6px;scroll-snap-type:x mandatory}
-.property-photo-thumb{flex:0 0 104px;height:68px;padding:0;overflow:hidden;border:2px solid transparent;border-radius:9px;background:var(--home-sage);scroll-snap-align:start;cursor:pointer}
+.property-photo-thumb{position:relative;flex:0 0 104px;height:68px;padding:0;overflow:hidden;border:2px solid transparent;border-radius:9px;background:var(--home-sage);scroll-snap-align:start;cursor:pointer}
 .property-photo-thumb[aria-pressed="true"]{border-color:var(--home-gold)}
 .property-photo-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.property-photo-default-tag{position:absolute;right:3px;bottom:3px;padding:2px 5px;border-radius:999px;color:#fff;background:#113f30e8;font:600 .68rem/1.2 var(--font-ui);pointer-events:none}
+.property-photo-set-default:disabled{cursor:default;color:var(--home-evergreen);background:var(--home-sage)}
+.property-photo-default-status{display:inline-block;margin:8px 8px 0;color:var(--home-muted);font-size:.86rem}
 .property-photo-empty{display:flex;min-height:300px;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;border-radius:12px;color:var(--home-muted);background:#edf0e8;text-align:center}
 .property-photo-empty .property-line-icon{width:34px;height:34px}
 .property-photo-empty strong{color:var(--home-evergreen);font:700 1.15rem var(--font-display)}
