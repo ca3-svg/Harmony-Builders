@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 EXA_CONTENTS_URL = "https://api.exa.ai/contents"
 MAX_RESPONSE_BYTES = 2_000_000
-MAX_IMAGES = 12
+MAX_IMAGES = 50
 
 SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -102,7 +102,7 @@ def _structured_summary(value):
     return None
 
 
-def _parse_result(result, requested_url):
+def _parse_result(result, requested_url, *, require_identity=True):
     fields = _structured_summary(result.get("summary")) or {}
     bounded = {}
     text_limits = {
@@ -157,7 +157,7 @@ def _parse_result(result, requested_url):
 
     title = _clean_text(result.get("title"), 240)
     has_identity = bool(bounded.get("address_line") or bounded.get("mls_number"))
-    if not has_identity:
+    if require_identity and not has_identity:
         raise ExaImportError("Exa reached the page but could not verify a property address or MLS number")
     return {
         "source": "Exa Contents",
@@ -169,7 +169,7 @@ def _parse_result(result, requested_url):
     }
 
 
-def fetch_listing(api_key: str, url: str, *, opener=None) -> dict:
+def fetch_listing(api_key: str, url: str, *, opener=None, require_identity=True) -> dict:
     """Use Exa's Contents API to extract structured property fields and page images."""
     if not isinstance(api_key, str) or not api_key.strip():
         raise ExaImportError("Exa is not configured on the app server")
@@ -237,4 +237,4 @@ def fetch_listing(api_key: str, url: str, *, opener=None) -> dict:
     results = body.get("results") or []
     if not results or not isinstance(results[0], dict):
         raise ExaImportError("Exa did not return listing page content")
-    return _parse_result(results[0], url)
+    return _parse_result(results[0], url, require_identity=require_identity)

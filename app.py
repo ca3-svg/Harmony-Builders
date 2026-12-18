@@ -366,7 +366,7 @@ def create_app(config=None):
         CREATE INDEX IF NOT EXISTS home_properties_address ON home_properties(city,region,address_line);
         CREATE TABLE IF NOT EXISTS home_property_photos(
             id TEXT PRIMARY KEY, property_id TEXT NOT NULL REFERENCES home_properties(id) ON DELETE CASCADE,
-            image_url TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '', created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
+            image_url TEXT NOT NULL, source_url TEXT NOT NULL DEFAULT '', alt TEXT NOT NULL DEFAULT '', created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
             UNIQUE(property_id,image_url)
         );
         CREATE INDEX IF NOT EXISTS home_property_photos_property ON home_property_photos(property_id,created_at,id);
@@ -516,6 +516,7 @@ def create_app(config=None):
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(4,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(5,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(6,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+        INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(7,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         """)
         location_columns={row["name"] for row in c.execute("PRAGMA table_info(home_property_locations)")}
         if "county_parcel_id" not in location_columns:c.execute("ALTER TABLE home_property_locations ADD COLUMN county_parcel_id TEXT")
@@ -549,6 +550,8 @@ def create_app(config=None):
         property_columns={row["name"] for row in c.execute("PRAGMA table_info(home_properties)")}
         if "default_photo_url" not in property_columns:
             c.execute("ALTER TABLE home_properties ADD COLUMN default_photo_url TEXT NOT NULL DEFAULT ''")
+        photo_columns={row["name"] for row in c.execute("PRAGMA table_info(home_property_photos)")}
+        if "source_url" not in photo_columns:c.execute("ALTER TABLE home_property_photos ADD COLUMN source_url TEXT NOT NULL DEFAULT ''")
         if "is_favorite" not in property_columns:
             c.execute("ALTER TABLE home_properties ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0 CHECK(is_favorite IN (0,1))")
         if "is_showhome" not in property_columns:
@@ -1031,8 +1034,8 @@ def create_app(config=None):
                 for attachment in comment.get("attachments") or []:
                     if attachment.get("is_image") and attachment.get("url"):
                         candidates.append({"url":attachment["url"],"alt":str(comment.get("body") or attachment.get("name") or "Family added property photo"),"source_url":""})
-        for photo in c.execute("SELECT id,image_url,alt,created_by_name,created_at FROM home_property_photos WHERE property_id=? ORDER BY created_at,id",(property_id,)):
-            candidates.append({"url":photo["image_url"],"alt":photo["alt"] or "Photo added from a URL","source_url":photo["image_url"],"photo_id":photo["id"],"added_by":photo["created_by_name"],"added_at":photo["created_at"],"user_added":True})
+        for photo in c.execute("SELECT id,image_url,source_url,alt,created_by_name,created_at FROM home_property_photos WHERE property_id=? ORDER BY created_at,id",(property_id,)):
+            candidates.append({"url":photo["image_url"],"alt":photo["alt"] or "Photo added from a listing page","source_url":photo["source_url"],"photo_id":photo["id"],"added_by":photo["created_by_name"],"added_at":photo["created_at"],"user_added":True})
         unique=[];seen=set()
         for photo in candidates:
             if photo["url"] in seen:continue
@@ -1784,34 +1787,36 @@ def create_app(config=None):
     def get_home_property(property_id):
         with db() as c:result=purchase_property_payload(c,property_id)
         return jsonify(property=result) if result else (jsonify(error="Property not found"),404)
-    @app.post("/api/home-properties/<property_id>/photos")
-    def add_home_property_photo_url(property_id):
+    @app.post("/api/home-properties/<property_id>/photos/scrape")
+    def scrape_home_property_photos(property_id):
         payload=request.get_json(silent=True)
-        if not isinstance(payload,dict):return jsonify(error="Enter a photo URL"),400
-        image_url=payload.get("url");alt=payload.get("alt","")
-        if not isinstance(image_url,str) or len(image_url)>2048:return jsonify(error="Enter a valid photo URL"),400
-        try:
-            parsed=urlsplit(image_url.strip());host=(parsed.hostname or "").lower().rstrip(".")
-            if parsed.scheme!="https" or not host or parsed.username or parsed.password or parsed.port:
-                return jsonify(error="Use a public HTTPS link directly to an image"),400
-        except ValueError:return jsonify(error="Enter a valid photo URL"),400
-        if host in {"localhost","localhost.localdomain"} or host.endswith((".localhost",".local",".internal",".lan")):
-            return jsonify(error="Use a public website image URL"),400
-        try:
-            address=ipaddress.ip_address(host)
-            if not address.is_global:return jsonify(error="Use a public website image URL"),400
-        except ValueError:pass
-        if not isinstance(alt,str) or len(alt)>300:return jsonify(error="Photo description must be 300 characters or less"),400
-        image_url=image_url.strip()
-        stamp=now();actor=session.get("display_name") or "Signed-in user";photo_id=secrets.token_urlsafe(18)
+        if not isinstance(payload,dict) or not isinstance(payload.get("url"),str):return jsonify(error="Enter a public listing page URL"),400
+        try:source=exa_listing_import.validate_page_url(payload["url"])
+        except exa_listing_import.ExaImportError as exc:return jsonify(error=str(exc)),400
+        key=str(app.config.get("EXA_API_KEY") or "").strip()
+        if not key:return jsonify(error="Exa is not configured on the app server"),503
+        with db() as c:
+            if not c.execute("SELECT 1 FROM home_properties WHERE id=?",(property_id,)).fetchone():return jsonify(error="Property not found"),404
+        try:extracted=exa_listing_import.fetch_listing(key,source,require_identity=False)
+        except exa_listing_import.ExaImportError as exc:return jsonify(error=str(exc)),502
+        scraped=extracted.get("photos") or []
+        if not scraped:return jsonify(error="Exa could not find usable house photos on that page. Try the original listing page or a different listing source."),422
+        stamp=now();actor=session.get("display_name") or "Signed-in user";added=0;duplicates=0
         with db() as c:
             if not c.execute("SELECT 1 FROM home_properties WHERE id=?",(property_id,)).fetchone():return jsonify(error="Property not found"),404
             current=purchase_property_payload(c,property_id)
-            if image_url in {photo.get("url") for photo in current.get("photos",[])}:return jsonify(error="This photo is already in the property's gallery"),409
-            c.execute("INSERT INTO home_property_photos(id,property_id,image_url,alt,created_by_name,created_at) VALUES(?,?,?,?,?,?)",(photo_id,property_id,image_url,alt.strip(),actor,stamp))
+            existing={photo.get("url") for photo in current.get("photos",[])}
+            for photo in scraped:
+                image_url=photo.get("url") if isinstance(photo,dict) else None
+                if not isinstance(image_url,str) or image_url==source or not image_url.startswith("https://"):continue
+                if image_url in existing:
+                    duplicates+=1;continue
+                photo_id=secrets.token_urlsafe(18)
+                c.execute("INSERT OR IGNORE INTO home_property_photos(id,property_id,image_url,source_url,alt,created_by_name,created_at) VALUES(?,?,?,?,?,?,?)",(photo_id,property_id,image_url,source,str(photo.get("alt") or "Listing photo")[:300],actor,stamp))
+                if c.execute("SELECT changes()").fetchone()[0]:added+=1;existing.add(image_url)
+            if not added and not duplicates:return jsonify(error="Exa could not import usable image links from that page",found=len(scraped)),422
             result=purchase_property_payload(c,property_id)
-        added=next((photo for photo in result["photos"] if photo.get("photo_id")==photo_id),None)
-        return jsonify(property=result,photo=added),201
+        return jsonify(property=result,source_url=source,found=len(scraped),added=added,duplicates=duplicates),201
     @app.delete("/api/home-properties/<property_id>/photos/<photo_id>")
     def delete_home_property_photo(property_id,photo_id):
         stamp=now();actor=session.get("display_name") or "Signed-in user"
