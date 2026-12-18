@@ -540,6 +540,10 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
 .property-photo-upload input[type=file]{max-width:100%;font-size:.86rem}
 .property-photo-upload .form-control{min-width:0}
 .property-photo-upload [role=status]{grid-column:1/-1}
+.property-photo-url-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:10px;padding:12px;border:1px solid var(--home-line);border-radius:12px;background:var(--home-paper)}
+.property-photo-url-form label{grid-column:1/-1;display:grid;gap:6px;color:var(--home-ink);font-weight:600}
+.property-photo-url-form .form-control{min-width:0}
+.property-photo-url-form [role=status]{grid-column:1/-1;color:var(--home-muted);font-size:.86rem}
 .property-photo-stage{position:relative;display:grid;place-items:center;aspect-ratio:16/8.4;min-height:260px;overflow:hidden;border-radius:12px;background:#e8ece3}
 .property-photo-open{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;border-radius:inherit;background:transparent;cursor:zoom-in}
 .property-photo-open>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -558,6 +562,7 @@ body.workspace-page.home-active { background: var(--home-paper); color: var(--ho
 .property-photo-default-tag{position:absolute;right:3px;bottom:3px;padding:2px 5px;border-radius:999px;color:#fff;background:#113f30e8;font:600 .68rem/1.2 var(--font-ui);pointer-events:none}
 .property-photo-set-default:disabled{cursor:default;color:var(--home-evergreen);background:var(--home-sage)}
 .property-photo-default-status{display:inline-block;margin:8px 8px 0;color:var(--home-muted);font-size:.86rem}
+.property-photo-remove-url{border-color:#cfaaa3;color:#8c382d}
 .property-photo-empty{display:flex;min-height:300px;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;border-radius:12px;color:var(--home-muted);background:#edf0e8;text-align:center}
 .property-photo-empty .property-line-icon{width:34px;height:34px}
 .property-photo-empty strong{color:var(--home-evergreen);font:700 1.15rem var(--font-display)}

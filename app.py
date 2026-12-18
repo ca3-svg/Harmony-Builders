@@ -364,6 +364,12 @@ def create_app(config=None):
             updated_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS home_properties_address ON home_properties(city,region,address_line);
+        CREATE TABLE IF NOT EXISTS home_property_photos(
+            id TEXT PRIMARY KEY, property_id TEXT NOT NULL REFERENCES home_properties(id) ON DELETE CASCADE,
+            image_url TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '', created_by_name TEXT NOT NULL, created_at TEXT NOT NULL,
+            UNIQUE(property_id,image_url)
+        );
+        CREATE INDEX IF NOT EXISTS home_property_photos_property ON home_property_photos(property_id,created_at,id);
         CREATE TABLE IF NOT EXISTS home_property_model_links(
             id TEXT PRIMARY KEY, property_id TEXT NOT NULL REFERENCES home_properties(id) ON DELETE CASCADE,
             model_id TEXT NOT NULL, builder_id TEXT, status TEXT NOT NULL CHECK(status IN ('suggested','confirmed','rejected')),
@@ -509,6 +515,7 @@ def create_app(config=None):
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(3,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(4,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(5,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+        INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(6,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
         """)
         location_columns={row["name"] for row in c.execute("PRAGMA table_info(home_property_locations)")}
         if "county_parcel_id" not in location_columns:c.execute("ALTER TABLE home_property_locations ADD COLUMN county_parcel_id TEXT")
@@ -1024,6 +1031,8 @@ def create_app(config=None):
                 for attachment in comment.get("attachments") or []:
                     if attachment.get("is_image") and attachment.get("url"):
                         candidates.append({"url":attachment["url"],"alt":str(comment.get("body") or attachment.get("name") or "Family added property photo"),"source_url":""})
+        for photo in c.execute("SELECT id,image_url,alt,created_by_name,created_at FROM home_property_photos WHERE property_id=? ORDER BY created_at,id",(property_id,)):
+            candidates.append({"url":photo["image_url"],"alt":photo["alt"] or "Photo added from a URL","source_url":photo["image_url"],"photo_id":photo["id"],"added_by":photo["created_by_name"],"added_at":photo["created_at"],"user_added":True})
         unique=[];seen=set()
         for photo in candidates:
             if photo["url"] in seen:continue
@@ -1775,6 +1784,44 @@ def create_app(config=None):
     def get_home_property(property_id):
         with db() as c:result=purchase_property_payload(c,property_id)
         return jsonify(property=result) if result else (jsonify(error="Property not found"),404)
+    @app.post("/api/home-properties/<property_id>/photos")
+    def add_home_property_photo_url(property_id):
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict):return jsonify(error="Enter a photo URL"),400
+        image_url=payload.get("url");alt=payload.get("alt","")
+        if not isinstance(image_url,str) or len(image_url)>2048:return jsonify(error="Enter a valid photo URL"),400
+        try:
+            parsed=urlsplit(image_url.strip());host=(parsed.hostname or "").lower().rstrip(".")
+            if parsed.scheme!="https" or not host or parsed.username or parsed.password or parsed.port:
+                return jsonify(error="Use a public HTTPS link directly to an image"),400
+        except ValueError:return jsonify(error="Enter a valid photo URL"),400
+        if host in {"localhost","localhost.localdomain"} or host.endswith((".localhost",".local",".internal",".lan")):
+            return jsonify(error="Use a public website image URL"),400
+        try:
+            address=ipaddress.ip_address(host)
+            if not address.is_global:return jsonify(error="Use a public website image URL"),400
+        except ValueError:pass
+        if not isinstance(alt,str) or len(alt)>300:return jsonify(error="Photo description must be 300 characters or less"),400
+        image_url=image_url.strip()
+        stamp=now();actor=session.get("display_name") or "Signed-in user";photo_id=secrets.token_urlsafe(18)
+        with db() as c:
+            if not c.execute("SELECT 1 FROM home_properties WHERE id=?",(property_id,)).fetchone():return jsonify(error="Property not found"),404
+            current=purchase_property_payload(c,property_id)
+            if image_url in {photo.get("url") for photo in current.get("photos",[])}:return jsonify(error="This photo is already in the property's gallery"),409
+            c.execute("INSERT INTO home_property_photos(id,property_id,image_url,alt,created_by_name,created_at) VALUES(?,?,?,?,?,?)",(photo_id,property_id,image_url,alt.strip(),actor,stamp))
+            result=purchase_property_payload(c,property_id)
+        added=next((photo for photo in result["photos"] if photo.get("photo_id")==photo_id),None)
+        return jsonify(property=result,photo=added),201
+    @app.delete("/api/home-properties/<property_id>/photos/<photo_id>")
+    def delete_home_property_photo(property_id,photo_id):
+        stamp=now();actor=session.get("display_name") or "Signed-in user"
+        with db() as c:
+            row=c.execute("SELECT image_url FROM home_property_photos WHERE id=? AND property_id=?",(photo_id,property_id)).fetchone()
+            if not row:return jsonify(error="Saved photo not found"),404
+            c.execute("DELETE FROM home_property_photos WHERE id=?",(photo_id,))
+            c.execute("UPDATE home_properties SET default_photo_url=CASE WHEN default_photo_url=? THEN '' ELSE default_photo_url END,updated_by_name=?,updated_at=? WHERE id=?",(row["image_url"],actor,stamp,property_id))
+            result=purchase_property_payload(c,property_id)
+        return jsonify(property=result)
     @app.put("/api/home-properties/<property_id>/default-photo")
     def set_home_property_default_photo(property_id):
         payload=request.get_json(silent=True)
