@@ -159,10 +159,12 @@ def audit_campaigns(conn) -> dict:
         current_display = current_sold if row["market_status"] == "sold" else row["asking_price_cents"]
         expected_display = details["sold_price_cents"] if details["status"] == "sold" else details["asking_price_cents"]
         mismatch = row["market_status"] != details["status"] or (expected_display is not None and current_display != expected_display)
-        manual_observation = conn.execute("SELECT 1 FROM listing_observations WHERE campaign_id=? AND event_kind='manual_update' LIMIT 1", (row["id"],)).fetchone()
+        manual_observation = conn.execute("SELECT observed_at,source_url,payload_json FROM listing_observations WHERE campaign_id=? AND event_kind='manual_update' ORDER BY observed_at DESC LIMIT 1", (row["id"],)).fetchone()
         manually_protected = bool(snapshot.get("last_manual_update") or manual_observation)
         if manually_protected:
             report["manual_protected"] += 1
         if mismatch:
-            report["mismatches"].append({"campaign_id": row["id"], "address": row["address_line"], "mls": row["mls_number"], "current_status": row["market_status"], "source_status": details["status"], "current_display_price_cents": current_display, "source_display_price_cents": expected_display, "manual_protected": manually_protected})
+            try:manual_payload=json.loads(manual_observation["payload_json"] or "{}") if manual_observation else None
+            except (TypeError,ValueError):manual_payload=None
+            report["mismatches"].append({"campaign_id": row["id"], "address": row["address_line"], "mls": row["mls_number"], "listing_url": row["listing_url"], "current_status": row["market_status"], "source_status": details["status"], "current_display_price_cents": current_display, "source_display_price_cents": expected_display, "source_captured_at": ((archive or {}).get("provenance") or {}).get("captured_at"), "last_manual_update": snapshot.get("last_manual_update"), "latest_manual_observation": ({"observed_at": manual_observation["observed_at"], "source_url": manual_observation["source_url"], "payload": manual_payload} if manual_observation else None), "manual_protected": manually_protected})
     return report
