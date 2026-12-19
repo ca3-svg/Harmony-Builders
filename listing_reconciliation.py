@@ -129,3 +129,40 @@ def reconcile_campaigns(conn, *, now=None, force_campaign_ids=None, campaign_ids
         conn.execute("INSERT OR IGNORE INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,?,?,?)", (observation_id, row["id"], event_key, "listing_reconciled", details["effective_date"] or stamp, json.dumps(payload, ensure_ascii=False, separators=(",", ":"))))
         summary["updated"] += 1
     return summary
+
+
+def audit_campaigns(conn) -> dict:
+    """Read-only audit of current campaign status/prices against exact source headers."""
+    report = {"scanned": 0, "source_matched": 0, "source_unmatched": 0, "manual_protected": 0, "mismatches": []}
+    rows = conn.execute("SELECT lc.*,hp.address_line FROM listing_campaigns lc JOIN home_properties hp ON hp.id=lc.property_id WHERE lc.source_kind='authorized_feed'").fetchall()
+    for row in rows:
+        report["scanned"] += 1
+        try:
+            snapshot = json.loads(row["source_snapshot_json"] or "{}")
+        except (TypeError, ValueError):
+            report["source_unmatched"] += 1
+            continue
+        archive = snapshot.get("housesigma_archive") if isinstance(snapshot, dict) else None
+        capture = (archive or {}).get("capture") or {}
+        raw = capture.get("raw_source") or {}
+        text = raw.get("visiblePageText") if isinstance(raw, dict) else None
+        fields = ((snapshot.get("exa_import") or {}).get("fields") or {}) if isinstance(snapshot, dict) else {}
+        source_facts = fields.get("source_facts") or {}
+        source_mls = str(source_facts.get("Listing #") or "")
+        details = primary_listing_details(text, row["address_line"], row["mls_number"], source_mls, capture.get("events") or fields.get("listing_history") or [])
+        if not details:
+            report["source_unmatched"] += 1
+            continue
+        report["source_matched"] += 1
+        overrides = snapshot.get("manual_overrides") if isinstance(snapshot.get("manual_overrides"), dict) else {}
+        current_sold = overrides.get("sold_price_cents", fields.get("sold_price_cents"))
+        current_display = current_sold if row["market_status"] == "sold" else row["asking_price_cents"]
+        expected_display = details["sold_price_cents"] if details["status"] == "sold" else details["asking_price_cents"]
+        mismatch = row["market_status"] != details["status"] or (expected_display is not None and current_display != expected_display)
+        manual_observation = conn.execute("SELECT 1 FROM listing_observations WHERE campaign_id=? AND event_kind='manual_update' LIMIT 1", (row["id"],)).fetchone()
+        manually_protected = bool(snapshot.get("last_manual_update") or manual_observation)
+        if manually_protected:
+            report["manual_protected"] += 1
+        if mismatch:
+            report["mismatches"].append({"campaign_id": row["id"], "address": row["address_line"], "mls": row["mls_number"], "current_status": row["market_status"], "source_status": details["status"], "current_display_price_cents": current_display, "source_display_price_cents": expected_display, "manual_protected": manually_protected})
+    return report

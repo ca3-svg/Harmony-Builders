@@ -599,6 +599,10 @@ def create_app(config=None):
         if migration_claim.rowcount:
             reconciliation_report=listing_reconciliation.reconcile_campaigns(c,now=now())
             app.logger.warning("Property listing reconciliation v10 full audit: %s",json.dumps(reconciliation_report,sort_keys=True))
+        migration_claim=c.execute("INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(11,?)",(now(),))
+        if migration_claim.rowcount:
+            audit_report=listing_reconciliation.audit_campaigns(c)
+            app.logger.warning("Property listing reconciliation v11 read-only verification: %s",json.dumps(audit_report,sort_keys=True))
     def active(c):
         return c.execute("SELECT value FROM settings WHERE key='active'").fetchone()[0]
     def records(c,sha,collection):
