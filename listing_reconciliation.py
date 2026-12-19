@@ -133,7 +133,7 @@ def reconcile_campaigns(conn, *, now=None, force_campaign_ids=None, campaign_ids
 
 def audit_campaigns(conn) -> dict:
     """Read-only audit of current campaign status/prices against exact source headers."""
-    report = {"scanned": 0, "source_matched": 0, "source_unmatched": 0, "manual_protected": 0, "mismatches": []}
+    report = {"scanned": 0, "source_matched": 0, "source_unmatched": 0, "manual_protected": 0, "newer_manual_decisions": [], "mismatches": []}
     rows = conn.execute("SELECT lc.*,hp.address_line FROM listing_campaigns lc JOIN home_properties hp ON hp.id=lc.property_id WHERE lc.source_kind='authorized_feed'").fetchall()
     for row in rows:
         report["scanned"] += 1
@@ -166,5 +166,15 @@ def audit_campaigns(conn) -> dict:
         if mismatch:
             try:manual_payload=json.loads(manual_observation["payload_json"] or "{}") if manual_observation else None
             except (TypeError,ValueError):manual_payload=None
-            report["mismatches"].append({"campaign_id": row["id"], "address": row["address_line"], "mls": row["mls_number"], "listing_url": row["listing_url"], "current_status": row["market_status"], "source_status": details["status"], "current_display_price_cents": current_display, "source_display_price_cents": expected_display, "source_captured_at": ((archive or {}).get("provenance") or {}).get("captured_at"), "last_manual_update": snapshot.get("last_manual_update"), "latest_manual_observation": ({"observed_at": manual_observation["observed_at"], "source_url": manual_observation["source_url"], "payload": manual_payload} if manual_observation else None), "manual_protected": manually_protected})
+            source_captured_at=((archive or {}).get("provenance") or {}).get("captured_at")
+            manual_update=snapshot.get("last_manual_update") if isinstance(snapshot.get("last_manual_update"),dict) else {}
+            manual_updated_at=manual_update.get("updated_at") or (manual_observation["observed_at"] if manual_observation else None)
+            try:
+                source_time=datetime.fromisoformat(str(source_captured_at).replace("Z","+00:00"))
+                manual_time=datetime.fromisoformat(str(manual_updated_at).replace("Z","+00:00"))
+                manual_newer=manual_time>source_time
+            except (TypeError,ValueError):
+                manual_newer=False
+            record={"campaign_id": row["id"], "address": row["address_line"], "mls": row["mls_number"], "listing_url": row["listing_url"], "current_status": row["market_status"], "source_status": details["status"], "current_display_price_cents": current_display, "source_display_price_cents": expected_display, "source_captured_at": source_captured_at, "last_manual_update": manual_update or None, "latest_manual_observation": ({"observed_at": manual_observation["observed_at"], "source_url": manual_observation["source_url"], "payload": manual_payload} if manual_observation else None), "manual_protected": manually_protected, "manual_newer_than_source_capture": manual_newer}
+            report["newer_manual_decisions" if manually_protected and manual_newer else "mismatches"].append(record)
     return report

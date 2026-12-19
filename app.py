@@ -62,15 +62,18 @@ def listing_status_info(status, mls_number, archive, observations):
     return {"status": display_status, "effective_date": None, "date_source": None}
 
 def listing_display_price(status, asking_price_cents, fields):
-    """Current listing value: its sale price if sold, otherwise its latest ask."""
+    """Show the sale price when known; otherwise show the last ask on a sold record."""
     if str(status or "").lower()=="sold":
         value=(fields or {}).get("sold_price_cents")
-        return value if type(value) is int and value>=0 else None
+        if type(value) is int and value>=0:return value
     return asking_price_cents if type(asking_price_cents) is int and asking_price_cents>=0 else None
 
-def listing_display_price_label(status):
+def listing_display_price_label(status, fields=None, asking_price_cents=None):
     status=str(status or "unknown").lower()
-    if status=="sold":return "Sold price"
+    if status=="sold":
+        value=(fields or {}).get("sold_price_cents")
+        if type(value) is int and value>=0:return "Sold price"
+        return "Last asking price" if type(asking_price_cents) is int and asking_price_cents>=0 else "Sold price unavailable"
     if status in ("withdrawn","expired"):return "Last asking price"
     if status in ("listed","pending"):return "Asking price"
     return "Price on record"
@@ -607,6 +610,10 @@ def create_app(config=None):
         if migration_claim.rowcount:
             audit_report=listing_reconciliation.audit_campaigns(c)
             app.logger.warning("Property listing reconciliation v12 exception detail: %s",json.dumps(audit_report,sort_keys=True))
+        migration_claim=c.execute("INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(13,?)",(now(),))
+        if migration_claim.rowcount:
+            audit_report=listing_reconciliation.audit_campaigns(c)
+            app.logger.warning("Property listing reconciliation v13 final audit: %s",json.dumps(audit_report,sort_keys=True))
     def active(c):
         return c.execute("SELECT value FROM settings WHERE key='active'").fetchone()[0]
     def records(c,sha,collection):
@@ -1116,7 +1123,7 @@ def create_app(config=None):
             item["manual_overrides"]=snapshot.get("manual_overrides") if isinstance(snapshot.get("manual_overrides"),dict) else {}
             item["display_fields"]={**(item["exa_import"].get("fields") or {}),**item["manual_overrides"]}
             item["display_price_cents"]=listing_display_price(item.get("market_status"),item.get("asking_price_cents"),item["display_fields"])
-            item["display_price_label"]=listing_display_price_label(item.get("market_status"))
+            item["display_price_label"]=listing_display_price_label(item.get("market_status"),item["display_fields"],item.get("asking_price_cents"))
             capture=item["housesigma_archive"].get("capture") or {}
             item["sold_price_per_sqft_cad"]=(capture.get("calculations") or {}).get("sold_price_per_sqft_cad")
             item["asking_price_per_sqft_cad"]=(capture.get("calculations") or {}).get("asking_price_per_sqft_cad")
@@ -1138,7 +1145,7 @@ def create_app(config=None):
         latest_listing=result["listings"][0] if result["listings"] else {}
         display_fields=latest_listing.get("display_fields") or {}
         interior_area=display_fields.get("floor_area_sqft")
-        price_for_sqft=(display_fields.get("sold_price_cents") if latest_listing.get("market_status")=="sold" else latest_listing.get("asking_price_cents"))
+        price_for_sqft=latest_listing.get("display_price_cents")
         result["price_per_sqft_cad"]=(round(price_for_sqft/100/interior_area,2)
                                       if price_for_sqft is not None
                                       and isinstance(interior_area,(int,float)) and not isinstance(interior_area,bool)
@@ -1665,7 +1672,7 @@ def create_app(config=None):
                 price=latest.get("asking_price_cents")
                 latest["display_fields"]=fields
                 latest["display_price_cents"]=listing_display_price(latest.get("market_status"),price,fields)
-                latest["display_price_label"]=listing_display_price_label(latest.get("market_status"))
+                latest["display_price_label"]=listing_display_price_label(latest.get("market_status"),latest["display_fields"],latest.get("asking_price_cents"))
                 item["floor_area_sqft"]=area if isinstance(area,(int,float)) and not isinstance(area,bool) and area>0 else None
                 ppsf_price=latest["display_price_cents"]
                 item["price_per_sqft_cad"]=(round(ppsf_price/100/area,2) if ppsf_price is not None and item["floor_area_sqft"] else None)
