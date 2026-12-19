@@ -61,6 +61,20 @@ def listing_status_info(status, mls_number, archive, observations):
             return {"status": display_status, "effective_date": event["end_date"], "date_source": "HouseSigma listing history"}
     return {"status": display_status, "effective_date": None, "date_source": None}
 
+def listing_display_price(status, asking_price_cents, fields):
+    """Current listing value: its sale price if sold, otherwise its latest ask."""
+    if str(status or "").lower()=="sold":
+        value=(fields or {}).get("sold_price_cents")
+        return value if type(value) is int and value>=0 else None
+    return asking_price_cents if type(asking_price_cents) is int and asking_price_cents>=0 else None
+
+def listing_display_price_label(status):
+    status=str(status or "unknown").lower()
+    if status=="sold":return "Sold price"
+    if status in ("withdrawn","expired"):return "Last asking price"
+    if status in ("listed","pending"):return "Asking price"
+    return "Price on record"
+
 def valid_iso_date(value):
     if not isinstance(value, str): return False
     try: return datetime.strptime(value, "%Y-%m-%d").date().isoformat() == value
@@ -1073,6 +1087,8 @@ def create_app(config=None):
             item["housesigma_archive"]=snapshot.get("housesigma_archive") if isinstance(snapshot.get("housesigma_archive"),dict) else {}
             item["manual_overrides"]=snapshot.get("manual_overrides") if isinstance(snapshot.get("manual_overrides"),dict) else {}
             item["display_fields"]={**(item["exa_import"].get("fields") or {}),**item["manual_overrides"]}
+            item["display_price_cents"]=listing_display_price(item.get("market_status"),item.get("asking_price_cents"),item["display_fields"])
+            item["display_price_label"]=listing_display_price_label(item.get("market_status"))
             capture=item["housesigma_archive"].get("capture") or {}
             item["sold_price_per_sqft_cad"]=(capture.get("calculations") or {}).get("sold_price_per_sqft_cad")
             item["asking_price_per_sqft_cad"]=(capture.get("calculations") or {}).get("asking_price_per_sqft_cad")
@@ -1523,7 +1539,7 @@ def create_app(config=None):
                 detail=item.get("address_line") or item.get("mls_number") or "Saved property"
                 old_status=payload.get("previous_status");new_status=payload.get("market_status")
                 if new_status and new_status!=old_status:detail+=f" · {str(old_status or 'unknown').replace('_',' ').title()} → {str(new_status).replace('_',' ').title()}"
-                old_price=payload.get("previous_price_cents");new_price=payload.get("asking_price_cents")
+                old_price=payload.get("previous_price_cents");new_price=payload.get("price_cents",payload.get("asking_price_cents"))
                 if new_price is not None and new_price!=old_price:detail+=f" · ${new_price/100:,.0f}"+(f" (was ${old_price/100:,.0f})" if old_price is not None else "")
                 actor=payload.get("changed_by_name") or ("Research import" if "import" in str(payload.get("source","")) else "Listing source")
                 add_activity("listing",item["id"],title,detail,"/homes/"+item["property_id"],item["occurred_at"],actor)
@@ -1620,8 +1636,10 @@ def create_app(config=None):
                 area=fields.get("floor_area_sqft")
                 price=latest.get("asking_price_cents")
                 latest["display_fields"]=fields
+                latest["display_price_cents"]=listing_display_price(latest.get("market_status"),price,fields)
+                latest["display_price_label"]=listing_display_price_label(latest.get("market_status"))
                 item["floor_area_sqft"]=area if isinstance(area,(int,float)) and not isinstance(area,bool) and area>0 else None
-                ppsf_price=fields.get("sold_price_cents") if latest.get("market_status")=="sold" else price
+                ppsf_price=latest["display_price_cents"]
                 item["price_per_sqft_cad"]=(round(ppsf_price/100/area,2) if ppsf_price is not None and item["floor_area_sqft"] else None)
                 latest["exa_import"]=imported
                 item["photos"]=property_photo_candidates(c,item["id"],latest)
@@ -2077,7 +2095,8 @@ def create_app(config=None):
                 label={"listing_added":"New property listing","listing_changed":"Property listing updated","listing_status_changed":"Property status changed","price_changed":"Property price changed"}.get(kind,"Property research update")
                 detail=event.get("address_line") or event.get("mls_number") or "Saved property"
                 if payload.get("market_status"): detail += " · " + str(payload["market_status"]).replace("_"," ").title()
-                if payload.get("asking_price_cents") is not None: detail += " · $" + format(payload["asking_price_cents"]/100,",.0f")
+                notification_price=payload.get("price_cents",payload.get("asking_price_cents"))
+                if notification_price is not None: detail += " · $" + format(notification_price/100,",.0f")
                 items.append({"id":event["id"],"type":"listing","title":label,"detail":detail,"href":"/homes/"+event["property_id"],"created_at":event["occurred_at"],"legacy_read":False})
             for row in c.execute("""SELECT x.id,x.source_url,x.source_domain,x.first_found_at,n.read_at
                 FROM listing_candidates x JOIN listing_candidate_notifications n ON n.candidate_id=x.id
