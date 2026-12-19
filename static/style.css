@@ -374,6 +374,8 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
   border-radius: var(--radius-sm);
   background: #e8e6dc;
 }
+.model-gallery-open { display:grid; place-items:center; width:100%; height:100%; min-width:0; min-height:0; padding:0; border:0; border-radius:inherit; background:transparent; cursor:zoom-in; }
+.model-gallery-open:focus-visible { outline:3px solid var(--gold-600,#a66b00); outline-offset:-5px; }
 .entity-model-overview .model-gallery-stage img {
   display: block;
   width: 100%;
