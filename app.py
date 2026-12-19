@@ -2005,7 +2005,8 @@ def create_app(config=None):
         if not isinstance(raw_overrides,dict):return jsonify(error="Invalid property details"),400
         text_limits={"property_type":120,"garage_type":120,"description":1200,"listing_date":40}
         number_fields={"bedrooms","bathrooms","floor_area_sqft","lot_area_sqft","stories","garage_spaces","year_built","property_tax_annual","condo_fee_monthly"}
-        allowed=set(text_limits)|number_fields|{"features"}
+        boolean_fields={"loft"}
+        allowed=set(text_limits)|number_fields|boolean_fields|{"features"}
         if set(raw_overrides)-allowed:return jsonify(error="Unsupported property detail"),400
         overrides={}
         try:
@@ -2018,6 +2019,9 @@ def create_app(config=None):
                     if isinstance(value,str):value=re.split(r"[;\n•]+",value)
                     if not isinstance(value,list) or len(value)>30 or any(not isinstance(item,str) or len(item)>160 for item in value):raise ValueError("Enter up to 30 features of 160 characters each")
                     overrides[key]=list(dict.fromkeys(item.strip() for item in value if item.strip()))
+                elif key in boolean_fields:
+                    if not isinstance(value,bool):raise ValueError("Loft must be Yes or No")
+                    overrides[key]=value
                 elif key in number_fields:
                     if isinstance(value,bool):raise ValueError("Invalid "+key.replace("_"," "))
                     number=float(value)
