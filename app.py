@@ -8,6 +8,7 @@ from urllib.parse import urlsplit, urlencode
 from flask import Flask, request, session, redirect, url_for, render_template, jsonify, abort, send_file, make_response
 import relational, research_v5, configurator
 from listing_identity import address_from_housesigma_url, normalize_address, normalize_lot_address, normalize_mls, normalize_system
+import listing_reconciliation
 from media_cache import file_type
 import listing_discovery
 import exa_listing_import
@@ -560,6 +561,10 @@ def create_app(config=None):
             d=parse_seed(); import_data(c,d,dump(d).encode(),"Starter index; import full research ZIP")
         relational.schema(c)
         configurator.schema(c)
+        migration_claim=c.execute("INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(8,?)",(now(),))
+        if migration_claim.rowcount:
+            reconciliation_report=listing_reconciliation.reconcile_campaigns(c,now=now())
+            app.logger.warning("Property listing reconciliation v8: %s",json.dumps(reconciliation_report,sort_keys=True))
     def active(c):
         return c.execute("SELECT value FROM settings WHERE key='active'").fetchone()[0]
     def records(c,sha,collection):
@@ -1617,7 +1622,6 @@ def create_app(config=None):
                 latest["display_fields"]=fields
                 item["floor_area_sqft"]=area if isinstance(area,(int,float)) and not isinstance(area,bool) and area>0 else None
                 ppsf_price=fields.get("sold_price_cents") if latest.get("market_status")=="sold" else price
-                if latest.get("market_status")=="sold" and type(ppsf_price) is not int:ppsf_price=price
                 item["price_per_sqft_cad"]=(round(ppsf_price/100/area,2) if ppsf_price is not None and item["floor_area_sqft"] else None)
                 latest["exa_import"]=imported
                 item["photos"]=property_photo_candidates(c,item["id"],latest)
@@ -2230,14 +2234,24 @@ def create_app(config=None):
             if not isinstance(snapshot,dict):snapshot={}
             prior_observations=[dict(o) for o in c.execute("SELECT market_status,payload_json FROM listing_observations WHERE campaign_id=? ORDER BY observed_at DESC",(campaign_id,))]
             prior_status_info=listing_status_info(old["market_status"],old["mls_number"],snapshot.get("housesigma_archive") or {},prior_observations)
-            snapshot["asking_price_cents"]=price
+            current_overrides=snapshot.get("manual_overrides") if isinstance(snapshot.get("manual_overrides"),dict) else {}
+            imported_fields=((snapshot.get("exa_import") or {}).get("fields") or {})
+            previous_sold_price=current_overrides.get("sold_price_cents",imported_fields.get("sold_price_cents"))
+            next_ask=old["asking_price_cents"] if status=="sold" or price is None else price
+            if status=="sold":
+                if price is not None:current_overrides["sold_price_cents"]=price
+            else:
+                current_overrides["sold_price_cents"]=None
+            snapshot["manual_overrides"]=current_overrides
+            snapshot["asking_price_cents"]=next_ask
             snapshot["listing_url"]=next_url
             snapshot["last_manual_update"]={"updated_at":stamp,"updated_by_name":actor,"note":note.strip(),"effective_date":effective_date or None}
-            material=(status!=old["market_status"] or price!=old["asking_price_cents"] or next_url!=old["listing_url"] or (effective_date is not None and effective_date!=prior_status_info.get("effective_date")))
-            c.execute("UPDATE listing_campaigns SET market_status=?,asking_price_cents=?,listing_url=?,last_seen_at=?,source_snapshot_json=?,updated_by_name=?,updated_at=? WHERE id=?",(status,price,next_url,stamp,dump(snapshot),actor,stamp,campaign_id))
+            effective_price=price if price is not None else (previous_sold_price if status=="sold" else next_ask)
+            material=(status!=old["market_status"] or next_ask!=old["asking_price_cents"] or (status=="sold" and price is not None and price!=previous_sold_price) or next_url!=old["listing_url"] or (effective_date is not None and effective_date!=prior_status_info.get("effective_date")))
+            c.execute("UPDATE listing_campaigns SET market_status=?,asking_price_cents=?,listing_url=?,last_seen_at=?,source_snapshot_json=?,updated_by_name=?,updated_at=? WHERE id=?",(status,next_ask,next_url,stamp,dump(snapshot),actor,stamp,campaign_id))
             if material:
-                digest=hashlib.sha256(dump(snapshot).encode()).hexdigest();payload={"previous_status":old["market_status"],"previous_price_cents":old["asking_price_cents"],"market_status":status,"asking_price_cents":price,"listing_url":next_url,"note":note.strip(),"effective_date":effective_date or None,"changed_by_name":actor}
-                c.execute("INSERT OR IGNORE INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,price_cents,payload_json,content_hash,event_kind) VALUES(?,?,?,?,?,?,?,?, 'manual_update')",(secrets.token_urlsafe(15),campaign_id,stamp,next_url,status,price,dump(payload),digest))
+                digest=hashlib.sha256(dump(snapshot).encode()).hexdigest();prior_price=previous_sold_price if old["market_status"]=="sold" else old["asking_price_cents"];payload={"previous_status":old["market_status"],"previous_price_cents":prior_price,"market_status":status,"asking_price_cents":next_ask,"sold_price_cents":current_overrides.get("sold_price_cents"),"price_cents":effective_price,"listing_url":next_url,"note":note.strip(),"effective_date":effective_date or None,"changed_by_name":actor}
+                c.execute("INSERT OR IGNORE INTO listing_observations(id,campaign_id,observed_at,source_url,market_status,price_cents,payload_json,content_hash,event_kind) VALUES(?,?,?,?,?,?,?,?, 'manual_update')",(secrets.token_urlsafe(15),campaign_id,stamp,next_url,status,effective_price,dump(payload),digest))
                 event_id=secrets.token_urlsafe(15);event_kind="listing_changed"
                 c.execute("INSERT OR IGNORE INTO listing_events(id,campaign_id,event_key,event_kind,occurred_at,payload_json) VALUES(?,?,?,?,?,?)",(event_id,campaign_id,"manual-update:"+campaign_id+":"+digest,event_kind,stamp,dump(payload)))
                 notify_manual_listing_event(c,campaign_id,event_id)

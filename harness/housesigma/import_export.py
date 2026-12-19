@@ -14,6 +14,7 @@ import zipfile
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+from listing_reconciliation import primary_listing_details
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -211,6 +212,16 @@ def parse_record(record):
     # those historic transactions into this campaign's sold-price field.
     if market_status != "sold":
         sold = None
+
+    # The page header describes this exact listing campaign. It takes priority
+    # over broad page text, cards and older transaction history below it.
+    primary = primary_listing_details(text, address, str(mls or ""), str(source_fact_map.get("Listing #") or ""), events)
+    if primary:
+        market_status = primary["status"]
+        status_line = primary["raw_status"]
+        if primary["asking_price_cents"] is not None:
+            ask = primary["asking_price_cents"]
+        sold = primary["sold_price_cents"]
 
     postal = re.search(r"\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b", (source.get("pageTitle") or ""), re.I)
     city = "Rural Rocky View County"
