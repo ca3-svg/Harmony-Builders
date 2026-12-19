@@ -74,12 +74,16 @@ def primary_listing_details(text: str, address: str, campaign_mls: str = "", sou
     }
 
 
-def reconcile_campaigns(conn, *, now=None) -> dict:
+def reconcile_campaigns(conn, *, now=None, force_campaign_ids=None, campaign_ids=None) -> dict:
     """One-time, transactional correction; caller owns transaction/marker."""
     stamp = now or datetime.now(timezone.utc).isoformat(timespec="seconds")
+    forced_campaign_ids = {str(value) for value in (force_campaign_ids or set())}
+    selected_campaign_ids = {str(value) for value in (campaign_ids or set())}
     summary = {"scanned": 0, "updated": 0, "unchanged": 0, "skipped_unmatched": 0, "skipped_manual": 0, "skipped_uncertain": 0}
     rows = conn.execute("SELECT lc.*,hp.address_line FROM listing_campaigns lc JOIN home_properties hp ON hp.id=lc.property_id WHERE lc.source_kind='authorized_feed'").fetchall()
     for row in rows:
+        if selected_campaign_ids and row["id"] not in selected_campaign_ids:
+            continue
         summary["scanned"] += 1
         try:
             snapshot = json.loads(row["source_snapshot_json"] or "{}")
@@ -100,7 +104,7 @@ def reconcile_campaigns(conn, *, now=None) -> dict:
             continue
         manual_update = snapshot.get("last_manual_update")
         manual_observation = conn.execute("SELECT 1 FROM listing_observations WHERE campaign_id=? AND event_kind='manual_update' LIMIT 1", (row["id"],)).fetchone()
-        if manual_update or manual_observation:
+        if (manual_update or manual_observation) and row["id"] not in forced_campaign_ids:
             summary["skipped_manual"] += 1
             continue
         next_status = details["status"]

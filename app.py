@@ -579,6 +579,19 @@ def create_app(config=None):
         if migration_claim.rowcount:
             reconciliation_report=listing_reconciliation.reconcile_campaigns(c,now=now())
             app.logger.warning("Property listing reconciliation v8: %s",json.dumps(reconciliation_report,sort_keys=True))
+        # Correct the one verified campaign whose stale manual edit shielded it
+        # from v8. Keep the exception bound to both its normalized MLS and address.
+        target_mls=normalize_mls("A2318778")
+        target_address=normalize_address("108 Cattail Run")
+        migration_claim=c.execute("INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(9,?)",(now(),))
+        if migration_claim.rowcount:
+            matches=[row for row in c.execute("SELECT lc.id,hp.address_line,lc.mls_number_normalized FROM listing_campaigns lc JOIN home_properties hp ON hp.id=lc.property_id WHERE lc.source_kind='authorized_feed'") if normalize_mls(row["mls_number_normalized"])==target_mls and normalize_address(row["address_line"])==target_address]
+            target_report={"target_mls":"A2318778","target_address":"108 Cattail Run","exact_match_count":len(matches)}
+            if len(matches)==1:
+                target_report.update(listing_reconciliation.reconcile_campaigns(c,now=now(),force_campaign_ids={matches[0]["id"]},campaign_ids={matches[0]["id"]}))
+            else:
+                target_report["skipped_reason"]="Expected one exact authorized-feed MLS and address match"
+            app.logger.warning("Property listing reconciliation v9: %s",json.dumps(target_report,sort_keys=True))
     def active(c):
         return c.execute("SELECT value FROM settings WHERE key='active'").fetchone()[0]
     def records(c,sha,collection):
