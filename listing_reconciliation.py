@@ -156,7 +156,7 @@ def audit_campaigns(conn) -> dict:
         report["source_matched"] += 1
         overrides = snapshot.get("manual_overrides") if isinstance(snapshot.get("manual_overrides"), dict) else {}
         current_sold = overrides.get("sold_price_cents", fields.get("sold_price_cents"))
-        current_display = current_sold if row["market_status"] == "sold" else row["asking_price_cents"]
+        current_display = current_sold if row["market_status"] == "sold" and type(current_sold) is int and current_sold >= 0 else row["asking_price_cents"]
         expected_display = details["sold_price_cents"] if details["status"] == "sold" else details["asking_price_cents"]
         mismatch = row["market_status"] != details["status"] or (expected_display is not None and current_display != expected_display)
         manual_observation = conn.execute("SELECT observed_at,source_url,payload_json FROM listing_observations WHERE campaign_id=? AND event_kind='manual_update' ORDER BY observed_at DESC LIMIT 1", (row["id"],)).fetchone()

@@ -614,6 +614,10 @@ def create_app(config=None):
         if migration_claim.rowcount:
             audit_report=listing_reconciliation.audit_campaigns(c)
             app.logger.warning("Property listing reconciliation v13 final audit: %s",json.dumps(audit_report,sort_keys=True))
+        migration_claim=c.execute("INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(14,?)",(now(),))
+        if migration_claim.rowcount:
+            audit_report=listing_reconciliation.audit_campaigns(c)
+            app.logger.warning("Property listing reconciliation v14 final display audit: %s",json.dumps(audit_report,sort_keys=True))
     def active(c):
         return c.execute("SELECT value FROM settings WHERE key='active'").fetchone()[0]
     def records(c,sha,collection):
