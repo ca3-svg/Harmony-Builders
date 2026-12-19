@@ -592,6 +592,13 @@ def create_app(config=None):
             else:
                 target_report["skipped_reason"]="Expected one exact authorized-feed MLS and address match"
             app.logger.warning("Property listing reconciliation v9: %s",json.dumps(target_report,sort_keys=True))
+        # Re-run the conservative primary-header audit after newer listing
+        # captures have been imported. Exact address + MLS matches can refresh
+        # current status/price; manual edits and unmatchable records stay intact.
+        migration_claim=c.execute("INSERT OR IGNORE INTO app_schema_migrations(version,applied_at) VALUES(10,?)",(now(),))
+        if migration_claim.rowcount:
+            reconciliation_report=listing_reconciliation.reconcile_campaigns(c,now=now())
+            app.logger.warning("Property listing reconciliation v10 full audit: %s",json.dumps(reconciliation_report,sort_keys=True))
     def active(c):
         return c.execute("SELECT value FROM settings WHERE key='active'").fetchone()[0]
     def records(c,sha,collection):
