@@ -357,6 +357,7 @@ def create_app(config=None):
         );
         CREATE INDEX IF NOT EXISTS research_candidates_house ON research_candidates(property_id,status,created_at);
         CREATE TABLE IF NOT EXISTS user_model_media(id TEXT PRIMARY KEY,model_id TEXT NOT NULL,title TEXT NOT NULL,kind TEXT NOT NULL,url TEXT NOT NULL,source_url TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS model_default_photos(model_id TEXT PRIMARY KEY,image_url TEXT NOT NULL,updated_by_name TEXT NOT NULL,updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS app_schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS home_properties(
             id TEXT PRIMARY KEY,
@@ -2580,7 +2581,8 @@ def create_app(config=None):
             for note in notes:
                 if len(legacy.get(note["record_id"],[]))==1:note["record_id"]=legacy[note["record_id"]][0]
             model_preferences=[dict(x) for x in c.execute("SELECT * FROM model_preferences ORDER BY updated_at DESC")]
-            return jsonify(meta=meta,builders=d["builders"],models=d["models"],sources=d["sources"],questions=d["open_questions"],assets=d["web_asset_manifest"],local_assets=local,versions=versions,notes=notes,model_preferences=model_preferences,comments=list_comment_payloads(c),contacts=contacts_payload(c),current_user=session.get("display_name"),lots=d["lot_candidates"],specs=d["specification_sets"],terms=d["builder_purchase_terms"],preferences=d["preference_observations"],decision_evidence=d["web_decision_evidence"],counts={k:len(v) for k,v in d.items()},**normalized)
+            model_photo_defaults=[dict(x) for x in c.execute("SELECT model_id,image_url,updated_by_name,updated_at FROM model_default_photos")]
+            return jsonify(meta=meta,builders=d["builders"],models=d["models"],sources=d["sources"],questions=d["open_questions"],assets=d["web_asset_manifest"],local_assets=local,versions=versions,notes=notes,model_preferences=model_preferences,model_photo_defaults=model_photo_defaults,comments=list_comment_payloads(c),contacts=contacts_payload(c),current_user=session.get("display_name"),lots=d["lot_candidates"],specs=d["specification_sets"],terms=d["builder_purchase_terms"],preferences=d["preference_observations"],decision_evidence=d["web_decision_evidence"],counts={k:len(v) for k,v in d.items()},**normalized)
     @app.get("/api/research/houses")
     def get_research_houses():
         with db() as c:return jsonify(research_snapshot(c))
@@ -2767,6 +2769,115 @@ def create_app(config=None):
                 docs=[a for a in normalized["documents"] if a.get("id")==doc_id]
             return jsonify(ok=True,document=docs[0] if docs else None)
         except (ValueError,TypeError,KeyError) as e:return jsonify(error=str(e)[:300]),400
+    @app.post("/api/models/<model_id>/photos/upload")
+    def upload_model_photos(model_id):
+        files=request.files.getlist("files")
+        if not files or len(files)>5:return jsonify(error="Choose up to five model photos at a time"),400
+        prepared=[]
+        for f in files:
+            content=f.read(20*1024*1024+1)
+            mime,ext=file_type(content)
+            if len(content)>20*1024*1024 or mime not in ("image/png","image/jpeg","image/webp"):
+                return jsonify(error="Use JPEG, PNG or WebP photos up to 20 MB each"),400
+            prepared.append((f,content,mime,ext,hashlib.sha256(content).hexdigest()))
+        stamp=now();added=0;duplicates=0
+        with db() as c:
+            sha,d=state(c)
+            if not any(m.get("model_id")==model_id for m in d.get("models",[])):return jsonify(error="Unknown model"),404
+            relational.build(c,sha,d,rows(d),[])
+            existing={r[0] for r in c.execute("SELECT url FROM user_model_media WHERE model_id=?",(model_id,))}
+            normalized=relational.read(c,sha,d,rows(d),[])
+            model_record_ids={r["id"] for r in normalized.get("rows",[]) if r.get("model_id")==model_id}
+            for doc in normalized.get("documents",[]):
+                if (doc.get("scope")=="model" and doc.get("scope_id")==model_id) or (doc.get("scope")=="record" and doc.get("scope_id") in model_record_ids):
+                    if doc.get("url"):existing.add(doc["url"])
+                    if doc.get("asset_sha"):existing.add("/media/"+doc["asset_sha"])
+            for f,content,mime,ext,digest in prepared:
+                image_url="/media/"+digest
+                if image_url in existing:duplicates+=1;continue
+                media_storage.insert(c,digest,Path(f.filename or ("model-photo"+ext)).name[:250],content,mime,app.config)
+                photo_id="model-image:"+secrets.token_hex(12);title=Path(f.filename or "Model photo").stem[:250] or "Model photo"
+                c.execute("INSERT INTO user_model_media(id,model_id,title,kind,url,source_url,created_at) VALUES(?,?,?,?,?,?,?)",(photo_id,model_id,title,"photo",image_url,"",stamp))
+                c.execute("INSERT OR IGNORE INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,NULL,?)",(sha,photo_id,"model",model_id,title,"photo",image_url,"model_media_source:"))
+                existing.add(image_url);added+=1
+        return jsonify(ok=True,added=added,duplicates=duplicates),201
+    @app.post("/api/models/<model_id>/photos/scrape")
+    def scrape_model_photos(model_id):
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict) or not isinstance(payload.get("url"),str):return jsonify(error="Enter a public model or builder page URL"),400
+        try:source=exa_listing_import.validate_page_url(payload["url"])
+        except exa_listing_import.ExaImportError as exc:return jsonify(error=str(exc)),400
+        key=str(app.config.get("EXA_API_KEY") or "").strip()
+        if not key:return jsonify(error="Exa is not configured on the app server"),503
+        stamp=now();added=0;duplicates=0
+        with db() as c:
+            sha,d=state(c)
+            model=next((r for r in rows(d) if r.get("category")=="Model" and r.get("model_id")==model_id),None)
+            if not model:return jsonify(error="Unknown model"),404
+            known_domains={domain_key(url) for url in [model.get("link")] if safe_url(url)}
+            known_domains.update(domain_key(r[0]) for r in c.execute("SELECT url FROM r_document WHERE version=? AND scope='model' AND scope_id=? AND kind='model_gallery' AND url IS NOT NULL",(sha,model_id)) if safe_url(r[0]))
+            if known_domains and domain_key(source) not in known_domains:
+                return jsonify(error="Use this model’s official builder page as the photo source"),400
+            existing={r[0] for r in c.execute("SELECT url FROM user_model_media WHERE model_id=?",(model_id,))}
+            normalized=relational.read(c,sha,d,rows(d),[])
+            model_record_ids={r["id"] for r in normalized.get("rows",[]) if r.get("model_id")==model_id}
+            for doc in normalized.get("documents",[]):
+                if (doc.get("scope")=="model" and doc.get("scope_id")==model_id) or (doc.get("scope")=="record" and doc.get("scope_id") in model_record_ids):
+                    if doc.get("url"):existing.add(doc["url"])
+                    if doc.get("asset_sha"):existing.add("/media/"+doc["asset_sha"])
+        try:extracted=exa_listing_import.fetch_listing(key,source,require_identity=False)
+        except exa_listing_import.ExaImportError as exc:return jsonify(error=str(exc)),502
+        scraped=extracted.get("photos") or []
+        if not scraped:return jsonify(error="Exa could not find usable model photos on that page. Try the official model page or another builder page."),422
+        with db() as c:
+            sha,d=state(c)
+            if not any(m.get("model_id")==model_id for m in d.get("models",[])):return jsonify(error="Unknown model"),404
+            relational.build(c,sha,d,rows(d),[])
+            for photo in scraped[:50]:
+                image_url=photo.get("url") if isinstance(photo,dict) else None
+                if not isinstance(image_url,str) or not image_url.startswith("https://") or not safe_url(image_url) or image_url==source:continue
+                if image_url in existing:duplicates+=1;continue
+                title=str((photo.get("alt") if isinstance(photo,dict) else "") or "Builder model photo")[:250]
+                photo_id="model-image:"+secrets.token_hex(12)
+                c.execute("INSERT OR IGNORE INTO user_model_media(id,model_id,title,kind,url,source_url,created_at) VALUES(?,?,?,?,?,?,?)",(photo_id,model_id,title,"photo",image_url,source,stamp))
+                if c.execute("SELECT changes()").fetchone()[0]:
+                    c.execute("INSERT OR IGNORE INTO r_document(version,id,scope,scope_id,title,kind,url,asset_sha,state) VALUES(?,?,?,?,?,?,?,NULL,?)",(sha,photo_id,"model",model_id,title,"photo",image_url,"model_media_source:"+source));added+=1;existing.add(image_url)
+                else:duplicates+=1
+            if not added and not duplicates:return jsonify(error="Exa did not return usable model photo links",found=len(scraped)),422
+        return jsonify(ok=True,source_url=source,found=len(scraped),added=added,duplicates=duplicates),201
+    @app.delete("/api/models/<model_id>/photos/<photo_id>")
+    def delete_model_photo(model_id,photo_id):
+        with db() as c:
+            sha=active(c)
+            photo=c.execute("SELECT url FROM user_model_media WHERE id=? AND model_id=?",(photo_id,model_id)).fetchone()
+            if not photo:return jsonify(error="Added model photo not found"),404
+            c.execute("DELETE FROM user_model_media WHERE id=? AND model_id=?",(photo_id,model_id))
+            c.execute("DELETE FROM r_document WHERE version=? AND id=? AND scope='model' AND scope_id=?",(sha,photo_id,model_id))
+            c.execute("DELETE FROM model_default_photos WHERE model_id=? AND image_url=?",(model_id,photo["url"]))
+        return jsonify(ok=True)
+    @app.put("/api/models/<model_id>/default-photo")
+    def set_model_default_photo(model_id):
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict) or (payload.get("url") is not None and (not isinstance(payload["url"],str) or len(payload["url"])>2048)):
+            return jsonify(error="Choose a valid saved model photo"),400
+        chosen=(payload.get("url") or "").strip();actor=session.get("display_name") or "Signed-in user";stamp=now()
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE");sha,d=state(c)
+            if not any(m.get("model_id")==model_id for m in d.get("models",[])):return jsonify(error="Unknown model"),404
+            if chosen:
+                normalized=relational.read(c,sha,d,rows(d),[])
+                model_records={r["id"] for r in normalized.get("rows",[]) if r.get("model_id")==model_id}
+                allowed=set()
+                for doc in normalized.get("documents",[]):
+                    if (doc.get("scope")=="model" and doc.get("scope_id")==model_id) or (doc.get("scope")=="record" and doc.get("scope_id") in model_records):
+                        if doc.get("url"):allowed.add(doc["url"])
+                        if doc.get("asset_sha"):allowed.add("/media/"+doc["asset_sha"])
+                for doc in c.execute("SELECT asset_sha FROM r_user_document WHERE scope='model' AND scope_id=?",(model_id,)):
+                    allowed.add("/media/"+doc[0])
+                if chosen not in allowed:return jsonify(error="That image is not among this model’s saved photos"),409
+                c.execute("INSERT INTO model_default_photos(model_id,image_url,updated_by_name,updated_at) VALUES(?,?,?,?) ON CONFLICT(model_id) DO UPDATE SET image_url=excluded.image_url,updated_by_name=excluded.updated_by_name,updated_at=excluded.updated_at",(model_id,chosen,actor,stamp))
+            else:c.execute("DELETE FROM model_default_photos WHERE model_id=?",(model_id,))
+        return jsonify(ok=True,model_id=model_id,image_url=chosen or None)
     @app.get("/media/<sha>")
     def view_media(sha):
         if not re.fullmatch("[0-9a-f]{64}",sha):abort(404)
