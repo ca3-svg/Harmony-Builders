@@ -326,7 +326,6 @@ header h1 { font-size: clamp(1.35rem, 2.4vw, 1.8rem); }
 .workspace-search { display: flex; gap: 8px; max-width: 540px; margin-bottom: 20px; }
 .workspace-search input { min-width: 0; }
 .workspace-page.home-active .workspace-search { display: none; }
-.workspace-page[data-initial-view="models"] #home .workspace-heading { margin-top: 16px; }
 .workspace-page[data-initial-view="models"] :is(.home-shortcuts, .home-hero > h2, .home-hero > p) { display: none; }
 .workspace-page[data-initial-view="models"] .home-hero { padding: 0 0 16px; background: none; }
 .workspace-heading, .workspace-page .entity-hero {
