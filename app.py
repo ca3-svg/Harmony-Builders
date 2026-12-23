@@ -389,6 +389,13 @@ def create_app(config=None):
             UNIQUE(property_id,image_url)
         );
         CREATE INDEX IF NOT EXISTS home_property_photos_property ON home_property_photos(property_id,created_at,id);
+        CREATE TABLE IF NOT EXISTS home_property_photo_exclusions(
+            property_id TEXT NOT NULL REFERENCES home_properties(id) ON DELETE CASCADE,
+            image_url TEXT NOT NULL,
+            removed_by_name TEXT NOT NULL,
+            removed_at TEXT NOT NULL,
+            PRIMARY KEY(property_id,image_url)
+        );
         CREATE TABLE IF NOT EXISTS home_property_model_links(
             id TEXT PRIMARY KEY, property_id TEXT NOT NULL REFERENCES home_properties(id) ON DELETE CASCADE,
             model_id TEXT NOT NULL, builder_id TEXT, status TEXT NOT NULL CHECK(status IN ('suggested','confirmed','rejected')),
@@ -1095,8 +1102,10 @@ def create_app(config=None):
                         candidates.append({"url":attachment["url"],"alt":str(comment.get("body") or attachment.get("name") or "Family added property photo"),"source_url":""})
         for photo in c.execute("SELECT id,image_url,source_url,alt,created_by_name,created_at FROM home_property_photos WHERE property_id=? ORDER BY created_at,id",(property_id,)):
             candidates.append({"url":photo["image_url"],"alt":photo["alt"] or "Photo added from a listing page","source_url":photo["source_url"],"photo_id":photo["id"],"added_by":photo["created_by_name"],"added_at":photo["created_at"],"user_added":True})
+        excluded={row[0] for row in c.execute("SELECT image_url FROM home_property_photo_exclusions WHERE property_id=?",(property_id,))}
         unique=[];seen=set()
         for photo in candidates:
+            if photo["url"] in excluded:continue
             if photo["url"] in seen:continue
             seen.add(photo["url"]);unique.append(photo)
         preferred=str(c.execute("SELECT default_photo_url FROM home_properties WHERE id=?",(property_id,)).fetchone()[0] or "")
@@ -1875,7 +1884,9 @@ def create_app(config=None):
                     duplicates+=1;continue
                 photo_id=secrets.token_urlsafe(18)
                 c.execute("INSERT OR IGNORE INTO home_property_photos(id,property_id,image_url,source_url,alt,created_by_name,created_at) VALUES(?,?,?,?,?,?,?)",(photo_id,property_id,image_url,source,str(photo.get("alt") or "Listing photo")[:300],actor,stamp))
-                if c.execute("SELECT changes()").fetchone()[0]:added+=1;existing.add(image_url)
+                if c.execute("SELECT changes()").fetchone()[0]:
+                    c.execute("DELETE FROM home_property_photo_exclusions WHERE property_id=? AND image_url=?",(property_id,image_url))
+                    added+=1;existing.add(image_url)
             if not added and not duplicates:return jsonify(error="Exa could not import usable image links from that page",found=len(scraped)),422
             result=purchase_property_payload(c,property_id)
         return jsonify(property=result,source_url=source,found=len(scraped),added=added,duplicates=duplicates),201
@@ -1887,6 +1898,23 @@ def create_app(config=None):
             if not row:return jsonify(error="Saved photo not found"),404
             c.execute("DELETE FROM home_property_photos WHERE id=?",(photo_id,))
             c.execute("UPDATE home_properties SET default_photo_url=CASE WHEN default_photo_url=? THEN '' ELSE default_photo_url END,updated_by_name=?,updated_at=? WHERE id=?",(row["image_url"],actor,stamp,property_id))
+            result=purchase_property_payload(c,property_id)
+        return jsonify(property=result)
+    @app.delete("/api/home-properties/<property_id>/photos/selected")
+    def remove_selected_home_property_photo(property_id):
+        payload=request.get_json(silent=True)
+        image_url=payload.get("url","").strip() if isinstance(payload,dict) and isinstance(payload.get("url"),str) else ""
+        if not image_url or len(image_url)>2048:return jsonify(error="Choose a saved photo to remove"),400
+        stamp=now();actor=session.get("display_name") or "Signed-in user"
+        with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if not c.execute("SELECT 1 FROM home_properties WHERE id=?",(property_id,)).fetchone():return jsonify(error="Property not found"),404
+            current=purchase_property_payload(c,property_id)
+            if image_url not in {photo.get("url") for photo in current.get("photos",[])}:
+                return jsonify(error="That photo is no longer saved on this property. Refresh and choose another."),409
+            c.execute("DELETE FROM home_property_photos WHERE property_id=? AND image_url=?",(property_id,image_url))
+            c.execute("INSERT INTO home_property_photo_exclusions(property_id,image_url,removed_by_name,removed_at) VALUES(?,?,?,?) ON CONFLICT(property_id,image_url) DO UPDATE SET removed_by_name=excluded.removed_by_name,removed_at=excluded.removed_at",(property_id,image_url,actor,stamp))
+            c.execute("UPDATE home_properties SET default_photo_url=CASE WHEN default_photo_url=? THEN '' ELSE default_photo_url END,updated_by_name=?,updated_at=? WHERE id=?",(image_url,actor,stamp,property_id))
             result=purchase_property_payload(c,property_id)
         return jsonify(property=result)
     @app.put("/api/home-properties/<property_id>/default-photo")
