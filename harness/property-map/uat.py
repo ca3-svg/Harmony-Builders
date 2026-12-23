@@ -353,13 +353,15 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 page.screenshot(path=str(OUT / "properties-modal-desktop.png"),full_page=False)
                 opener=first_card
                 page.locator("#home-property-modal-close").click()
+                page.wait_for_function("!new URLSearchParams(location.search).has('property')",timeout=3000)
                 opener_restored=not modal.evaluate("e=>e.open") and opener.evaluate("e=>document.activeElement===e")
                 record("modal_close_restores_focus",opener_restored,"Closing the property dialog returns focus to the card that opened it.")
+                url_before_modal=page.url
                 page.locator(".property-card-open").first.click()
                 page.locator("#home-property-modal").wait_for(state="visible",timeout=10000)
                 page.go_back(wait_until="domcontentloaded",timeout=10000)
-                browser_back_closed=not page.locator("#home-property-modal").evaluate("e=>e.open") and "property=" not in page.url
-                record("browser_back_closes_property_modal",browser_back_closed,json.dumps({"url":page.url,"dialog_open":page.locator("#home-property-modal").evaluate("e=>e.open")}))
+                browser_back_closed=not page.locator("#home-property-modal").evaluate("e=>e.open") and page.url.split("?",1)[0]==url_before_modal.split("?",1)[0]
+                record("browser_back_closes_property_modal",browser_back_closed,json.dumps({"url":page.url,"expected_path":url_before_modal.split("?",1)[0],"dialog_open":page.locator("#home-property-modal").evaluate("e=>e.open")}))
                 page.locator("#properties-table-view").click()
                 table=page.locator("#property-table-mode-panel")
                 table_visible=table.is_visible() and page.locator("#home-property-table-body tr").count()==len(fixtures)
@@ -486,15 +488,15 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 outline_style=lot_path.evaluate("e=>({width:getComputedStyle(e).strokeWidth,opacity:getComputedStyle(e).strokeOpacity,baseWidth:e.getAttribute('stroke-width'),baseOpacity:e.getAttribute('stroke-opacity')})")
                 primary_marker.dispatch_event("click")
                 selected_pin=primary_marker.locator("[data-pin-shape]")
-                beacon_state=primary_marker.evaluate("e=>{const beacon=e.querySelector('[data-selection-beacon]'),dot=e.querySelector('[data-selection-beacon-dot]'),pulse=e.querySelector('[data-selection-pulse]'),r=dot?.getBoundingClientRect();return {active:e.getAttribute('aria-pressed')==='true'&&getComputedStyle(beacon).display!=='none',pulseCount:beacon?.querySelectorAll('[data-selection-pulse]').length||0,animation:pulse?getComputedStyle(pulse).animationName:'none',dotWidth:r?.width||0,dotHeight:r?.height||0}}")
+                beacon_state=primary_marker.evaluate("e=>{const beacon=e.querySelector('[data-selection-beacon]'),pulse=e.querySelector('[data-selection-pulse]'),pin=e.querySelector('[data-pin-shape]');return {active:e.getAttribute('aria-pressed')==='true'&&getComputedStyle(beacon).display!=='none',pulseCount:beacon?.querySelectorAll('[data-selection-pulse]').length||0,dotCount:e.querySelectorAll('[data-selection-beacon-dot]').length,animation:pulse?getComputedStyle(pulse).animationName:'none',beaconTransform:beacon?.getAttribute('transform'),selectedPinFill:pin?.getAttribute('fill')}}")
                 selected_transform=primary_marker.locator("[data-marker-symbol]").get_attribute("transform") or ""
                 selected_scale=float(re.search(r"scale\(([^)]+)\)",selected_transform).group(1))
                 selected_state=primary_marker.get_attribute("aria-pressed")=="true" and primary_marker.get_attribute("data-selected")=="true"
                 unselected_marker=secondary_marker
                 unselected_transform=unselected_marker.locator("[data-marker-symbol]").get_attribute("transform") or ""
                 unselected_scale=float(re.search(r"scale\(([^)]+)\)",unselected_transform).group(1))
-                pin_shape_ok=selected_pin.get_attribute("d",).startswith("M0 0C") and selected_pin.get_attribute("fill")=="#ea4335" and selected_state and selected_scale/unselected_scale>=1.48
-                beacon_ok=beacon_state["active"] and beacon_state["pulseCount"]==3 and beacon_state["animation"]=="munzil-property-beacon"
+                pin_shape_ok=selected_pin.get_attribute("d",).startswith("M0 0C") and selected_pin.get_attribute("fill")=="#d92d20" and selected_state and selected_scale/unselected_scale>=1.48
+                beacon_ok=beacon_state["active"] and beacon_state["pulseCount"]==1 and beacon_state["dotCount"]==0 and beacon_state["beaconTransform"]=="translate(0 -21)" and beacon_state["animation"]=="munzil-property-beacon"
                 outline_ok=outline_style["baseWidth"]==".45" and outline_style["baseOpacity"]==".5" and float(outline_style["width"].replace("px",""))<=1.5 and float(outline_style["opacity"])<=.8
                 record("google_style_pin_status_color_and_selected_scale",pin_shape_ok,json.dumps({"teardrop_pin":selected_pin.get_attribute("d",).startswith("M0 0C"),"listed_status_color":selected_pin.get_attribute("fill"),"selected":selected_state,"selected_to_unselected_scale_ratio":selected_scale/unselected_scale,"expected_ratio":1.5}))
                 record("selected_property_has_visible_red_radiating_beacon",beacon_ok,json.dumps(beacon_state))
@@ -513,11 +515,11 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 baseline_scale=map_symbol_scale("map-property-2")
                 symbol_diameter=20*baseline_scale
                 zoom_button=page.locator('#property-map-canvas').get_by_role("button",name="Zoom in",exact=True)
-                beacon_dot=primary_marker.locator("[data-selection-beacon-dot]")
-                beacon_width_before=beacon_dot.evaluate("e=>e.getBoundingClientRect().width")
+                beacon_group=primary_marker.locator("[data-selection-beacon]")
+                beacon_width_before=beacon_group.evaluate("e=>e.getScreenCTM().a")
                 for _ in range(4):zoom_button.click()
                 page.wait_for_timeout(250)  # Let the map's documented smooth zoom transition settle.
-                beacon_width_after=beacon_dot.evaluate("e=>e.getBoundingClientRect().width")
+                beacon_width_after=beacon_group.evaluate("e=>e.getScreenCTM().a")
                 beacon_zoom_stable=abs(beacon_width_before-beacon_width_after)<=.25
                 record("selected_beacon_keeps_screen_size_across_zoom",beacon_zoom_stable,json.dumps({"before_px":beacon_width_before,"after_px":beacon_width_after,"tolerance_px":.25}))
                 for _ in range(7):zoom_button.click()
@@ -631,9 +633,10 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                     detail_page.get_by_role("button",name="Expand interactive lot map",exact=True).click()
                     detail_marker=detail_map.locator(f'[data-property-marker][data-property-id="{first["id"]}"]')
                     detail_marker.wait_for(state="attached")
-                    detail_beacon=detail_marker.evaluate("e=>({pressed:e.getAttribute('aria-pressed'),active:getComputedStyle(e.querySelector('[data-selection-beacon]')).display!=='none',pulse:e.querySelector('[data-selection-pulse]')?getComputedStyle(e.querySelector('[data-selection-pulse]')).animationName:'none'})")
-                    detail_beacon_ok=detail_beacon["pressed"]=="true" and detail_beacon["active"] and detail_beacon["pulse"]=="munzil-property-beacon"
+                    detail_beacon=detail_marker.evaluate("e=>({pressed:e.getAttribute('aria-pressed'),active:getComputedStyle(e.querySelector('[data-selection-beacon]')).display!=='none',pulse:e.querySelector('[data-selection-pulse]')?getComputedStyle(e.querySelector('[data-selection-pulse]')).animationName:'none',dotCount:e.querySelectorAll('[data-selection-beacon-dot]').length,selectedPinFill:e.querySelector('[data-pin-shape]')?.getAttribute('fill')})")
+                    detail_beacon_ok=detail_beacon["pressed"]=="true" and detail_beacon["active"] and detail_beacon["pulse"]=="munzil-property-beacon" and detail_beacon["dotCount"]==0 and detail_beacon["selectedPinFill"]=="#d92d20"
                     detail_map.scroll_into_view_if_needed()
+                    detail_page.wait_for_timeout(250)
                     detail_page.screenshot(path=str(OUT/"property-detail-map-selected-beacon.png"),full_page=False)
                     detail_context.close()
                 else:
@@ -817,11 +820,11 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 keyboard_ok = focus_visible and second["address_line"] in keyboard_detail
                 record("keyboard_selection_and_visible_focus", keyboard_ok, f"focus visible={focus_visible}; target={second['id']}; inspector={keyboard_detail[:500]}")
                 reduced_motion = page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
-                reduced_beacon=page.locator(f'#property-map [data-property-marker][data-property-id="{second["id"]}"] [data-selection-beacon-dot]')
+                reduced_beacon=page.locator(f'#property-map [data-property-marker][data-property-id="{second["id"]}"]')
                 reduced_motion_beacon_ok=(reduced_motion and reduced_beacon.count()==1 and
-                    reduced_beacon.evaluate("e=>e.getAttribute('fill')==='#d92d20'&&getComputedStyle(e.parentElement.querySelector('[data-selection-pulse]')).animationName==='none'"))
+                    reduced_beacon.evaluate("e=>{const pulse=e.querySelector('[data-selection-pulse]');return e.getAttribute('aria-pressed')==='true'&&e.querySelector('[data-pin-shape]').getAttribute('fill')==='#d92d20'&&e.querySelectorAll('[data-selection-pulse]').length===1&&getComputedStyle(pulse).animationName==='none'&&Number(getComputedStyle(pulse).opacity)>=.4&&e.querySelectorAll('[data-selection-beacon-dot]').length===0}"))
                 record("reduced_motion_keeps_static_selected_beacon",reduced_motion_beacon_ok,
-                       f"Reduced motion active={reduced_motion}; static red selected dot remains visible and pulses are disabled.")
+                       f"Reduced motion active={reduced_motion}; the selected red pin remains visible without a center dot and pulses are disabled.")
                 page.locator("#properties-cards-view").click()
                 list_after_tiles = (page.locator("#property-map-selection-list [data-property-list-item]").count()
                                     + page.locator("#unlocated-properties [data-property-id]").count()) == len(fixtures)
