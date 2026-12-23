@@ -479,6 +479,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 outline_style=lot_path.evaluate("e=>({width:getComputedStyle(e).strokeWidth,opacity:getComputedStyle(e).strokeOpacity,baseWidth:e.getAttribute('stroke-width'),baseOpacity:e.getAttribute('stroke-opacity')})")
                 primary_marker.dispatch_event("click")
                 selected_pin=primary_marker.locator("[data-pin-shape]")
+                beacon_state=primary_marker.evaluate("e=>{const beacon=e.querySelector('[data-selection-beacon]'),dot=e.querySelector('[data-selection-beacon-dot]'),pulse=e.querySelector('[data-selection-pulse]'),r=dot?.getBoundingClientRect();return {active:e.getAttribute('aria-pressed')==='true'&&getComputedStyle(beacon).display!=='none',pulseCount:beacon?.querySelectorAll('[data-selection-pulse]').length||0,animation:pulse?getComputedStyle(pulse).animationName:'none',dotWidth:r?.width||0,dotHeight:r?.height||0}}")
                 selected_transform=primary_marker.locator("[data-marker-symbol]").get_attribute("transform") or ""
                 selected_scale=float(re.search(r"scale\(([^)]+)\)",selected_transform).group(1))
                 selected_state=primary_marker.get_attribute("aria-pressed")=="true" and primary_marker.get_attribute("data-selected")=="true"
@@ -486,8 +487,10 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 unselected_transform=unselected_marker.locator("[data-marker-symbol]").get_attribute("transform") or ""
                 unselected_scale=float(re.search(r"scale\(([^)]+)\)",unselected_transform).group(1))
                 pin_shape_ok=selected_pin.get_attribute("d",).startswith("M0 0C") and selected_pin.get_attribute("fill")=="#ea4335" and selected_state and selected_scale/unselected_scale>=1.48
+                beacon_ok=beacon_state["active"] and beacon_state["pulseCount"]==3 and beacon_state["animation"]=="munzil-property-beacon"
                 outline_ok=outline_style["baseWidth"]==".45" and outline_style["baseOpacity"]==".5" and float(outline_style["width"].replace("px",""))<=1.5 and float(outline_style["opacity"])<=.8
                 record("google_style_pin_status_color_and_selected_scale",pin_shape_ok,json.dumps({"teardrop_pin":selected_pin.get_attribute("d",).startswith("M0 0C"),"listed_status_color":selected_pin.get_attribute("fill"),"selected":selected_state,"selected_to_unselected_scale_ratio":selected_scale/unselected_scale,"expected_ratio":1.5}))
+                record("selected_property_has_visible_red_radiating_beacon",beacon_ok,json.dumps(beacon_state))
                 selected_on_top=primary_marker.evaluate("e=>e===e.ownerSVGElement.lastElementChild")
                 record("selected_property_pin_renders_above_all_map_symbols",selected_on_top,"The selected marker is promoted above all other map symbols and removed from its former cluster.")
                 record("lot_outlines_are_thin_translucent_and_readable",outline_ok,json.dumps(outline_style))
@@ -503,6 +506,13 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 baseline_scale=map_symbol_scale("map-property-2")
                 symbol_diameter=20*baseline_scale
                 zoom_button=page.locator('#property-map-canvas').get_by_role("button",name="Zoom in",exact=True)
+                beacon_dot=primary_marker.locator("[data-selection-beacon-dot]")
+                beacon_width_before=beacon_dot.evaluate("e=>e.getBoundingClientRect().width")
+                for _ in range(4):zoom_button.click()
+                page.wait_for_timeout(250)  # Let the map's documented smooth zoom transition settle.
+                beacon_width_after=beacon_dot.evaluate("e=>e.getBoundingClientRect().width")
+                beacon_zoom_stable=abs(beacon_width_before-beacon_width_after)<=.25
+                record("selected_beacon_keeps_screen_size_across_zoom",beacon_zoom_stable,json.dumps({"before_px":beacon_width_before,"after_px":beacon_width_after,"tolerance_px":.25}))
                 for _ in range(7):zoom_button.click()
                 zoomed_scale=map_symbol_scale("map-property-2")
                 spiderfy_count=page.locator('#property-map-canvas').get_attribute('data-spiderfied-property-count')
@@ -776,6 +786,11 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 keyboard_ok = focus_visible and second["address_line"] in keyboard_detail
                 record("keyboard_selection_and_visible_focus", keyboard_ok, f"focus visible={focus_visible}; target={second['id']}; inspector={keyboard_detail[:500]}")
                 reduced_motion = page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+                reduced_beacon=page.locator(f'#property-map [data-property-marker][data-property-id="{second["id"]}"] [data-selection-beacon-dot]')
+                reduced_motion_beacon_ok=(reduced_motion and reduced_beacon.count()==1 and
+                    reduced_beacon.evaluate("e=>e.getAttribute('fill')==='#d92d20'&&getComputedStyle(e.parentElement.querySelector('[data-selection-pulse]')).animationName==='none'"))
+                record("reduced_motion_keeps_static_selected_beacon",reduced_motion_beacon_ok,
+                       f"Reduced motion active={reduced_motion}; static red selected dot remains visible and pulses are disabled.")
                 page.locator("#properties-cards-view").click()
                 list_after_tiles = (page.locator("#property-map-selection-list [data-property-list-item]").count()
                                     + page.locator("#unlocated-properties [data-property-id]").count()) == len(fixtures)
@@ -822,7 +837,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
     passed = {item["id"] for item in cases if item["passed"]}
     required = {
         "generated_evidence_desktop", "generated_evidence_mobile",
-        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "property_marker_uses_official_point_inside_numbered_lot", "county_gis_exact_parcel_marker_opens_property", "dense_properties_cluster_without_overlap", "zoomed_dense_same_lot_records_all_individually_selectable", "lot_property_type_and_market_status_have_separate_encodings", "google_style_pin_status_color_and_selected_scale", "selected_property_pin_renders_above_all_map_symbols", "lot_outlines_are_thin_translucent_and_readable", "deep_zoom_reaches_stable_maximum", "max_detail_tile_zoom_19_requested", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
+        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "property_marker_uses_official_point_inside_numbered_lot", "county_gis_exact_parcel_marker_opens_property", "dense_properties_cluster_without_overlap", "zoomed_dense_same_lot_records_all_individually_selectable", "lot_property_type_and_market_status_have_separate_encodings", "google_style_pin_status_color_and_selected_scale", "selected_property_has_visible_red_radiating_beacon", "selected_beacon_keeps_screen_size_across_zoom", "reduced_motion_keeps_static_selected_beacon", "selected_property_pin_renders_above_all_map_symbols", "lot_outlines_are_thin_translucent_and_readable", "deep_zoom_reaches_stable_maximum", "max_detail_tile_zoom_19_requested", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
         "properties_cards_default", "property_cards_grid_layout", "compact_card_density_and_key_facts", "comfortable_card_density_four_columns", "card_density_preference_persists", "mobile_compact_card_row_layout", "mobile_comfortable_cards_stack_photo_and_details", "card_opens_fullscreen_modal", "modal_close_restores_focus", "property_table_view_sorting", "mobile_cards_grid_and_modal", "mobile_modal_escape_and_focus",
         "linked_property_surfaces_its_lot_context",
         "marker_selection_and_detail_panel", "list_selection_and_marker_sync", "market_status_and_review_stage_filters", "filters_follow_cards_map_switch",
