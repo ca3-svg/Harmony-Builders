@@ -2804,13 +2804,15 @@ def create_app(config=None):
     @app.post("/api/models/<model_id>/photos/upload")
     def upload_model_photos(model_id):
         files=request.files.getlist("files")
-        if not files or len(files)>5:return jsonify(error="Choose up to five model photos at a time"),400
-        prepared=[]
+        if not files or len(files)>50:return jsonify(error="Choose up to 50 model photos at a time"),400
+        prepared=[];total=0
         for f in files:
             content=f.read(20*1024*1024+1)
+            total+=len(content)
             mime,ext=file_type(content)
             if len(content)>20*1024*1024 or mime not in ("image/png","image/jpeg","image/webp"):
                 return jsonify(error="Use JPEG, PNG or WebP photos up to 20 MB each"),400
+            if total>80*1024*1024:return jsonify(error="Photos in one upload must total 80 MB or less. Upload a smaller batch."),400
             prepared.append((f,content,mime,ext,hashlib.sha256(content).hexdigest()))
         stamp=now();added=0;duplicates=0
         with db() as c:
@@ -2982,7 +2984,8 @@ def create_app(config=None):
         if len(body)>5000:return jsonify(error="Comments must be 5,000 characters or less"),400
         if not body and not files:return jsonify(error="Write a comment or attach a file"),400
         if len(contact_id)>500:return jsonify(error="Invalid contact link"),400
-        if len(files)>COMMENT_FILE_COUNT:return jsonify(error="Attach up to five files per comment"),400
+        max_files=50 if entity_type=="home_property" else COMMENT_FILE_COUNT
+        if len(files)>max_files:return jsonify(error=f"Attach up to {max_files} files per comment"),400
         author_name=session.get("display_name")
         if author_name not in FAMILY_MEMBERS:return jsonify(error="Sign in again and choose your name"),401
         try:
