@@ -449,7 +449,7 @@
       }else outdoor.append(node("p",p.map_location?.state==="ambiguous"?"This address could match more than one lot. Confirm the correct lot on the map to share its setting.":"No exact lot link is saved, so this property does not inherit lot-setting data. Link it to a lot on the map first.","muted"));
       mapSection.append(outdoor);
       mapToggle.addEventListener("click",()=>{const expanded=mapSection.classList.toggle("is-map-expanded");mapToggle.setAttribute("aria-expanded",String(expanded));mapToggle.textContent=expanded?"Collapse interactive lot map":"Expand interactive lot map"});
-      let mapMounted=false;const mountPropertyMap=async()=>{if(mapMounted||!window.MunzilLotMap)return;mapMounted=true;try{const list=await api("/api/home-properties");window.__munzilProperties=list.properties||[];window.MunzilLotMap.mount(map,p.address_line||"")}catch(_){window.MunzilLotMap.mount(map,p.address_line||"")}};
+      let mapMounted=false;const mountPropertyMap=async()=>{if(mapMounted||!window.MunzilLotMap)return;mapMounted=true;try{const list=await api("/api/home-properties");window.__munzilProperties=list.properties||[];window.MunzilLotMap.mount(map,p.address_line||"",p.id)}catch(_){window.MunzilLotMap.mount(map,p.address_line||"",p.id)}};
       mountPropertyMap();
       const exaPanel=exaListingDetailsPanel(id,campaign,refresh);
       if(exaPanel){exaPanel.id="property-source-history"}

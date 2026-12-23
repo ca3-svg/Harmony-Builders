@@ -261,6 +261,13 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"properties": fixtures, "source_mode": "uat_fixture", "count": len(fixtures)}))
 
                 page.route("**/api/home-properties**", property_api)
+                def property_detail_page_route(route):
+                    response=route.fetch(url=base+"/homes-for-sale")
+                    html=response.text()
+                    html=re.sub(r'data-initial-view="[^"]+"','data-initial-view="home-property-detail"',html,count=1)
+                    html=re.sub(r'data-entity-id="[^"]*"',f'data-entity-id="{fixtures[0]["id"]}"',html,count=1)
+                    route.fulfill(response=response,body=html)
+                page.route("**/homes/map-property-1",property_detail_page_route)
                 def lot_context_api(route):
                     path=urlparse(route.request.url).path
                     if path=="/api/lot-context":
@@ -609,6 +616,30 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 detail_link=inspector.get_by_role("link", name="Open property")
                 route_ok=detail_link.count()==1 and detail_link.get_attribute("href")==f'/homes/{first["id"]}'
                 record("existing_property_detail_route_remains_openable",route_ok,"Selected property links to its existing full detail route")
+                if route_ok:
+                    detail_context=browser.new_context(viewport={"width":1280,"height":800},device_scale_factor=1)
+                    detail_page=detail_context.new_page()
+                    detail_page.route("**/api/home-properties**",property_api)
+                    detail_page.route("**/homes/map-property-1",property_detail_page_route)
+                    detail_page.goto(base+"/login",wait_until="domcontentloaded")
+                    detail_page.locator("#display_name").select_option("Shaun")
+                    detail_page.locator("#password").fill("uat-long-password")
+                    detail_page.locator("button[type=submit]").click()
+                    detail_page.goto(base+detail_link.get_attribute("href"),wait_until="domcontentloaded")
+                    detail_map=detail_page.locator("#property-location-section .property-detail-map")
+                    detail_map.wait_for(state="attached")
+                    detail_page.get_by_role("button",name="Expand interactive lot map",exact=True).click()
+                    detail_marker=detail_map.locator(f'[data-property-marker][data-property-id="{first["id"]}"]')
+                    detail_marker.wait_for(state="attached")
+                    detail_beacon=detail_marker.evaluate("e=>({pressed:e.getAttribute('aria-pressed'),active:getComputedStyle(e.querySelector('[data-selection-beacon]')).display!=='none',pulse:e.querySelector('[data-selection-pulse]')?getComputedStyle(e.querySelector('[data-selection-pulse]')).animationName:'none'})")
+                    detail_beacon_ok=detail_beacon["pressed"]=="true" and detail_beacon["active"] and detail_beacon["pulse"]=="munzil-property-beacon"
+                    detail_map.scroll_into_view_if_needed()
+                    detail_page.screenshot(path=str(OUT/"property-detail-map-selected-beacon.png"),full_page=False)
+                    detail_context.close()
+                else:
+                    detail_beacon={"route":"not openable"};detail_beacon_ok=False
+                record("property_detail_map_shows_selected_property_beacon",detail_beacon_ok,json.dumps(detail_beacon))
+                page.goto(base+"/homes-for-sale",wait_until="domcontentloaded")
 
                 second = fixtures[1]
                 page.locator("#properties-cards-view").click()
@@ -837,7 +868,7 @@ application.run(host='127.0.0.1', port={port}, debug=False)
     passed = {item["id"] for item in cases if item["passed"]}
     required = {
         "generated_evidence_desktop", "generated_evidence_mobile",
-        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "property_marker_uses_official_point_inside_numbered_lot", "county_gis_exact_parcel_marker_opens_property", "dense_properties_cluster_without_overlap", "zoomed_dense_same_lot_records_all_individually_selectable", "lot_property_type_and_market_status_have_separate_encodings", "google_style_pin_status_color_and_selected_scale", "selected_property_has_visible_red_radiating_beacon", "selected_beacon_keeps_screen_size_across_zoom", "reduced_motion_keeps_static_selected_beacon", "selected_property_pin_renders_above_all_map_symbols", "lot_outlines_are_thin_translucent_and_readable", "deep_zoom_reaches_stable_maximum", "max_detail_tile_zoom_19_requested", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
+        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "property_marker_uses_official_point_inside_numbered_lot", "county_gis_exact_parcel_marker_opens_property", "dense_properties_cluster_without_overlap", "zoomed_dense_same_lot_records_all_individually_selectable", "lot_property_type_and_market_status_have_separate_encodings", "google_style_pin_status_color_and_selected_scale", "selected_property_has_visible_red_radiating_beacon", "selected_beacon_keeps_screen_size_across_zoom", "reduced_motion_keeps_static_selected_beacon", "property_detail_map_shows_selected_property_beacon", "selected_property_pin_renders_above_all_map_symbols", "lot_outlines_are_thin_translucent_and_readable", "deep_zoom_reaches_stable_maximum", "max_detail_tile_zoom_19_requested", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
         "properties_cards_default", "property_cards_grid_layout", "compact_card_density_and_key_facts", "comfortable_card_density_four_columns", "card_density_preference_persists", "mobile_compact_card_row_layout", "mobile_comfortable_cards_stack_photo_and_details", "card_opens_fullscreen_modal", "modal_close_restores_focus", "property_table_view_sorting", "mobile_cards_grid_and_modal", "mobile_modal_escape_and_focus",
         "linked_property_surfaces_its_lot_context",
         "marker_selection_and_detail_panel", "list_selection_and_marker_sync", "market_status_and_review_stage_filters", "filters_follow_cards_map_switch",

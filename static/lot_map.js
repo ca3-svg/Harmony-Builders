@@ -9,8 +9,8 @@
   const houseSigmaAddress=value=>{try{const url=new URL(value);if(url.hostname.replace(/^www\./i,"").toLowerCase()!=="housesigma.com")return "";const parts=url.pathname.split("/").filter(Boolean),index=parts.findIndex(part=>part.toLowerCase()==="home"),slug=index>0?parts[index-1]:"";return /\d/.test(slug)?decodeURIComponent(slug).replace(/-+/g," "):""}catch{return ""}};
   let source;
   const load = () => source || (source = fetch("/static/harmony-lots.geojson").then(r => {if(!r.ok)throw Error("Lot map data could not be loaded");return r.json()}));
-  function mount(root, address="") {
-    root.replaceChildren(); root.classList.add("munzil-lot-map"); root.dataset.lotMap=""; root.dataset.mapLoaded="false"; root.dataset.selectedLot=""; root.dataset.matchState="unmatched";
+  function mount(root, address="", selectedPropertyId="") {
+    root.replaceChildren(); root.classList.add("munzil-lot-map"); root.dataset.lotMap=""; root.dataset.mapLoaded="false"; root.dataset.selectedLot=""; root.dataset.matchState="unmatched";root.dataset.propertyId=String(selectedPropertyId||"");
     const tools=document.createElement("div");tools.className="lot-map-tools";
     const search=document.createElement("input");search.type="search";search.placeholder="Search lot address or ID";search.setAttribute("aria-label","Search lot address or ID");
     const status=select("Status"), phase=select("Phase"), type=select("Lot type");
@@ -26,7 +26,7 @@
     const count=document.createElement("span");count.dataset.resultCount="";count.className="lot-map-count";count.setAttribute("role","status");
     const orientation=document.createElement("span");orientation.dataset.mapOrientation="";orientation.className="lot-map-orientation";orientation.setAttribute("aria-live","polite");orientation.textContent="North up";
     const backgroundStatus=document.createElement("span");backgroundStatus.dataset.basemapMessage="";backgroundStatus.className="lot-map-background-status";backgroundStatus.setAttribute("role","status");backgroundStatus.textContent="Road and water background loads when visible.";
-    const isPropertyMap=root.id==="property-map-canvas";const layout=document.createElement("div");if(isPropertyMap)layout.id="property-map-mobile-sheet";layout.className="lot-map-layout";
+    const isPropertyMap=root.id==="property-map-canvas",isPropertyDetailMap=root.classList.contains("property-detail-map"),hasPropertyMarkers=isPropertyMap||isPropertyDetailMap;const layout=document.createElement("div");if(isPropertyMap)layout.id="property-map-mobile-sheet";layout.className="lot-map-layout";
     const viewport=document.createElement("div");viewport.dataset.mapViewport="";viewport.className="lot-map-viewport";viewport.tabIndex=0;viewport.setAttribute("role","group");viewport.setAttribute("aria-label","Harmony lot map. Tap a lot or property to inspect it. Drag with one finger to pan; pinch or twist with two fingers to zoom and rotate. Use arrow keys to pan.");
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 1000 700");svg.setAttribute("role","group");svg.setAttribute("aria-label","Harmony lots and saved property locations");viewport.append(svg);
     const attribution=document.createElement("div");attribution.className="lot-map-attribution";attribution.innerHTML='<a href="https://qcmaps.lotworks.ca/maps/harmony/" target="_blank" rel="noopener noreferrer">Harmony plan imagery · LotWorks / Qualico</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>';viewport.append(attribution);
@@ -120,14 +120,19 @@
         group.addEventListener("click",()=>{svg.querySelectorAll("[data-property-marker]").forEach(marker=>marker.setAttribute("aria-pressed","false"));group.setAttribute("aria-pressed","true");choose(feature,{propertyId:property.id});window.dispatchEvent(new CustomEvent("property-map-selected",{detail:{propertyId:property.id}}))});
         group.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();group.dispatchEvent(new MouseEvent("click",{bubbles:true}))}});propertyMarkerLayer.append(group);markerRecords.push({property,feature,x,y,group,anchorSource:countyPoint?"rocky_view_county_parcel_point":mappedPoint?"official_lot_map_point":"lot_polygon_fallback",countyParcel:Boolean(countyPoint)});
       }
-      if(isPropertyMap)for(const property of window.__munzilProperties||[]){
+      const mapProperties=isPropertyDetailMap?(window.__munzilProperties||[]).filter(property=>String(property.id)===String(selectedPropertyId||root.dataset.propertyId)):(window.__munzilProperties||[]);
+      if(hasPropertyMarkers)for(const property of mapProperties){
         const location=property.map_location||{},byId=location.lot_feature_id?features.filter(feature=>String(feature.id)===String(location.lot_feature_id)):[];
         let matches=byId.length===1?byId:propertyFeatures.get(lotAddressKey(property.address_line||""))||[];
         if(!matches.length){for(const listing of property.listings||[]){const sourceAddress=houseSigmaAddress(listing.listing_url);const sourceMatches=propertyFeatures.get(lotAddressKey(sourceAddress))||[];if(sourceMatches.length){matches=sourceMatches;break}}}
         if(matches.length===1&&location.state!=="ambiguous")addPropertyMarker(property,matches[0]);
         else if(location.method==="county_parcel_address"&&location.county_parcel_id&&Number.isFinite(Number(location.latitude))&&Number.isFinite(Number(location.longitude))){const id=`county-parcel-${location.county_parcel_id}`;addPropertyMarker(property,{type:"Feature",id,geometry:{type:"Point",coordinates:[Number(location.longitude),Number(location.latitude)]},properties:{address:property.address_line,county_parcel_id:location.county_parcel_id,source:location.source,parcel_description:location.parcel_description||""}})}
       }
-      if(isPropertyMap&&markerRecords.length){
+      if(isPropertyDetailMap&&markerRecords.length){
+        const selected=markerRecords[0];selected.group.setAttribute("aria-pressed","true");
+        choose(selected.feature,{propertyId:selected.property.id,initial:true});
+        window.dispatchEvent(new CustomEvent("property-map-selected",{detail:{propertyId:selected.property.id}}));
+      }else if(isPropertyMap&&markerRecords.length){
         const requestedId=new URLSearchParams(location.search).get("property");
         const first=requestedId?markerRecords.find(item=>String(item.property.id)===requestedId)||markerRecords[0]:markerRecords[0];
         first.group.setAttribute("aria-pressed","true");
@@ -150,7 +155,7 @@
         const groups=new Map();available.forEach((item,index)=>{const key=find(index);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item)});let result=[...groups.values()],changed=true;const center=items=>({x:items.reduce((sum,item)=>sum+item.x,0)/items.length,y:items.reduce((sum,item)=>sum+item.y,0)/items.length}),radius=()=>22;while(changed){changed=false;outer:for(let i=0;i<result.length;i++)for(let j=i+1;j<result.length;j++){const a=center(result[i]),b=center(result[j]),distance=Math.hypot(a.x-b.x,a.y-b.y)*unit*z;if(distance<radius(result[i])+radius(result[j])+4){result[i]=result[i].concat(result[j]);result.splice(j,1);changed=true;break outer}}}return result;
       };
       const renderPropertyClusters=()=>{
-        if(!isPropertyMap)return;const scaleValue=markerScale(),markerVisualScale=item=>{const active=item.group.getAttribute("aria-pressed")==="true",pin=item.group.querySelector("[data-pin-shape]");item.group.dataset.selected=String(active);pin.setAttribute("stroke",active?"#f4c44e":"#fffdf7");pin.setAttribute("stroke-width",active?"2":"1.4");return scaleValue*(active?1.5:1)};propertyConnectorLayer.replaceChildren();for(const item of markerRecords){propertyMarkerLayer.append(item.group);item.group.dataset.spiderfied="false";item.group.style.display=item.group.dataset.filtered==="true"?"none":"";item.group.setAttribute("transform",`translate(${item.x} ${item.y})`);item.group.querySelector("[data-marker-hit-target]").setAttribute("transform",`scale(${scaleValue})`);item.group.querySelector("[data-marker-symbol]").setAttribute("transform",`scale(${markerVisualScale(item)}) rotate(${-rotation})`)}
+        if(!hasPropertyMarkers)return;const scaleValue=markerScale(),markerVisualScale=item=>{const active=item.group.getAttribute("aria-pressed")==="true",pin=item.group.querySelector("[data-pin-shape]");item.group.dataset.selected=String(active);pin.setAttribute("stroke",active?"#f4c44e":"#fffdf7");pin.setAttribute("stroke-width",active?"2":"1.4");return scaleValue*(active?1.5:1)};propertyConnectorLayer.replaceChildren();for(const item of markerRecords){propertyMarkerLayer.append(item.group);item.group.dataset.spiderfied="false";item.group.style.display=item.group.dataset.filtered==="true"?"none":"";item.group.setAttribute("transform",`translate(${item.x} ${item.y})`);item.group.querySelector("[data-marker-hit-target]").setAttribute("transform",`scale(${scaleValue})`);item.group.querySelector("[data-marker-symbol]").setAttribute("transform",`scale(${markerVisualScale(item)}) rotate(${-rotation})`)}
         propertyClusterLayer.replaceChildren();const clusters=findClusters().flatMap(items=>{const selected=items.filter(item=>item.group.getAttribute("aria-pressed")==="true"),remaining=items.filter(item=>item.group.getAttribute("aria-pressed")!=="true");return [...selected.map(item=>[item]),...(remaining.length?[remaining]:[])]});let clusterCount=0,visibleCount=0,spiderfiedCount=0;
         for(const items of clusters){if(items.length===1){items[0].group.style.display="";visibleCount++;continue}
           const unit=Math.min(svg.clientWidth/1000,svg.clientHeight/700);
@@ -227,7 +232,7 @@
         svg.querySelectorAll("[data-property-marker]").forEach(marker=>marker.setAttribute("aria-pressed",String(Boolean(propertyId)&&String(marker.dataset.propertyId)===String(propertyId))));
         svg.querySelectorAll("path").forEach(path=>path.classList.toggle("selected",path.dataset.lotId===selected));
         const target=svg.querySelector(`path[data-lot-id="${CSS.escape(selected)}"]`);
-        if(target){svg.append(target.parentElement);if(isPropertyMap){svg.append(propertyConnectorLayer);svg.append(propertyMarkerLayer);svg.append(propertyClusterLayer)}updatePropertyMarkers();if(!preserveExtent)centerOnTarget(target,{autoZoom:initial||!hadSelection,animate:!initial})}
+        if(target){svg.append(target.parentElement);if(hasPropertyMarkers){svg.append(propertyConnectorLayer);svg.append(propertyMarkerLayer);svg.append(propertyClusterLayer)}updatePropertyMarkers();if(!preserveExtent)centerOnTarget(target,{autoZoom:initial||!hadSelection,animate:!initial})}
         else if(propertyId){const item=markerRecords.find(record=>String(record.property.id)===String(propertyId)),unitScale=Math.min(svg.clientWidth/1000,svg.clientHeight/700);if(item&&Number.isFinite(unitScale)&&unitScale>0){const dx=(item.x-500)*unitScale,dy=(item.y-350)*unitScale,angle=rotation*Math.PI/180;panX=-z*(dx*Math.cos(angle)-dy*Math.sin(angle));panY=-z*(dx*Math.sin(angle)+dy*Math.cos(angle));transform()}}
         const q=f.properties,addressValue=q.address||q.lotaddress||q.searchdesc||"Address unavailable";
         const expandInspector=!(collapseOnMobile&&window.matchMedia("(max-width: 700px)").matches);
@@ -311,7 +316,7 @@
       };
       viewport.onpointerup=finishPointer;viewport.onpointercancel=finishPointer;viewport.onlostpointercapture=finishPointer;
       viewport.onwheel=e=>{e.preventDefault();viewport.classList.add("is-wheel-zoom");clearTimeout(wheelTimer);z=Math.max(1,Math.min(maxMapZoom,z*(e.deltaY<0?1.1:.9)));transform();wheelTimer=setTimeout(()=>{viewport.classList.remove("is-wheel-zoom");refreshDetailTiles()},120)};
-      apply();transform();if(address)matchAddress(address,{initial:true});root.dataset.mapLoaded="true";if(isPropertyMap){renderPropertyClusters();window.dispatchEvent(new CustomEvent("property-map-ready"))}
+      apply();transform();if(address&&!isPropertyDetailMap)matchAddress(address,{initial:true});if(isPropertyDetailMap&&!markerRecords.length&&address)matchAddress(address,{initial:true});root.dataset.mapLoaded="true";if(hasPropertyMarkers){renderPropertyClusters();if(isPropertyMap)window.dispatchEvent(new CustomEvent("property-map-ready"))}
     }).catch(error=>{aside.textContent=error.message;root.dataset.mapError="true"});
     function select(label){const s=document.createElement("select");s.setAttribute("aria-label",label);s.append(new Option(`All ${label.toLowerCase()}`,""));return s}
     function populate(control,values){control.replaceChildren(new Option(`All ${control.getAttribute("aria-label").toLowerCase()}`,""));values.forEach(v=>control.append(new Option(v,v)))}

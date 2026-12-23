@@ -214,6 +214,7 @@
         "Lot availability is shown on lot polygons; saved homes use separate house symbols whose fill shows current listing status and whose glyph can show property type.",
         "Property symbols remain legible at map zoom extremes and do not overlap; dense points cluster and all cluster members remain individually selectable.",
         "The active property pin has a visible, radiating red beacon; its center remains the same screen size as the map zoom changes, and reduced-motion users get a static red selection marker.",
+        "An individual property detail page's embedded map shows that property's selected pin and red beacon, while other saved properties remain absent from that small map.",
         "On touch screens, a tap selects a lot or property, a one-finger drag pans without changing selection, and a two-finger pinch/twist zooms and rotates without an accidental selection.",
         "The map can zoom to 12x; property symbols retain their familiar teardrop shape, status color, stable screen size, and a 50% selected-size increase.",
         "Default lot boundaries are 0.45px at 50% opacity, with modest outline emphasis on hover and selection.",
