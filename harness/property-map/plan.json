@@ -215,6 +215,7 @@
         "Property symbols remain legible at map zoom extremes and do not overlap; dense points cluster and all cluster members remain individually selectable.",
         "The active property pin uses one red selected marker with a soft pulse centered behind the pin head; it has no separate bullseye dot, stays the same screen size while zooming, and reduced-motion users get the static selected pin.",
         "An individual property detail page's embedded map shows that property's selected pin and red beacon, while other saved properties remain absent from that small map.",
+        "The property detail location section uses one compact search/filter/control row, never repeats the home's photo in the map inspector, avoids nested scrolling, and keeps the outdoor-setting editor in one collapsed summary.",
         "On touch screens, a tap selects a lot or property, a one-finger drag pans without changing selection, and a two-finger pinch/twist zooms and rotates without an accidental selection.",
         "The map can zoom to 12x; property symbols retain their familiar teardrop shape, status color, stable screen size, and a 50% selected-size increase.",
         "Default lot boundaries are 0.45px at 50% opacity, with modest outline emphasis on hover and selection.",

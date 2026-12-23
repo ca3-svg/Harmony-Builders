@@ -998,3 +998,58 @@ body[data-initial-view="home-property-detail"] .global-search-results{display:no
 }
 @media(max-width:360px){.property-heading-actions{grid-template-columns:repeat(2,38px) minmax(80px,1fr) repeat(3,38px);gap:4px}.property-heading-actions .property-favorite-toggle,.property-heading-actions>button:not(.property-stage-select),.property-heading-actions>.property-comments-jump,.property-more-actions>summary{width:38px;min-width:38px;height:40px;min-height:40px}}
 @media(prefers-reduced-motion:reduce){.property-detail-page *{scroll-behavior:auto!important;transition:none!important}}
+
+/* Property location: one map, one control row, and a single collapsed setting summary. */
+.property-location-card>h2{margin-bottom:8px}
+.property-map-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.property-map-summary{margin:0;min-width:0;color:var(--home-muted);font-size:.88rem;line-height:1.35}
+.property-map-toggle{flex:0 0 auto;min-height:38px;margin:0;padding:6px 12px}
+.property-detail-map{gap:8px}
+.property-detail-map .property-detail-map-tools{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;margin:0}
+.property-detail-map .property-detail-map-tools>input{width:100%;min-width:0;min-height:42px;flex:initial}
+.property-detail-map-filters{position:relative;min-width:0}
+.property-detail-map-filters>summary{display:flex;align-items:center;justify-content:center;min-height:42px;padding:7px 12px;border:1px solid #aeb8ad;border-radius:10px;background:#f4f5ec;color:var(--home-evergreen);font-weight:700;cursor:pointer;white-space:nowrap;list-style:none}
+.property-detail-map-filters>summary::-webkit-details-marker{display:none}
+.property-detail-map-filters:not([open])>select,.property-detail-map-filters:not([open])>.lot-context-filters{display:none}
+.property-detail-map-filters[open]{position:absolute;z-index:5;top:calc(100% + 6px);left:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:min(640px,calc(100vw - 48px));padding:12px;border:1px solid var(--home-line);border-radius:12px;background:var(--home-card);box-shadow:0 12px 28px rgba(17,43,33,.18)}
+.property-detail-map-filters[open]>summary{grid-column:1/-1;justify-content:flex-start;border:0;background:transparent;padding:0 0 4px}
+.property-detail-map-filters[open]>.lot-context-filters{grid-column:1/-1}
+.property-detail-map-navigation{display:flex;align-items:center;gap:5px}
+.property-detail-map-navigation>button{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:42px;padding:5px 9px}
+.property-detail-map .lot-map-count{display:none}
+.property-detail-map .lot-map-orientation{font-size:.78rem}
+.property-detail-map[data-basemap-status="loaded"] .lot-map-background-status{display:none}
+.property-detail-map .lot-map-layout{display:block}
+.property-detail-map .lot-map-viewport{height:200px;min-height:200px}
+.property-location-card.is-map-expanded .property-detail-map .lot-map-viewport{height:360px;min-height:360px}
+.property-detail-map .lot-map-viewport svg{height:100%;min-height:0}
+.property-detail-map .lot-map-detail{max-height:none;overflow:visible;margin-top:8px;padding:12px 14px}
+.property-detail-map .property-map-sheet-toggle,.property-detail-map .property-map-inspector-photo{display:none!important}
+.property-detail-map .lot-map-detail h3{margin:0 0 6px;font-size:1rem}
+.property-detail-map .lot-map-detail p{margin:4px 0;font-size:.87rem}
+.property-detail-map .lot-map-detail>details{margin-top:6px;padding:8px 10px}
+.property-detail-map .lot-map-detail>a{margin:8px 10px 0 0;font-size:.86rem}
+.property-detail-map-key{margin-top:2px;color:var(--home-muted);font-size:.8rem}
+.property-detail-map-key>summary{cursor:pointer}
+.property-detail-map-key .lot-map-legend{gap:5px 12px;padding:8px 0}
+.property-detail-map-key .lot-map-legend span{font-size:.78rem}
+.property-outdoor-summary{margin:8px 0 0;padding:0;border:0;background:transparent}
+.property-outdoor-summary>summary{display:flex;align-items:center;gap:8px;min-height:42px;padding:8px 12px;border:1px solid var(--home-line);border-radius:10px;background:#f1f5ec;color:var(--home-evergreen);font-weight:700;cursor:pointer;list-style:none}
+.property-outdoor-summary>summary::-webkit-details-marker{display:none}
+.property-outdoor-summary[open]{padding:10px 12px;border:1px solid var(--home-line);border-radius:12px;background:#f1f5ec}
+.property-outdoor-summary-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.property-outdoor-summary .property-outdoor-row{padding:6px 8px;font-size:.82rem}
+.property-outdoor-summary .property-outdoor-rating,.property-outdoor-summary-values>small{grid-column:1/-1}
+.property-outdoor-summary .property-lot-context-editor{margin-top:8px;padding:0 10px;background:var(--home-card)}
+.property-outdoor-summary .property-lot-context-editor>summary{min-height:38px}
+.property-detail-page :is(.property-map-toggle,.property-detail-map-filters>summary,.property-outdoor-summary>summary):focus-visible{outline:3px solid var(--home-gold-dark);outline-offset:2px}
+@media(max-width:700px){
+  .property-detail-map .property-detail-map-tools{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .property-detail-map .property-detail-map-tools>input{grid-column:1/-1}
+  .property-detail-map-navigation{justify-content:flex-end;gap:4px}
+  .property-detail-map-navigation>button{min-width:36px;min-height:42px;padding-inline:7px}
+  .property-detail-map .lot-map-viewport{height:180px;min-height:180px}
+  .property-location-card.is-map-expanded .property-detail-map .lot-map-viewport{height:320px;min-height:320px}
+  .property-detail-map-filters[open]{width:min(560px,calc(100vw - 44px));grid-template-columns:repeat(2,minmax(0,1fr))}
+  .property-outdoor-summary-values{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

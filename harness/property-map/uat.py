@@ -335,6 +335,9 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                 modal_layout=bool(modal_box and modal_box["width"]>=page.viewport_size["width"]-2 and modal_box["height"]>=page.viewport_size["height"]-2)
                 record("card_opens_fullscreen_modal",modal_layout and modal_heading.inner_text()==expected_modal_title,json.dumps({"box":modal_box,"viewport":page.viewport_size,"title":modal_heading.inner_text(),"expected":expected_modal_title}))
                 outdoor_summary=page.locator("#home-property-modal-content .property-outdoor-summary")
+                outdoor_collapsed=outdoor_summary.count()==1 and not outdoor_summary.evaluate("e=>e.open")
+                record("property_outdoor_setting_collapsed_by_default",outdoor_collapsed,"Outdoor setting stays in a single collapsed summary until opened.")
+                if outdoor_summary.count():outdoor_summary.locator(":scope > summary").click()
                 outdoor_detail=outdoor_summary.inner_text() if outdoor_summary.count() else "Outdoor context summary missing"
                 record("linked_property_surfaces_its_lot_context",outdoor_summary.count()==1 and "Outdoor setting" in outdoor_detail and "Family rating" in outdoor_detail and "updated by UAT" in outdoor_detail,outdoor_detail)
                 property_context_editor=page.locator("#home-property-modal-content .property-lot-context-editor")
@@ -630,18 +633,31 @@ application.run(host='127.0.0.1', port={port}, debug=False)
                     detail_page.goto(base+detail_link.get_attribute("href"),wait_until="domcontentloaded")
                     detail_map=detail_page.locator("#property-location-section .property-detail-map")
                     detail_map.wait_for(state="attached")
-                    detail_page.get_by_role("button",name="Expand interactive lot map",exact=True).click()
+                    detail_page.get_by_role("button",name="Collapse map",exact=True).wait_for(state="visible")
                     detail_marker=detail_map.locator(f'[data-property-marker][data-property-id="{first["id"]}"]')
                     detail_marker.wait_for(state="attached")
                     detail_beacon=detail_marker.evaluate("e=>({pressed:e.getAttribute('aria-pressed'),active:getComputedStyle(e.querySelector('[data-selection-beacon]')).display!=='none',pulse:e.querySelector('[data-selection-pulse]')?getComputedStyle(e.querySelector('[data-selection-pulse]')).animationName:'none',dotCount:e.querySelectorAll('[data-selection-beacon-dot]').length,selectedPinFill:e.querySelector('[data-pin-shape]')?.getAttribute('fill')})")
                     detail_beacon_ok=detail_beacon["pressed"]=="true" and detail_beacon["active"] and detail_beacon["pulse"]=="munzil-property-beacon" and detail_beacon["dotCount"]==0 and detail_beacon["selectedPinFill"]=="#d92d20"
+                    detail_controls=detail_page.locator(".property-detail-map-tools")
+                    detail_controls_count=detail_controls.count()
+                    detail_photo_count=detail_map.locator(".property-map-inspector-photo").count()
+                    detail_scroll=detail_map.locator(".lot-map-detail").evaluate("e=>({scroll:e.scrollHeight,client:e.clientHeight,overflow:getComputedStyle(e).overflowY})")
+                    compact_detail_ok=detail_controls_count==1 and detail_controls.locator(".property-detail-map-filters").count()==1 and detail_controls.locator(".property-detail-map-navigation button").count()==5 and detail_photo_count==0 and detail_scroll["overflow"]!="auto" and detail_scroll["overflow"]!="scroll"
                     detail_map.scroll_into_view_if_needed()
                     detail_page.wait_for_timeout(250)
                     detail_page.screenshot(path=str(OUT/"property-detail-map-selected-beacon.png"),full_page=False)
+                    detail_page.set_viewport_size({"width":390,"height":844})
+                    detail_page.wait_for_timeout(200)
+                    mobile_detail_width=detail_page.evaluate("({viewport:innerWidth,page:document.documentElement.scrollWidth,root:document.querySelector('.property-detail-map').scrollWidth,controls:document.querySelector('.property-detail-map-tools').scrollWidth})")
+                    mobile_detail_ok=mobile_detail_width["page"]<=390 and mobile_detail_width["root"]<=390 and mobile_detail_width["controls"]<=390
+                    detail_map.scroll_into_view_if_needed()
+                    detail_page.screenshot(path=str(OUT/"property-detail-map-mobile-390.png"),full_page=False)
                     detail_context.close()
                 else:
-                    detail_beacon={"route":"not openable"};detail_beacon_ok=False
+                    detail_beacon={"route":"not openable"};detail_beacon_ok=False;compact_detail_ok=False;mobile_detail_ok=False;mobile_detail_width={"route":"not openable"};detail_controls_count=0;detail_photo_count=None;detail_scroll=None
                 record("property_detail_map_shows_selected_property_beacon",detail_beacon_ok,json.dumps(detail_beacon))
+                record("property_detail_map_is_compact_without_repeated_photo_or_nested_scroll",compact_detail_ok,json.dumps({"controls":detail_controls_count,"photo_count":detail_photo_count,"detail_panel":detail_scroll}))
+                record("property_detail_map_mobile_layout_fits_390px",mobile_detail_ok,json.dumps(mobile_detail_width))
                 page.goto(base+"/homes-for-sale",wait_until="domcontentloaded")
 
                 second = fixtures[1]
@@ -871,8 +887,8 @@ application.run(host='127.0.0.1', port={port}, debug=False)
     passed = {item["id"] for item in cases if item["passed"]}
     required = {
         "generated_evidence_desktop", "generated_evidence_mobile",
-        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "property_marker_uses_official_point_inside_numbered_lot", "county_gis_exact_parcel_marker_opens_property", "dense_properties_cluster_without_overlap", "zoomed_dense_same_lot_records_all_individually_selectable", "lot_property_type_and_market_status_have_separate_encodings", "google_style_pin_status_color_and_selected_scale", "selected_property_has_visible_red_radiating_beacon", "selected_beacon_keeps_screen_size_across_zoom", "reduced_motion_keeps_static_selected_beacon", "property_detail_map_shows_selected_property_beacon", "selected_property_pin_renders_above_all_map_symbols", "lot_outlines_are_thin_translucent_and_readable", "deep_zoom_reaches_stable_maximum", "max_detail_tile_zoom_19_requested", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
-        "properties_cards_default", "property_cards_grid_layout", "compact_card_density_and_key_facts", "comfortable_card_density_four_columns", "card_density_preference_persists", "mobile_compact_card_row_layout", "mobile_comfortable_cards_stack_photo_and_details", "card_opens_fullscreen_modal", "modal_close_restores_focus", "property_table_view_sorting", "mobile_cards_grid_and_modal", "mobile_modal_escape_and_focus",
+        "workspace_initial_state", "map_canvas_visible_at_desktop", "located_and_unlocated_coverage", "one_marker_per_property_identity", "property_marker_uses_official_point_inside_numbered_lot", "county_gis_exact_parcel_marker_opens_property", "dense_properties_cluster_without_overlap", "zoomed_dense_same_lot_records_all_individually_selectable", "lot_property_type_and_market_status_have_separate_encodings", "google_style_pin_status_color_and_selected_scale", "selected_property_has_visible_red_radiating_beacon", "selected_beacon_keeps_screen_size_across_zoom", "reduced_motion_keeps_static_selected_beacon", "property_detail_map_shows_selected_property_beacon", "property_detail_map_is_compact_without_repeated_photo_or_nested_scroll", "property_detail_map_mobile_layout_fits_390px", "selected_property_pin_renders_above_all_map_symbols", "lot_outlines_are_thin_translucent_and_readable", "deep_zoom_reaches_stable_maximum", "max_detail_tile_zoom_19_requested", "map_symbols_have_readable_bounded_size", "map_symbols_remain_readable_after_mobile_resize", "mobile_view_switch_does_not_cover_map_controls", "visible_property_symbols_do_not_overlap", "manual_parcel_confirmation_persists",
+        "properties_cards_default", "property_cards_grid_layout", "compact_card_density_and_key_facts", "comfortable_card_density_four_columns", "card_density_preference_persists", "mobile_compact_card_row_layout", "mobile_comfortable_cards_stack_photo_and_details", "card_opens_fullscreen_modal", "property_outdoor_setting_collapsed_by_default", "modal_close_restores_focus", "property_table_view_sorting", "mobile_cards_grid_and_modal", "mobile_modal_escape_and_focus",
         "linked_property_surfaces_its_lot_context",
         "marker_selection_and_detail_panel", "list_selection_and_marker_sync", "market_status_and_review_stage_filters", "filters_follow_cards_map_switch",
         "list_view_preserves_all_properties", "mobile_bottom_sheet_and_list_return", "mobile_layout_has_no_horizontal_overflow", "200_percent_zoom_no_horizontal_overflow",
@@ -892,6 +908,8 @@ application.run(host='127.0.0.1', port={port}, debug=False)
         "mobile_modal": OUT / "properties-modal-mobile-390.png",
         "mobile_map": OUT / "properties-map-mobile-390.png",
         "mobile_map_outdoor_filter": OUT / "properties-map-outdoor-filter-mobile-390.png",
+        "property_detail_map_desktop": OUT / "property-detail-map-selected-beacon.png",
+        "property_detail_map_mobile": OUT / "property-detail-map-mobile-390.png",
     }
     screenshots = {}
     for key, path in screenshot_paths.items():

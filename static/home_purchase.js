@@ -40,7 +40,7 @@
     if(context?.updated_at)parent.append(node("small",`Updated ${context.updated_at}`,"muted"));
   }
   function lotContextEditor(propertyId,lotFeatureId,stored,onSaved){
-    const disclosure=node("details",undefined,"property-lot-context-editor"),summary=node("summary","Edit this lot’s outdoor setting");disclosure.append(summary);
+    const disclosure=node("details",undefined,"property-lot-context-editor"),summary=node("summary","Edit outdoor setting");disclosure.append(summary);
     const form=node("form",undefined,"lot-context-form"),fields={};form.dataset.contextUpdatedAt=stored?.updated_at||"";
     for(const [key,label,options,hasScenario] of lotContextFields){const field=node("fieldset"),legend=node("legend",label),select=node("select",undefined,"form-select"),row=stored?.assessments?.[key]||{};field.append(legend);for(const [value,text] of options)select.append(new Option(text,value));select.value=row.status||"unknown";select.name=key;const note=node("input",undefined,"form-control");note.type="text";note.maxLength=1000;note.placeholder="Observation note or source URL";note.setAttribute("aria-label",`${label}: note or source URL`);note.value=row.source_url||row.note||"";field.append(select,note);let scenario=null;if(hasScenario){scenario=node("select",undefined,"form-select");scenario.setAttribute("aria-label",`${label} viewing height`);for(const [value,text] of [["","Height not assessed"],["two_storey","2 storey"],["three_storey","3 storey"],["loft","Loft"]])scenario.append(new Option(text,value));scenario.value=row.scenario||"";field.append(scenario)}fields[key]={select,note,scenario};form.append(field)}
     const ratingLabel=node("label","Family rating"),rating=node("select",undefined,"form-select");rating.append(new Option("Not rated",""));for(let n=1;n<=5;n++)rating.append(new Option(`${n} / 5`,String(n)));rating.value=stored?.assessments?.family_rating?String(stored.assessments.family_rating):"";ratingLabel.append(rating);form.append(ratingLabel);
@@ -433,22 +433,26 @@
       if(!(p.evidence||[]).length)statusList.append(node("p","No source notes have been reviewed yet.","muted"));researchCard.append(statusList);
       const evidenceEditor=evidencePanel("home_property",id,p.evidence,()=>refresh());evidenceEditor.classList.add("property-evidence-editor");researchCard.append(evidenceEditor);
       researchCard.id="property-research-section";
-      const mapSection=node("section",undefined,"property-location-card panel");mapSection.id="property-location-section";mapSection.append(node("p","HARMONY","eyebrow"),node("h2","Location & lot"));
+      const mapSection=node("section",undefined,"property-location-card panel");mapSection.id="property-location-section";mapSection.append(node("h2","Location & lot"));
       const mapDisclosure=node("div",undefined,"property-map-disclosure");
-      const mapToggle=node("button","Expand interactive lot map","btn btn-outline-secondary property-map-toggle");mapToggle.type="button";mapToggle.setAttribute("aria-expanded","false");
-      const mapDisclosureText=node("p",p.address_line?`Map preview · Harmony near ${p.address_line}. Expand to inspect nearby lots and open lot details.`:"Map preview · Harmony community. Expand to inspect lots and location details.","muted property-map-summary");mapDisclosure.append(mapDisclosureText,mapToggle);
+      const locationNeedsConfirmation=p.map_location?.state==="ambiguous"||!p.map_location?.lot_feature_id;
+      const mapHeader=node("div",undefined,"property-map-header");
+      const mapDisclosureText=node("p",locationNeedsConfirmation?"Lot link needs confirmation · select the correct parcel on the map.":"Lot linked · inspect nearby parcels and availability.","muted property-map-summary");
+      const mapToggle=node("button","Collapse map","btn btn-outline-secondary property-map-toggle");mapToggle.type="button";mapToggle.setAttribute("aria-expanded","true");mapHeader.append(mapDisclosureText,mapToggle);mapDisclosure.append(mapHeader);
       const map=node("div",undefined,"lot-map-panel property-detail-map");mapDisclosure.append(map);mapSection.append(mapDisclosure);
-      const outdoor=node("section",undefined,"property-outdoor-summary");outdoor.append(node("h3","Outdoor setting"));
+      mapSection.classList.add("is-map-expanded");
+      const outdoor=node("details",undefined,"property-outdoor-summary");
+      const assessedOutdoorFields=context=>lotContextFields.filter(([key])=>context?.assessments?.[key]?.status&&context.assessments[key].status!=="unknown").length;
+      const outdoorSummaryTitle=node("summary",`Outdoor setting · ${assessedOutdoorFields(p.lot_context)}/${lotContextFields.length} assessed`);outdoor.append(outdoorSummaryTitle);
       const outdoorSummary=node("div",undefined,"property-outdoor-summary-values");
-      if(p.map_location?.lot_feature_id){
+      if(p.map_location?.lot_feature_id&&p.map_location?.state!=="ambiguous"){
         if(p.lot_context)lotContextSummary(outdoorSummary,p,p.lot_context);else outdoorSummary.append(node("p","No outdoor setting has been assessed for this linked lot yet.","muted"));
         outdoor.append(outdoorSummary);
-        const editContext=lotContextEditor(id,p.map_location.lot_feature_id,p.lot_context,saved=>{p.lot_context=saved;lotContextSummary(outdoorSummary,p,saved);window.dispatchEvent(new CustomEvent("munzil:lot-context-updated",{detail:{lot_feature_id:p.map_location.lot_feature_id,context:saved}}))});
+        const editContext=lotContextEditor(id,p.map_location.lot_feature_id,p.lot_context,saved=>{p.lot_context=saved;outdoorSummaryTitle.textContent=`Outdoor setting · ${assessedOutdoorFields(saved)}/${lotContextFields.length} assessed`;lotContextSummary(outdoorSummary,p,saved);window.dispatchEvent(new CustomEvent("munzil:lot-context-updated",{detail:{lot_feature_id:p.map_location.lot_feature_id,context:saved}}))});
         outdoor.append(editContext);
-        const assess=node("button","Open this lot on the map","btn btn-outline-secondary");assess.type="button";assess.addEventListener("click",()=>{if(!mapSection.classList.contains("is-map-expanded"))mapToggle.click();mapSection.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"})});outdoor.append(assess);
-      }else outdoor.append(node("p",p.map_location?.state==="ambiguous"?"This address could match more than one lot. Confirm the correct lot on the map to share its setting.":"No exact lot link is saved, so this property does not inherit lot-setting data. Link it to a lot on the map first.","muted"));
+      }else{outdoorSummaryTitle.textContent="Outdoor setting · waiting for a confirmed lot link";outdoor.append(node("p",p.map_location?.state==="ambiguous"?"This address matches multiple lots. Confirm the correct parcel before using lot-specific setting data.":"No confirmed lot link. Outdoor setting will appear here after the correct parcel is linked.","muted"))}
       mapSection.append(outdoor);
-      mapToggle.addEventListener("click",()=>{const expanded=mapSection.classList.toggle("is-map-expanded");mapToggle.setAttribute("aria-expanded",String(expanded));mapToggle.textContent=expanded?"Collapse interactive lot map":"Expand interactive lot map"});
+      mapToggle.addEventListener("click",()=>{const expanded=mapSection.classList.toggle("is-map-expanded");mapToggle.setAttribute("aria-expanded",String(expanded));mapToggle.textContent=expanded?"Collapse map":"Expand map"});
       let mapMounted=false;const mountPropertyMap=async()=>{if(mapMounted||!window.MunzilLotMap)return;mapMounted=true;try{const list=await api("/api/home-properties");window.__munzilProperties=list.properties||[];window.MunzilLotMap.mount(map,p.address_line||"",p.id)}catch(_){window.MunzilLotMap.mount(map,p.address_line||"",p.id)}};
       mountPropertyMap();
       const exaPanel=exaListingDetailsPanel(id,campaign,refresh);
