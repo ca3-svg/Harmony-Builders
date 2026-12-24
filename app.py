@@ -1803,6 +1803,11 @@ def create_app(config=None):
     def create_home_property():
         x=request.get_json(silent=True)
         if not isinstance(x,dict):return jsonify(error="Enter property details"),400
+        status=x.get("market_status","unknown")
+        allowed_statuses=("unknown","listed","pending","sold","withdrawn","expired")
+        if not isinstance(status,str) or status not in allowed_statuses:
+            invalid=status.strip() if isinstance(status,str) else "That value"
+            return jsonify(error=f"{invalid} is not a listing status. Choose unknown, listed, pending, sold, withdrawn, or expired."),400
         fields={"address_line":300,"unit":80,"city":120,"region":80,"postal_code":24,"country":80,"parcel_identifier":120,"notes":2000,"mls_system":100,"mls_number":80,"listing_url":2048}
         values={}
         for key,limit in fields.items():
@@ -1814,6 +1819,7 @@ def create_app(config=None):
         if values["listing_url"]:
             try:values["listing_url"]=source_url(values["listing_url"])
             except ValueError as exc:return jsonify(error=str(exc)),400
+            if urlsplit(values["listing_url"]).scheme.lower()!="https":return jsonify(error="Paste the original HTTPS listing page."),400
         mls_norm=normalize_mls(values["mls_number"])
         if values["mls_number"] and not mls_norm:return jsonify(error="Enter a valid MLS number"),400
         if values["mls_number"]:
@@ -1827,7 +1833,7 @@ def create_app(config=None):
             try:exa_extraction=exa_listing_import.fetch_listing(str(app.config.get("EXA_API_KEY") or "").strip(),values["listing_url"])
             except exa_listing_import.ExaImportError as exc:return jsonify(error=f"Home not saved because its listing details could not be retrieved. {exc}"),502
         prop_id=secrets.token_urlsafe(15);review_id=secrets.token_urlsafe(15);stamp=now();actor=session.get("display_name")
-        has_listing=bool(values["listing_url"] or values["mls_number"] or price_cents is not None)
+        has_listing=bool(values["listing_url"] or values["mls_number"] or price_cents is not None or status!="unknown")
         try:
             with db() as c:
                 c.execute("BEGIN IMMEDIATE")
@@ -1838,8 +1844,6 @@ def create_app(config=None):
                     c.execute("INSERT INTO property_review_checklist(id,review_id,checklist_key,label,updated_by_name,updated_at) VALUES(?,?,?,?,?,?)",(secrets.token_urlsafe(12),review_id,key,label,actor,stamp))
                 if has_listing:
                     campaign_id=secrets.token_urlsafe(15);system=normalize_system(values["mls_system"])
-                    status=x.get("market_status","unknown")
-                    if status not in ("unknown","listed","pending","sold","withdrawn","expired"):raise ValueError("Choose a valid, source-reported listing status")
                     snapshot={"entry_method":"manual","asking_price_cents":price_cents,"listing_url":values["listing_url"]}
                     c.execute("INSERT INTO listing_campaigns(id,property_id,mls_system,mls_number,mls_number_normalized,listing_url,market_status,asking_price_cents,first_seen_at,last_seen_at,source_kind,source_snapshot_json,created_by_name,created_at,updated_by_name,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'manual',?,?,?,?,?)",(campaign_id,prop_id,system,values["mls_number"],mls_norm,values["listing_url"],status,price_cents,stamp,stamp,dump(snapshot),actor,stamp,actor,stamp))
                     digest=hashlib.sha256(dump(snapshot).encode()).hexdigest()
@@ -2282,6 +2286,7 @@ def create_app(config=None):
         if not all(isinstance(v,str) for v in (system,number,url)) or bool(system.strip())!=bool(number.strip()) or status not in ("unknown","listed","pending","sold","withdrawn","expired"):return jsonify(error="Enter a valid listing campaign"),400
         try:url=source_url(url) if url else "";price=configurator.amount(x.get("asking_price"))
         except ValueError as exc:return jsonify(error=str(exc)),400
+        if url and urlsplit(url).scheme.lower()!="https":return jsonify(error="Paste the original HTTPS listing page."),400
         exa_extraction=None
         if url:
             try:exa_extraction=exa_listing_import.fetch_listing(str(app.config.get("EXA_API_KEY") or "").strip(),url)

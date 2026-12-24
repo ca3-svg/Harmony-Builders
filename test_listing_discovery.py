@@ -278,6 +278,43 @@ class ListingDiscoveryApiTests(unittest.TestCase):
         self.assertEqual(prop["listings"][0]["mls_number"],"C7654321")
         self.assertEqual(prop["listings"][0]["asking_price_cents"],80000000)
 
+    def test_create_home_property_rejects_listing_status_outside_listing_vocabulary(self):
+        self.csrf=self.login();headers={"X-CSRF-Token":self.csrf}
+        invalid=self.client.post("/api/home-properties",json={"address_line":"9 Arrowleaf Landing","market_status":"construction"},headers=headers)
+        self.assertEqual(invalid.status_code,400,invalid.data)
+        self.assertIn("construction is not a listing status",invalid.json["error"].lower())
+        for status in ("researching","quoting","design","contract","possession","shortlisted","viewing","offer"):
+            with self.subTest(status=status):
+                response=self.client.post("/api/home-properties",json={"address_line":"9 Arrowleaf Landing","market_status":status},headers=headers)
+                self.assertEqual(response.status_code,400,response.data)
+        with self.db() as conn:self.assertEqual(conn.execute("SELECT COUNT(*) FROM home_properties").fetchone()[0],0)
+
+        valid=self.client.post("/api/home-properties",json={"address_line":"9 Arrowleaf Landing","market_status":"listed"},headers=headers)
+        self.assertEqual(valid.status_code,201,valid.data)
+        self.assertEqual(len(valid.json["property"]["listings"]),1)
+        listing=valid.json["property"]["listings"][0]
+        self.assertEqual(listing["market_status"],"listed")
+        self.assertIsNone(listing["asking_price_cents"])
+        self.assertEqual(listing["mls_number"],"")
+        self.assertEqual(listing["listing_url"],"")
+        with self.db() as conn:self.assertEqual(conn.execute("SELECT COUNT(*) FROM home_properties").fetchone()[0],1)
+
+    def test_create_home_property_rejects_http_listing_before_exa_but_allows_http_citations(self):
+        self.csrf=self.login();headers={"X-CSRF-Token":self.csrf};self.app.config["EXA_API_KEY"]="test-only"
+        with patch("app.exa_listing_import.fetch_listing") as fetch:
+            response=self.client.post("/api/home-properties",json={"listing_url":"http://example.com/listing"},headers=headers)
+        self.assertEqual(response.status_code,400,response.data)
+        self.assertIn("paste the original https listing page",response.json["error"].lower())
+        fetch.assert_not_called()
+        with self.db() as conn:self.assertEqual(conn.execute("SELECT COUNT(*) FROM home_properties").fetchone()[0],0)
+
+        created=self.client.post("/api/home-properties",json={"address_line":"Citation Test Way"},headers=headers)
+        self.assertEqual(created.status_code,201,created.data)
+        property_id=created.json["property"]["id"]
+        citation=self.client.put(f"/api/home-properties/{property_id}/checklist/title",json={"status":"in_progress","note":"Checking title source","source_url":"http://example.com/title"},headers=headers)
+        self.assertEqual(citation.status_code,200,citation.data)
+        self.assertEqual(next(item for item in citation.json["property"]["checklist"] if item["checklist_key"]=="title")["source_url"],"http://example.com/title")
+
     def test_candidate_exa_failure_does_not_approve_or_create_blank_home(self):
         import exa_listing_import
         self.csrf=self.login();self.app.config["EXA_API_KEY"]="test-only"

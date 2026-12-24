@@ -270,6 +270,10 @@ class HomePurchaseSchemaTests(unittest.TestCase):
         self.assertEqual(self.client.get("/build-new").status_code,200)
         changed=self.client.put(f"/api/build-projects/{project['id']}",json={"stage":"quoting","stage_note":"Requesting price"},headers={"X-CSRF-Token":token})
         self.assertEqual(changed.status_code,200,changed.data)
+        for stage in ("shortlisted","viewing","offer","purchased"):
+            with self.subTest(resale_stage=stage):
+                resale_stage=self.client.put(f"/api/build-projects/{project['id']}",json={"stage":stage},headers={"X-CSRF-Token":token})
+                self.assertEqual(resale_stage.status_code,400,resale_stage.data)
         cost=self.client.post(f"/api/build-projects/{project['id']}/costs",json={"category":"Builder quote","label":"Lot premium","amount":"12000","basis":"quoted","status":"known","source_url":"https://example.org/quote"},headers={"X-CSRF-Token":token})
         self.assertEqual(cost.status_code,201,cost.data)
         self.assertEqual(cost.json["project"]["known_subtotal_cents"],1200000)
