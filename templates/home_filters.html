@@ -14,11 +14,17 @@
 {% macro range_inputs(key, label, unit, icon) %}
 <fieldset class="home-filter-group" data-range="{{ key }}">
   <legend>{{ filter_icon(icon) }}{{ label }}</legend>
-  <div class="home-range">
-    <input id="home-{{ key }}-min" type="number" min="0" inputmode="numeric" placeholder="Min" aria-label="Minimum {{ unit }}" aria-describedby="home-{{ key }}-error">
-    <span aria-hidden="true">–</span>
-    <input id="home-{{ key }}-max" type="number" min="0" inputmode="numeric" placeholder="Max" aria-label="Maximum {{ unit }}" aria-describedby="home-{{ key }}-error">
+  <div class="home-range-presets" aria-label="Common {{ label|lower }} ranges">
+    {% if key == "price" %}<button type="button" data-home-range-preset="price" data-range-value="under-800">Under $800k</button><button type="button" data-home-range-preset="price" data-range-value="800-1100">$800k–$1.1m</button><button type="button" data-home-range-preset="price" data-range-value="over-1100">$1.1m+</button>
+    {% else %}<button type="button" data-home-range-preset="area" data-range-value="under-2000">Under 2,000 sq ft</button><button type="button" data-home-range-preset="area" data-range-value="2000-2500">2,000–2,500 sq ft</button><button type="button" data-home-range-preset="area" data-range-value="over-2500">2,500+ sq ft</button>{% endif %}
   </div>
+  <div class="home-range-values"><span id="home-{{ key }}-min-label">Any minimum</span><span id="home-{{ key }}-max-label">Any maximum</span></div>
+  <div class="home-range-slider-row"><label>Minimum<input id="home-{{ key }}-min-slider" type="range" aria-label="Minimum {{ unit }}"></label><label>Maximum<input id="home-{{ key }}-max-slider" type="range" aria-label="Maximum {{ unit }}"></label></div>
+  <details class="home-range-exact"><summary>Enter an exact {{ label|lower }}</summary><div class="home-range">
+    <input id="home-{{ key }}-min" type="number" min="0" inputmode="numeric" placeholder="Min" aria-label="Exact minimum {{ unit }}" aria-describedby="home-{{ key }}-error">
+    <span aria-hidden="true">–</span>
+    <input id="home-{{ key }}-max" type="number" min="0" inputmode="numeric" placeholder="Max" aria-label="Exact maximum {{ unit }}" aria-describedby="home-{{ key }}-error">
+  </div></details>
   <p id="home-{{ key }}-error" class="home-filter-error" hidden></p>
 </fieldset>
 {% endmacro %}

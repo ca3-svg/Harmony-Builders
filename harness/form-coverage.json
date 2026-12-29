@@ -1,0 +1,26 @@
+{
+  "standard": "harness/FORM-DESIGN-STANDARD.md",
+  "viewport_checks": [
+    { "name": "desktop", "width": 1280, "height": 800 },
+    { "name": "mobile", "width": 390, "height": 844 }
+  ],
+  "forms": [
+    { "id": "login", "surface": "templates/login.html", "pattern": "compact", "checks": ["labels", "keyboard", "validation", "sign-in"] },
+    { "id": "global-search", "surface": "templates/index.html", "pattern": "compact", "checks": ["search-type", "accessible-results"] },
+    { "id": "model-filters", "surface": "templates/home_filters.html", "pattern": "compact", "checks": ["radio-groups", "range-presets", "dual-range-controls", "exact-range-override", "reset"] },
+    { "id": "property-search-filters", "surface": "templates/index.html", "pattern": "compact", "checks": ["input-types", "reset", "results"] },
+    { "id": "property-add", "surface": "templates/index.html", "pattern": "compact", "checks": ["labels", "status-choice", "validation", "save"] },
+    { "id": "property-edit", "surface": "static/home_purchase.js", "pattern": "workspace", "checks": ["section-navigation", "loft-choices", "validation", "save", "persistence"] },
+    { "id": "property-photo-add", "surface": "static/home_purchase.js", "pattern": "compact-dialog", "checks": ["file-selection", "url-validation", "status"] },
+    { "id": "comments", "surface": "static/app.js", "pattern": "compact", "checks": ["labels", "attachments", "post", "edit"] },
+    { "id": "contacts", "surface": "static/app.js", "pattern": "compact", "checks": ["contact-fields", "preferred-method", "multi-entity-picker", "save"] },
+    { "id": "lot-setting", "surface": "static/lot_map.js", "pattern": "compact", "checks": ["choice-groups", "notes", "save"] },
+    { "id": "build-configuration", "surface": "templates/configure.html", "pattern": "workspace", "checks": ["section-navigation", "cost-inputs", "optional-details", "save"] },
+    { "id": "research-intake", "surface": "static/app.js", "pattern": "workspace-sections", "checks": ["fact-entry", "media-entry", "research-entry", "progress", "save"] },
+    { "id": "catalogue-import", "surface": "templates/index.html", "pattern": "compact", "checks": ["file-type", "confirmation", "status"] },
+    { "id": "property-comparison", "surface": "templates/index.html", "pattern": "compact", "checks": ["multi-choice", "validation", "comparison"] },
+    { "id": "property-review-forms", "surface": "static/home_purchase.js", "pattern": "compact", "checks": ["cost", "offer", "vote", "model-match", "listing-history", "due-diligence", "evidence-confidence"] },
+    { "id": "property-outdoor-setting", "surface": "static/home_purchase.js", "pattern": "compact", "checks": ["radio-assessment", "rating-choice", "save"] },
+    { "id": "planner-item-dialog", "surface": "templates/configure.html", "pattern": "compact-dialog", "checks": ["labels", "add", "cancel"] }
+  ]
+}

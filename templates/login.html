@@ -8,6 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="stylesheet" href="/static/fonts.css">
   <link rel="stylesheet" href="/static/login.css">
+  <link rel="stylesheet" href="/static/form-system.css?v=20261229-site-form-system">
 </head>
 <body class="login-page">
   <main class="login-shell">
@@ -17,14 +18,12 @@
       <h1 id="login-title">Welcome home</h1>
       <p class="login-intro">Thoughtful research for the Munzils’ next home. Find, compare and plan together with one clear view of every option.</p>
       {% if error %}<p class="login-error" role="alert">{{ error }}</p>{% endif %}
-      <form method="post">
-        <label for="display_name">Your name</label>
-        <select name="display_name" id="display_name" required autocomplete="name">
-          <option value="" disabled selected>Choose your name</option>
-          <option value="Shaun">Shaun</option>
-          <option value="Amy">Amy</option>
-          <option value="Sabrina">Sabrina</option>
-        </select>
+      <form method="post" class="login-form">
+        <fieldset class="form-choice-fieldset login-name-choice"><legend>Your name</legend><div class="form-choice-options">
+          <label class="form-choice-card"><input type="radio" name="display_name" value="Shaun" required><span>Shaun</span></label>
+          <label class="form-choice-card"><input type="radio" name="display_name" value="Amy" required><span>Amy</span></label>
+          <label class="form-choice-card"><input type="radio" name="display_name" value="Sabrina" required><span>Sabrina</span></label>
+        </div></fieldset>
         <label for="password">Munzil access password</label>
         <input type="password" name="password" id="password" required autocomplete="current-password" autofocus>
         <button type="submit">Sign in <span aria-hidden="true">→</span></button>

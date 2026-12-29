@@ -71,7 +71,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page = browser.new_page(viewport={"width": 1280, "height": 800})
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 page.goto(base + "/login", wait_until="networkidle")
-                page.locator("#display_name").select_option("Shaun")
+                page.locator('[name="display_name"][value="Shaun"]').check()
                 page.locator("#password").fill("uat-long-password")
                 page.locator("button[type=submit]").click()
                 page.wait_for_url(base + "/")
@@ -103,6 +103,17 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert page.locator("body").get_attribute("data-initial-view")=="models"
                 page.locator("#model-explorer").wait_for(state="visible")
                 assert page.locator("#model-explorer").is_visible()
+                model_filters=page.locator("#home-filters")
+                model_filters.get_by_role("button",name="Under $800k").click()
+                assert model_filters.get_by_role("button",name="Under $800k").get_attribute("aria-pressed")=="true"
+                exact_price=model_filters.locator("fieldset[data-range='price'] details")
+                exact_price.locator("summary").click()
+                model_filters.locator("#home-price-min").fill("2000000")
+                exact_slider_max=model_filters.locator("#home-price-min-slider").get_attribute("max")
+                assert model_filters.locator("#home-price-min").input_value()=="2000000" and int(exact_slider_max)>2000000, (model_filters.locator("#home-price-min").input_value(),exact_slider_max)
+                model_filters.locator("#home-reset").click()
+                assert model_filters.locator("#home-price-min").input_value()=="" and model_filters.get_by_role("button",name="Under $800k").get_attribute("aria-pressed")=="false"
+                results.append("model price presets apply in one tap; exact values expand the slider range and reset cleanly")
                 favorite_link=page.locator(".workspace-favorites")
                 assert favorite_link.locator("svg.workspace-icon").count()==1
                 favorite_link.click();page.wait_for_url("**/favorites")
@@ -197,6 +208,11 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.wait_for_url("**/configure?**")
                 page.locator("#create").click()
                 page.wait_for_selector("#configuration:not([hidden])")
+                page.locator("#config-nav-features").click()
+                assert not page.locator("#config-section-features").is_hidden()
+                assert page.locator("#config-section-basics").is_hidden()
+                page.locator("#config-nav-basics").click()
+                assert not page.locator("#config-section-basics").is_hidden()
                 project = page.evaluate("async id => (await (await fetch('/api/build-projects/'+id)).json()).project", project_url.rstrip("/").split("/")[-1])
                 assert len(project["configurations"]) == 1
                 results.append("model to build project to saved model configuration")
@@ -472,13 +488,21 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.get_by_role("button",name="Edit property").click()
                 edit_dialog=page.locator("dialog.property-edit-dialog")
                 edit_dialog.wait_for(state="visible")
+                edit_dialog.get_by_role("button",name="Home basics").click()
                 edit_dialog.locator('[name="floor_area_sqft"]').fill("2300")
                 edit_dialog.locator('[name="bedrooms"]').fill("5")
-                edit_dialog.get_by_role("button",name="Save changes").click()
+                loft_yes=edit_dialog.locator('[name="loft"][value="true"]')
+                assert loft_yes.count()==1 and edit_dialog.locator('[name="loft"][value="false"]').count()==1
+                edit_dialog.get_by_role("button",name="Layout and parking").click()
+                loft_yes.check()
+                edit_dialog.get_by_role("button",name="Save property details").click()
                 page.get_by_text("$272 / sq ft",exact=True).wait_for()
+                edit_dialog.get_by_role("button",name="Close property editor").click()
+                edit_dialog.wait_for(state="hidden")
                 edited_detail=page.evaluate("async id => (await (await fetch('/api/home-properties/'+id)).json()).property",property_id)
                 assert edited_detail["listings"][0]["exa_import"]["fields"]["floor_area_sqft"] == 2100
                 assert edited_detail["listings"][0]["display_fields"]["floor_area_sqft"] == 2300
+                assert edited_detail["listings"][0]["display_fields"]["loft"] is True
                 original_campaign_id=manual_detail["listings"][0]["id"]
                 page.locator("#property-comments").wait_for(state="visible")
                 assert page.get_by_role("link",name="Comments, 1").is_visible()
@@ -521,15 +545,20 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.get_by_role("button",name="Filters").click()
                 filter_dialog=page.get_by_role("dialog",name="Filter properties")
                 assert filter_dialog.is_visible()
-                filter_dialog.locator('[name="bedrooms_min"]').fill("5")
-                filter_dialog.get_by_role("button",name="Apply filters").click()
+                filter_dialog.locator('[name="bedrooms_min"][value="5"]').check(force=True)
+                filter_dialog.get_by_role("button",name="Under $800k").click()
+                assert filter_dialog.locator('[name="price_max"]').input_value()=="800000"
+                assert filter_dialog.locator("#property-filter-preview").inner_text()=="1 property match"
+                filter_dialog.locator('[name="loft"][value="yes"]').check(force=True)
+                assert filter_dialog.locator("#property-filter-preview").inner_text()=="1 property match"
+                filter_dialog.get_by_role("button",name="Show 1 property").click()
                 page.wait_for_function("() => document.querySelectorAll('#home-property-list .property-card').length===1")
                 assert page.locator("#home-property-list .property-card").inner_text().find("55 Harness Avenue")>=0
-                assert page.locator("#property-filter-badge").inner_text()=="1"
+                assert page.locator("#property-filter-badge").inner_text()=="3"
                 page.get_by_role("button",name="Filters").click()
                 page.locator("#property-filter-reset").click()
                 page.wait_for_function("() => document.querySelectorAll('#home-property-list .property-card').length===2")
-                results.append("card sorting covers newest, both price directions, and largest home; common filters apply and reset")
+                results.append("card sorting covers newest, both price directions, and largest home; tap filters, price preset, live result count, and reset work")
                 page.set_viewport_size({"width":390,"height":844})
                 page.goto(base+"/homes-for-sale",wait_until="networkidle")
                 page.get_by_role("button",name="Filters").click()
@@ -557,7 +586,9 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert evidence_disclosure.evaluate("e=>e.open")
                 page.get_by_text("Original listing facts").wait_for()
                 page.locator(".property-research-tool").filter(has_text="Due diligence").click()
-                page.get_by_label("Title / ownership status").select_option("in_progress")
+                title_check=page.locator(".checklist-row").filter(has_text="Title / ownership")
+                title_check.locator('input[type="radio"][value="in_progress"]').check()
+                title_check.locator("details.line-more summary").click()
                 page.get_by_label("Title / ownership note").fill("Request the title search")
                 page.get_by_role("button",name="Save checklist item").first.click()
                 page.locator("dialog.property-research-dialog[open]").get_by_role("button",name="Close Due diligence").click()
@@ -573,6 +604,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.get_by_label("Purchase cost label").fill("Home inspection")
                 page.get_by_label("Cost amount in CAD").fill("650")
                 page.get_by_label("Cost source URL").fill("https://www.realtor.ca/real-estate/inspection-reference")
+                page.locator("fieldset").filter(has_text="Cost certainty").get_by_role("radio",name="Known",exact=True).check()
                 page.get_by_role("button",name="Add cost item").click()
                 page.locator(".property-research-tool").filter(has_text="Purchase costs").get_by_text("1 item · 0 unresolved",exact=True).wait_for()
                 page.locator(".property-research-tool").filter(has_text="Purchase costs").click()
@@ -606,8 +638,8 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert remaining_campaigns==[original_campaign_id],remaining_campaigns
                 results.append("listing deletion requires confirmation and removes only the selected listing campaign")
                 page.locator(".property-listing-history-launch").click()
-                listing_status=detail.get_by_label("Market status for MLS UT-55001")
-                listing_status.select_option("pending")
+                listing_status=detail.locator('input[name^="listing-status-"][value="pending"]')
+                listing_status.check(force=True)
                 listing_status.locator("xpath=ancestor::form").get_by_role("button",name="Record manual update").click()
                 page.locator(".property-listing-history-launch").click()
                 page.get_by_text("manual_update").wait_for()
@@ -627,7 +659,7 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.get_by_role("button",name="Save offer details").click()
                 page.locator(".property-research-tool").filter(has_text="Offers").click()
                 page.get_by_text("Conditions: Financing · Inspection · Insurance").wait_for()
-                page.get_by_label("Offer status for $610,000").select_option("submitted")
+                page.locator(".checklist-row").filter(has_text="$610,000").locator('input[type="radio"][value="submitted"]').check()
                 page.get_by_role("button",name="Update offer status").click()
                 page.locator(".property-research-tool").filter(has_text="Offers").click()
                 page.get_by_text("Status history (2)").wait_for()
@@ -662,11 +694,11 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 assert page.locator(".property-listing-source-link").count()==0
                 assert page.get_by_role("link",name="Open original listing").get_attribute("href")=="https://example.org/listing/comparison-fixture"
                 page.goto(base+f"/compare?property={property_id}",wait_until="networkidle")
-                page.locator("#home-compare-select option").nth(1).wait_for()
-                assert page.locator("#home-compare-select option:checked").count()==1
-                assert page.locator("#home-compare-select option:checked").get_attribute("value")==property_id
+                page.locator("#home-compare-options input[type=checkbox]").first.wait_for()
+                assert page.locator("#home-compare-options input[type=checkbox]:checked").count()==1
+                assert page.locator("#home-compare-options input[type=checkbox]:checked").get_attribute("value")==property_id
                 results.append("property Compare shortcut opens the comparison workspace with that property preselected")
-                page.locator("#home-compare-select").select_option([property_id,second_property_id])
+                page.locator(f'#home-compare-options input[value="{second_property_id}"]').check()
                 page.get_by_role("button",name="Compare selected homes").click()
                 page.locator("#home-comparison table").wait_for()
                 assert page.locator("#home-comparison table th").count()>=3
@@ -749,6 +781,19 @@ app.create_app({'APP_PASSWORD':'uat-long-password','SECRET_KEY':'uat-test-secret
                 page.wait_for_selector("#home-property-modal-content .property-detail-heading h1")
                 page.locator("#home-property-modal-content").screenshot(path=str(OUT/"property-detail-top-mobile-390.png"))
                 modal_url=page.url
+                page.locator("#home-property-modal-content").get_by_role("button",name="Edit property").click()
+                mobile_editor=page.locator("dialog.property-edit-dialog")
+                mobile_editor.wait_for(state="visible")
+                editor_geometry=mobile_editor.evaluate("e=>{const names=['.property-edit-form','.property-edit-workspace','.form-workspace-nav','.form-workspace-main','.property-edit-group','.property-edit-context'];return {left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right,viewport:innerWidth,document:document.documentElement.scrollWidth,boxes:names.map(s=>{const n=e.querySelector(s),r=n?.getBoundingClientRect();return {selector:s,left:r?.left,right:r?.right,width:r?.width}})}}")
+                assert editor_geometry["left"]>=0 and editor_geometry["right"]<=editor_geometry["viewport"] and editor_geometry["document"]<=editor_geometry["viewport"] and all(box["left"]>=0 and box["right"]<=editor_geometry["viewport"] for box in editor_geometry["boxes"] if box["left"] is not None),editor_geometry
+                nav_geometry=mobile_editor.locator(".property-edit-workspace .form-workspace-nav").evaluate("e=>({width:e.clientWidth,scroll:e.scrollWidth,display:getComputedStyle(e).display,overflow:getComputedStyle(e).overflowX,editorWidth:e.closest('.property-edit-workspace').clientWidth})")
+                assert nav_geometry["width"]<=nav_geometry["editorWidth"] and nav_geometry["display"]=="flex" and nav_geometry["overflow"]=="auto",nav_geometry
+                mobile_editor.get_by_role("button",name="Home basics").click()
+                assert mobile_editor.locator('[name="loft"][type="radio"]').count()==3
+                page.screenshot(path=str(OUT/"property-edit-mobile-390.png"))
+                mobile_editor.get_by_role("button",name="Close property editor").click()
+                mobile_editor.wait_for(state="hidden")
+                results.append("mobile property editor uses horizontally navigable sections, visible Loft choices, and no horizontal overflow")
                 page.get_by_role("navigation",name="Property page sections").get_by_role("link",name="Activity").click()
                 assert page.locator("#home-property-modal").evaluate("e=>e.open")
                 assert page.url==modal_url

@@ -157,8 +157,8 @@ function addHomeFilterOptions(models) {
 function readHomeRange(key) {
  const min = $('home-' + key + '-min');
  const max = $('home-' + key + '-max');
- const lower = min.valueAsNumber;
- const upper = max.valueAsNumber;
+ const lower = min.value.trim()===''?NaN:Number(min.value);
+ const upper = max.value.trim()===''?NaN:Number(max.value);
  const active = Boolean(min.value || max.value);
  const invalid = !min.validity.valid || !max.validity.valid || lower > upper;
  const error = $('home-' + key + '-error');
@@ -168,6 +168,10 @@ function readHomeRange(key) {
  return {active, invalid, matches: value => !active || (Number.isFinite(value) &&
   (Number.isNaN(lower) || value >= lower) && (Number.isNaN(upper) || value <= upper))};
 }
+
+function homeRangeBounds(key){const step=key==='price'?25000:100,values=[];for(const model of homeModels()){if(key==='price'){for(const record of model.records){const value=homeField(record,'price');if(Number.isFinite(value)&&value>0)values.push(value)}}else{const value=homeField(model.model,'area');if(Number.isFinite(value)&&value>0)values.push(value)}}for(const side of ['min','max']){const exact=$('home-'+key+'-'+side),value=Number(exact?.value);if(exact?.value!==''&&Number.isFinite(value)&&value>=0)values.push(value)}const floor=key==='price'?1500000:4000,maximum=Math.ceil((Math.max(...values,0,floor)+step)/step)*step;return{minimum:0,maximum,step}}
+function homeRangeFormat(key,value){return key==='price'?cad(value):`${Math.round(value).toLocaleString('en-CA')} sq ft`}
+function syncHomeRange(key,preferredSide=''){const bounds=homeRangeBounds(key),min=$('home-'+key+'-min'),max=$('home-'+key+'-max'),minSlider=$('home-'+key+'-min-slider'),maxSlider=$('home-'+key+'-max-slider');if(!min||!max||!minSlider||!maxSlider)return;let lower=min.value===''?bounds.minimum:Number(min.value),upper=max.value===''?bounds.maximum:Number(max.value);if(lower>upper){if(preferredSide==='min')upper=bounds.maximum;else lower=bounds.minimum}lower=Math.max(bounds.minimum,Math.min(lower,bounds.maximum));upper=Math.max(lower,Math.min(upper,bounds.maximum));minSlider.min=String(bounds.minimum);minSlider.max=String(bounds.maximum);minSlider.step=String(bounds.step);maxSlider.min=String(bounds.minimum);maxSlider.max=String(bounds.maximum);maxSlider.step=String(bounds.step);minSlider.value=String(lower);maxSlider.value=String(upper);min.value=lower<=bounds.minimum?'':String(lower);max.value=upper>=bounds.maximum?'':String(upper);$('home-'+key+'-min-label').textContent=min.value?homeRangeFormat(key,lower):'Any minimum';$('home-'+key+'-max-label').textContent=max.value?homeRangeFormat(key,upper):'Any maximum';for(const button of document.querySelectorAll(`[data-home-range-preset="${key}"]`)){const preset=button.dataset.rangeValue,active=preset==='under-800'?!min.value&&Number(max.value)===800000:preset==='800-1100'?Number(min.value)===800000&&Number(max.value)===1100000:preset==='over-1100'?Number(min.value)===1100000&&!max.value:preset==='under-2000'?!min.value&&Number(max.value)===2000:preset==='2000-2500'?Number(min.value)===2000&&Number(max.value)===2500:preset==='over-2500'?Number(min.value)===2500&&!max.value:false;button.setAttribute('aria-pressed',String(active))}}
 
 function homeRoomMatches(value, choice) {
  if (!choice) return true;
@@ -389,7 +393,9 @@ function initHome(){
  $('home-search').value = query.get('q') || '';
  $('home-builder').value = query.get('builder') || '';
  addHomeFilterOptions(homeModels());
- $('home-filters').addEventListener('input', renderHome);
+ for(const key of ['price','area'])syncHomeRange(key);
+ $('home-filters').addEventListener('input', event=>{const key=event.target.id?.match(/^home-(price|area)-(min|max)(?:-slider)?$/)?.[1];if(key){const side=event.target.id.endsWith('-min-slider')||event.target.id.endsWith('-min')?'min':'max';if(event.target.type==='range')$('home-'+key+'-'+side).value=event.target.value;syncHomeRange(key,side)}renderHome()});
+ $('home-filters').querySelectorAll('[data-home-range-preset]').forEach(button=>button.addEventListener('click',()=>{const key=button.dataset.homeRangePreset,preset=button.dataset.rangeValue,ranges={"under-800":["",800000],"800-1100":[800000,1100000],"over-1100":[1100000,""],"under-2000":["",2000],"2000-2500":[2000,2500],"over-2500":[2500,""]},range=ranges[preset];if(!range)return;$('home-'+key+'-min').value=range[0];$('home-'+key+'-max').value=range[1];syncHomeRange(key);renderHome()}));
  $('home-filters').addEventListener('reset', () => requestAnimationFrame(renderHome));
  $('home-filters').addEventListener('submit', event => event.preventDefault());
  $('home-search').addEventListener('input', renderHome);
